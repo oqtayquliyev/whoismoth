@@ -1,0 +1,167 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --ink: #1c1b20;
+  --ivory: #ede6d8;
+  --lavender: #a79bc6;
+}
+
+html {
+  background: var(--ink);
+  color: var(--ivory);
+  -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  @apply bg-ink font-sans text-base text-ivory antialiased;
+  min-height: 100dvh;
+}
+
+/* Fine film grain over everything; purely decorative. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+::selection {
+  background: rgba(167, 155, 198, 0.35);
+}
+
+:focus-visible {
+  outline: 2px solid var(--lavender);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+@layer components {
+  .display {
+    @apply font-display font-normal tracking-[-0.01em] text-ivory;
+  }
+  .rule {
+    @apply border-rule;
+  }
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[3px] px-5 text-sm font-medium transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-ivory text-ink hover:bg-white;
+  }
+  .btn-quiet {
+    @apply btn border border-rule text-ivory hover:border-ivory/40 hover:bg-white/[0.03];
+  }
+  .field {
+    @apply min-h-[44px] w-full rounded-[3px] border border-rule bg-ink-deep px-3.5 text-base text-ivory placeholder:text-ivory-faint transition-colors focus:border-lavender/70 focus:outline-none focus-visible:outline-2;
+  }
+  .label {
+    @apply mb-1.5 block text-sm text-ivory-muted;
+  }
+  .link {
+    @apply underline decoration-ivory/30 underline-offset-4 transition-colors hover:decoration-lavender;
+  }
+  .prose-legal h2 {
+    @apply display mb-3 mt-12 text-xl;
+  }
+  .prose-legal h3 {
+    @apply mb-2 mt-6 font-medium text-ivory;
+  }
+  .prose-legal p,
+  .prose-legal li {
+    @apply mb-3 text-ivory-muted;
+  }
+  .prose-legal ul {
+    @apply mb-4 list-disc pl-5;
+  }
+  .prose-legal strong {
+    @apply font-medium text-ivory;
+  }
+  .flag {
+    @apply my-4 border-l-2 border-lavender/60 pl-4 text-sm text-ivory-muted;
+  }
+}
+
+/* ---------- Morrow, the moth ---------- */
+.moth .moth-wing {
+  transform-box: view-box;
+}
+.moth .moth-wing-r {
+  transform-origin: 83px 55px;
+}
+.moth .moth-wing-l {
+  transform-origin: 77px 55px;
+}
+.moth-animated .moth-wing {
+  animation: moth-beat 4.2s ease-in-out infinite;
+}
+.moth-animated .moth-eyes {
+  animation: moth-eyes 4.2s ease-in-out infinite;
+}
+.moth-float {
+  animation: moth-float 9s ease-in-out infinite;
+}
+.moth-flutter .moth-wing {
+  animation: moth-flutter 0.18s ease-in-out 7;
+}
+
+@keyframes moth-beat {
+  0%, 100% { transform: scaleX(1); }
+  45% { transform: scaleX(0.84) skewY(-1deg); }
+}
+@keyframes moth-flutter {
+  0%, 100% { transform: scaleX(1); }
+  50% { transform: scaleX(0.55); }
+}
+@keyframes moth-eyes {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.72; }
+}
+@keyframes moth-float {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(-6px, -10px); }
+}
+
+/* ---------- Hero constellation (the one orchestrated moment) ---------- */
+.trace-path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: trace 2.8s cubic-bezier(0.6, 0, 0.2, 1) 0.3s forwards;
+}
+.trace-dot {
+  opacity: 0;
+  animation: dot-in 0.6s ease-out forwards;
+}
+@keyframes trace {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes dot-in {
+  to { opacity: 1; }
+}
+
+.locked-blur {
+  filter: blur(7px);
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .moth-animated .moth-wing,
+  .moth-flutter .moth-wing,
+  .moth-float,
+  .moth-animated .moth-eyes {
+    animation: none !important;
+  }
+  .trace-path { stroke-dashoffset: 0; }
+  .trace-dot { opacity: 1; }
+}

@@ -1,0 +1,151 @@
+# WhoIsMoth
+
+*Notice the signals.* WhoIsMoth ranks accounts that recur in Instagram recommendation lists **you record yourself**, explains every score, and unlocks the full report for a one-time $1.99 through Gumroad.
+
+WhoIsMoth does not access private following lists, does not scrape Instagram, never asks for Instagram credentials, and never claims a recommendation proves a follow. It is not affiliated with Instagram or Meta.
+
+---
+
+## Architecture
+
+```
+Browser ──► Next.js App Router (src/app)
+              │  pages: landing, /analyze, /report/[id], /admin/*, legal
+              │  API:   /api/reports/*, /api/webhooks/gumroad, /api/auth/*, /api/admin/*
+              ▼
+           src/lib  (server only, framework-free except http.ts / adminPage.ts)
+              ├─ providers/   data acquisition  ── manual (user-recorded) provider
+              ├─ scoring/     pure scoring engine (no I/O)
+              ├─ reports.ts   repository + access-controlled ReportView
+              ├─ payments/    Gumroad checkout, ping handling, verification, fulfilment
+              ├─ auth/        magic-link sign-in, sessions, admin allowlist gate
+              ├─ settings.ts  admin-editable thresholds & weights (validated)
+              ├─ retention.ts expiry & purge      ├─ audit.ts   admin/security log
+              ├─ ratelimit.ts SQLite fixed window └─ env.ts     config validation
+              ▼
+           SQLite via Node's built-in node:sqlite (migrations/*.sql)
+```
+
+The layers are independent: providers produce `ObservationInput`; the engine scores them without knowing where they came from; the repository stores results; the API decides what each viewer may see.
+
+**Access control is server-side.** `buildReportView()` returns locked rows as `{ rank, locked: true, illustration }` — no username, score or explanation — and withholds raw observation entries after an unpaid analysis, so they cannot reveal locked rows either. Reports are readable only by the browser cookie that created them (keyed-hashed at rest). The browser never talks to the database.
+
+## Requirements
+
+- Node.js **22.13 or newer** (for built-in `node:sqlite` without a flag).
+- A persistent disk for the SQLite file in production.
+
+## Local installation
+
+```bash
+npm install
+cp .env.example .env.local      # then edit: at minimum APP_SECRET
+npm run db:migrate              # optional: migrations also run on first request
+npm run dev                     # http://localhost:3000
+```
+
+For a quick local admin login without email, set `AUTH_DEV_PRINT_LINKS=true` in `.env.local`; sign-in links are printed to the server console. This is refused in production.
+
+## Environment variables
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `APP_URL` | yes | Public base URL (https in production). Used for CSRF origin checks and email links. |
+| `APP_SECRET` | yes | ≥ 32 random chars. Keys the hashes of visitor cookies and IPs. `openssl rand -base64 48` |
+| `DATABASE_PATH` | no | SQLite file (default `./data/whoismoth.db`). |
+| `ADMIN_EMAILS` | yes for admin | Comma-separated allowlist. Set to `oqtayquliyev4@gmail.com`. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | yes for admin in production | Delivers sign-in links via Resend. |
+| `AUTH_DEV_PRINT_LINKS` | dev only | Print sign-in links to the console. |
+| `GUMROAD_PRODUCT_URL` | yes for checkout | Product page URL. |
+| `GUMROAD_PRODUCT_ID` | yes for checkout | Used to check every sale is for this product. |
+| `GUMROAD_WEBHOOK_SECRET` | yes for checkout | ≥ 24 random chars, appended to the Ping URL. |
+| `GUMROAD_ACCESS_TOKEN` | recommended | Confirms each sale with `GET /v2/sales/:id`. |
+| `GUMROAD_EXPECTED_PRICE_CENTS` | no | Rejects verified sales below this amount (e.g. `199`). |
+| `GUMROAD_ALLOW_TEST_PURCHASES` | no | `true` only while testing. |
+| `OPERATOR_NAME`, `OPERATOR_JURISDICTION`, `CONTACT_EMAIL` | for launch | Shown on legal and contact pages. |
+
+`src/lib/env.ts` validates these at first use and refuses unsafe combinations (short secrets, http in production, dev links in production).
+
+## Database
+
+Schema: `migrations/001_init.sql` — `users`, `sessions`, `login_tokens`, `visitors`, `reports`, `observations`, `report_results`, `purchase_intents`, `payments`, `payment_events`, `settings`, `admin_audit_events`, `rate_limits`. Foreign keys cascade from reports to observations/results; `payments(provider, external_sale_id)` is unique so one sale can unlock one report; `payment_events.event_key` is unique to de-duplicate webhook deliveries.
+
+- Apply migrations: `npm run db:migrate` (also automatic on startup). Add new changes as `migrations/002_*.sql`.
+- Retention: reports expire `retentionDays` after creation (admin setting, default 30). Expired reports are unreadable immediately and purged opportunistically; also run `npm run db:purge` daily from cron.
+- Deletion: owners delete from the report page; admins from `/admin/reports/[id]`.
+
+**About Supabase/RLS:** this build keeps all data access on the server, so there is no client database access to protect with row-level security. If you move to Supabase/Postgres, keep that rule (service-role key server-side only), port the SQL (it is standard apart from `INSERT OR IGNORE` → `ON CONFLICT DO NOTHING`), and add RLS that denies all `anon`/`authenticated` access as defence in depth.
+
+## Authentication setup
+
+Admin sign-in is passwordless email: `/admin/login` → emailed one-time link (15 min) → `/admin/login/confirm` → button POST → 12-hour `HttpOnly`, `Secure`, `SameSite=Lax`, `__Host-` cookie. Only SHA-256 hashes of tokens and sessions are stored. Every admin page and admin API re-checks the signed-in, verified email against `ADMIN_EMAILS` on the server; removing an address revokes access on the next request. The login endpoint gives the same reply for any address, so it cannot be used to discover the admin email.
+
+1. Create a [Resend](https://resend.com) account, verify your sending domain, create an API key.
+2. Set `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_EMAILS`.
+3. Without these, `/admin` shows a setup screen and nothing is reachable.
+
+## Gumroad product and webhook configuration
+
+Gumroad's dashboard labels below were accurate when written; Gumroad may move them.
+
+1. **Create the product**: a digital product priced at $1.99, e.g. "WhoIsMoth full report". Note its URL → `GUMROAD_PRODUCT_URL`.
+2. **Product ID**: from the product's settings (shown in the license-key section). → `GUMROAD_PRODUCT_ID`.
+3. **Choose a verification route** (at least one):
+   - *Recommended*: Settings → Advanced → Applications → create an application → generate an access token. → `GUMROAD_ACCESS_TOKEN`. Each sale is confirmed with `GET https://api.gumroad.com/v2/sales/:id`.
+   - *Alternative*: enable "Generate a unique license key per sale" on the product. Sales are then confirmed with `POST https://api.gumroad.com/v2/licenses/verify`.
+   - Enable license keys **in either case**: they are the buyer's fallback (paste the key from the receipt on the report page) if a ping goes missing.
+4. **Ping**: Settings → Advanced → Ping → `https://YOUR_DOMAIN/api/webhooks/gumroad?token=GUMROAD_WEBHOOK_SECRET`.
+5. Test with `GUMROAD_ALLOW_TEST_PURCHASES=true`, then set it back to `false`. During the test, confirm the report unlocks on its own. If `/admin/payments` instead lists the ping with reason `unknown_reference`, Gumroad did not echo the `whoismoth_ref` parameter for your product setup; buyers can still unlock with their license key, and you should check Gumroad's current Ping documentation for how URL parameters are passed.
+
+How a purchase is trusted: the report's Unlock button creates a random reference bound to that report and sends the buyer to `GUMROAD_PRODUCT_URL?whoismoth_ref=…`. Gumroad echoes URL parameters in its Ping as `url_params[...]`. Gumroad pings are **not signed**, so the URL token only filters noise; the server re-confirms the sale with Gumroad's API, checks product, test flag and amount, then grants access. Returning from checkout grants nothing. Refund/dispute pings (or a refunded sale) re-lock the report. Duplicate deliveries are ignored; if Gumroad's API is unreachable the endpoint returns 503 so the ping can be retried. No card data ever reaches WhoIsMoth.
+
+**Branding:** the checkout copy names Gumroad in text. If you want the Gumroad logo next to it, download the official asset from Gumroad's brand/press resources and follow their current guidelines; it is not bundled here.
+
+## Deployment
+
+Needs a long-running Node server with a persistent volume (e.g. a VPS, Fly.io with a volume, Railway, Render with a disk). Serverless platforms without a persistent filesystem (e.g. default Vercel) will lose the SQLite file — use Postgres there instead (see Database).
+
+```bash
+npm ci && npm run build
+NODE_ENV=production npm start   # behind HTTPS
+```
+
+- Terminate TLS at your platform or a reverse proxy; HSTS is sent by the app.
+- The proxy must set `X-Forwarded-For`; rate limits use its first hop. Do not expose the app directly without a proxy you control, or clients can spoof that header.
+- Run one instance (SQLite + in-process purge). Scaling out needs Postgres.
+- Schedule `npm run db:purge` daily. Back up the database file.
+
+## Security notes
+
+Implemented: server-side validation of every input; parameterized SQL only; report IDs with 128-bit randomness plus ownership checks (unknown and foreign IDs both return 404); Origin checks on every cookie-authenticated mutation (CSRF); rate limits on report creation, analysis, observations, license redemption, sign-in and webhook token failures; safe error messages; CSP, HSTS, `X-Frame-Options`, `nosniff`, referrer and permissions policies; `no-store` on reports and admin; audit log with secret-looking metadata keys dropped; idempotent fulfilment; webhook de-duplication. Nothing logs passwords, tokens or payment secrets.
+
+To tighten further: move to a nonce-based CSP (removes `'unsafe-inline'` for scripts), self-host the fonts (removes the Google Fonts connection), and run `npm run audit:deps` in CI. This application has **not** been independently security-audited.
+
+## Testing
+
+```bash
+npm test          # node:test suites in tests/ (no extra dependencies)
+npm run typecheck # tsc --noEmit (after npm install)
+```
+
+| Suite | Covers |
+|---|---|
+| `scoring.test.ts` | ranking, celebrity threshold, min appearances, low-confidence single set, emergence wording, missing data, result cap, determinism, settings and provider validation |
+| `username.test.ts` | normalization, URL/path/SQL/script rejection, format rules |
+| `auth.test.ts` | single-use tokens, expiry, hashed storage, 401/403/ok admin gate, allowlist revocation, env validation |
+| `access.test.ts` | IDOR protection, free vs paid payloads (locked usernames absent from JSON), observation withholding, refund re-lock, sale replay, deletion and retention |
+| `payments.test.ts` | checkout reference binding, bad tokens, API confirmation, forged/foreign/low/test sales, duplicate deliveries, transient retry, refunds, license-key route, "return URL grants nothing" |
+| `security.test.ts` | rate limiting, audit redaction, keyed hashing |
+
+Manual checks before launch: mobile layouts at 360px / tablet / desktop, keyboard-only navigation (visible focus, skip link), reduced-motion behaviour, and an automated accessibility pass (e.g. axe DevTools or Lighthouse) on `/`, `/report/[id]` and `/admin`.
+
+## Known limitations
+
+- **No automated data source.** Instagram provides no authorized way to read another user's recommendations; observations are typed in by the user. See `docs/DATA_SOURCES.md`.
+- **The score is experimental and unvalidated.** See `docs/SCORING.md`.
+- Locked results hide data the user typed themselves; the product copy says so plainly.
+- Reports are tied to one browser; clearing cookies loses access.
+- Rate limits and purge assume a single instance.
+- Visitor/page-view analytics are deliberately not collected; the dashboard shows reliable counts only.
+- Legal pages are drafts with flagged sections that need professional review for your jurisdiction.
+- **Build status:** the core library and all tests above were run with Node 22. The Next.js build itself (`next build`) and browser rendering could not be run in the environment this was written in (package registry unavailable), so run `npm install && npm run typecheck && npm run build` and click through once before deploying.
