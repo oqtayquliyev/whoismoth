@@ -428,8 +428,8 @@ function Results({ payload, flutter, reload }: { payload: Payload; flutter: bool
         <div className="flex items-center gap-4">
           <MothCompanion size={48} flutter={flutter} still={!flutter} />
           <div>
-            <h2 id="results-heading" className="display text-2xl">Top recurring suggestions</h2>
-            <p className="text-sm text-ivory-muted">Recommendation evidence score, experimental. Updated {report.analyzedAt ? fmtTime(report.analyzedAt) : ''}.</p>
+            <h2 id="results-heading" className="display text-2xl">Recurring suggestions</h2>
+            <p className="text-sm text-ivory-muted">Smaller accounts that kept appearing across your captures. Recommendation evidence score, experimental. Updated {report.analyzedAt ? fmtTime(report.analyzedAt) : ''}.</p>
           </div>
         </div>
 

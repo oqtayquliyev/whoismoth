@@ -22,7 +22,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  celebrityFollowerThreshold: 100_000,
+  celebrityFollowerThreshold: 25_000,
   minAppearances: 2,
   maxResults: 12,
   weights: { repeat: 0.4, consistency: 0.25, position: 0.2, quality: 0.15 },

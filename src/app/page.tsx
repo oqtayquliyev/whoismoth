@@ -97,9 +97,9 @@ export default async function Home() {
           <div>
             <h1 className="display text-4xl sm:text-5xl md:text-[5.25rem] md:leading-[0.95]">Notice the signals.</h1>
             <p className="mt-6 max-w-prose text-lg text-ivory-muted">
-              Explore Instagram recommendation patterns and discover profiles that may be worth a closer look.
+              Explore Instagram recommendation patterns and find the smaller accounts that keep coming back around a profile.
             </p>
-            <p className="mt-3 max-w-prose text-sm text-ivory-faint">Capture the suggested accounts several times and WhoIsMoth shows which ones keep coming back. More captures, clearer comparison.</p>
+            <p className="mt-3 max-w-prose text-sm text-ivory-faint">Enter a username, capture the suggested accounts a few times, and WhoIsMoth ranks the ones that recur. Big accounts are set aside; small, repeated ones rise to the top.</p>
             <div className="mt-9">
               <AnalyzeForm price={price} />
             </div>
