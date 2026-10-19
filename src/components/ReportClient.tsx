@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CaptureView, ReportView, SectionsView } from '@/lib/reports.ts';
+import { summarizeResearch, type ResearchCapture } from '@/lib/research/analysis.ts';
 import { call, errMsg } from './api.ts';
 import { MothCompanion } from './Moth.tsx';
 import { ProfileCard } from './ProfileCard.tsx';
@@ -470,6 +471,7 @@ function Results({ payload, flutter, reload }: { payload: Payload; flutter: bool
       {report.sections && <SectionsGrid sections={report.sections} unlocked={report.unlocked} />}
 
       <TimelineChart captures={report.captures} />
+      <ResearchSignals captures={report.captures} />
 
       <section aria-labelledby="quality-heading">
         <h2 id="quality-heading" className="font-display text-xl">Coverage and data quality</h2>
@@ -560,6 +562,84 @@ function SectionsGrid({ sections, unlocked }: { sections: SectionsView; unlocked
         </div>
       </div>
       {!unlocked && <p className="mt-2 text-xs text-ivory-faint">Only the free results are named here until the report is unlocked.</p>}
+    </section>
+  );
+}
+
+function ResearchSignals({ captures }: { captures: CaptureView[] }) {
+  if (captures.length === 0) return null;
+  const canAnalyzeNames = captures.every((capture) => Array.isArray(capture.entries));
+  const summary = canAnalyzeNames
+    ? summarizeResearch(captures.map((capture) => ({
+        id: capture.id,
+        number: capture.number,
+        capturedAt: capture.capturedAt,
+        sourceType: capture.sourceType,
+        usernames: (capture.entries ?? []).map((entry) => entry.username),
+      } satisfies ResearchCapture)))
+    : null;
+
+  const comparisons = captures.slice(1).map((current, index) => {
+    const previous = captures[index];
+    const diff = current.diff;
+    const shared = diff ? Math.max(0, previous.count - diff.removedCount) : 0;
+    const union = diff ? previous.count + diff.addedCount : 0;
+    const overlap = union > 0 ? shared / union : previous.count === 0 && current.count === 0 ? 1 : null;
+    return {
+      key: `${previous.id}-${current.id}`,
+      previous: previous.number,
+      current: current.number,
+      shared,
+      added: diff?.addedCount ?? Math.max(0, current.count - shared),
+      removed: diff?.removedCount ?? Math.max(0, previous.count - shared),
+      moved: diff?.movedCount ?? 0,
+      overlap,
+      correlation: summary?.pairwise[index]?.rankCorrelation ?? null,
+    };
+  });
+
+  return (
+    <section aria-labelledby="research-signals-heading">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="research-signals-heading" className="font-display text-xl">Recommendation research signals</h2>
+          <p className="mt-1 max-w-prose text-sm text-ivory-muted">Descriptive measurements of the lists you recorded. These do not reveal Instagram’s internal ranking logic.</p>
+        </div>
+        {summary && <span className="text-xs text-ivory-faint">{Math.round(summary.recurrenceRate * 100)}% of unique accounts recurred</span>}
+      </div>
+      <div className="mt-4 grid gap-px overflow-hidden border border-rule bg-rule sm:grid-cols-3">
+        <div className="bg-ink p-4">
+          <p className="text-xs text-ivory-faint">Adjacent-list overlap</p>
+          <p className="mt-1 font-display text-2xl tabular-nums">{comparisons.length === 0 || comparisons.some((comparison) => comparison.overlap == null) ? '—' : `${Math.round((comparisons.reduce((sum, comparison) => sum + (comparison.overlap ?? 0), 0) / comparisons.length) * 100)}%`}</p>
+          <p className="mt-1 text-xs text-ivory-muted">Average Jaccard similarity across consecutive captures.</p>
+        </div>
+        <div className="bg-ink p-4">
+          <p className="text-xs text-ivory-faint">Recurring accounts</p>
+          <p className="mt-1 font-display text-2xl tabular-nums">{summary ? `${summary.recurringAccounts} / ${summary.uniqueAccounts}` : 'Hidden'}</p>
+          <p className="mt-1 text-xs text-ivory-muted">Accounts observed in at least two captures.</p>
+        </div>
+        <div className="bg-ink p-4">
+          <p className="text-xs text-ivory-faint">Observation count</p>
+          <p className="mt-1 font-display text-2xl tabular-nums">{summary ? summary.totalObservations : captures.reduce((sum, capture) => sum + capture.count, 0)}</p>
+          <p className="mt-1 text-xs text-ivory-muted">Account appearances across recorded lists.</p>
+        </div>
+      </div>
+      {comparisons.length > 0 ? (
+        <div className="mt-4 overflow-hidden border border-rule">
+          <div className="grid grid-cols-[1fr_repeat(3,minmax(0,1fr))] gap-2 border-b border-rule px-3 py-2 text-[11px] uppercase tracking-wide text-ivory-faint sm:px-4">
+            <span>Capture pair</span><span>Overlap</span><span>Added / gone</span><span>Moved</span>
+          </div>
+          {comparisons.map((comparison) => (
+            <div key={comparison.key} className="grid grid-cols-[1fr_repeat(3,minmax(0,1fr))] gap-2 border-b border-rule/60 px-3 py-3 text-sm last:border-0 sm:px-4">
+              <span className="text-ivory-muted">{comparison.previous} → {comparison.current}</span>
+              <span className="tabular-nums">{comparison.overlap == null ? '—' : `${Math.round(comparison.overlap * 100)}%`}</span>
+              <span className="tabular-nums"><span className="text-lavender">+{comparison.added}</span> / −{comparison.removed}</span>
+              <span className="tabular-nums">{comparison.moved}</span>
+            </div>
+          ))}
+        </div>
+      ) : <p className="mt-3 text-sm text-ivory-faint">Capture at least twice to compare recommendation stability.</p>}
+      <p className="mt-3 text-xs text-ivory-faint">Results are observations, not causal explanations. To study personalization, record the viewing account and recommendation surface consistently; this version does not yet collect a viewer identifier.</p>
     </section>
   );
 }
