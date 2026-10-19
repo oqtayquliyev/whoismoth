@@ -18,22 +18,22 @@ export async function POST(req: Request) {
   const e = env();
   if (!authConfigured(e)) return fail(503, 'auth_not_configured', 'Sign-in is not set up yet.');
 
-  const limit = getSettings().loginRequestsPerHour;
-  if (!hitRateLimit(await clientKey('login'), limit, 3600).allowed) {
+  const limit = (await getSettings()).loginRequestsPerHour;
+  if (!(await hitRateLimit(await clientKey('login'), limit, 3600)).allowed) {
     return fail(429, 'rate_limited', 'Too many sign-in requests. Try again later.');
   }
   const body = await readJson<{ email?: unknown }>(req);
   const email = normalizeEmail(body?.email);
   if (!email) return fail(400, 'invalid_email', 'Enter a valid email address.');
-  if (!hitRateLimit(`login_email:${keyedHash(email).slice(0, 32)}`, limit, 3600).allowed) return json(GENERIC);
+  if (!(await hitRateLimit(`login_email:${keyedHash(email).slice(0, 32)}`, limit, 3600)).allowed) return json(GENERIC);
 
   if (!isAllowlisted(email, e.adminEmails)) {
-    audit('security.login_request_unlisted', null);
+    await audit('security.login_request_unlisted', null);
     return json(GENERIC);
   }
-  const token = createLoginToken(email);
+  const token = await createLoginToken(email);
   const link = `${e.appUrl}/admin/login/confirm?token=${encodeURIComponent(token)}`;
   const sent = await sendLoginEmail(e, email, link);
-  audit(sent.ok ? 'auth.login_link_sent' : 'auth.login_link_failed', null, sent.ok ? {} : { reason: sent.reason });
+  await audit(sent.ok ? 'auth.login_link_sent' : 'auth.login_link_failed', null, sent.ok ? {} : { reason: sent.reason });
   return json(GENERIC);
 }

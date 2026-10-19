@@ -9,7 +9,7 @@ const ADMIN = 'oqtayquliyev4@gmail.com';
 const allow = [ADMIN];
 beforeEach(() => freshDb());
 
-test('email normalization and allowlist matching', () => {
+test('email normalization and allowlist matching', async () => {
   assert.equal(normalizeEmail('  OqtayQuliyev4@Gmail.com '), ADMIN);
   assert.equal(normalizeEmail('not-an-email'), null);
   assert.equal(normalizeEmail('a@b'), null);
@@ -18,46 +18,46 @@ test('email normalization and allowlist matching', () => {
   assert.equal(isAllowlisted(null, allow), false);
 });
 
-test('login token is single use and opens a verified session', () => {
-  const token = createLoginToken(ADMIN);
-  const first = consumeLoginToken(token);
+test('login token is single use and opens a verified session', async () => {
+  const token = await createLoginToken(ADMIN);
+  const first = await consumeLoginToken(token);
   assert.ok(first);
-  assert.equal(consumeLoginToken(token), null, 'replay refused');
-  assert.equal(getSessionUser(first!.sessionToken)?.email, ADMIN);
+  assert.equal(await consumeLoginToken(token), null, 'replay refused');
+  assert.equal((await getSessionUser(first!.sessionToken))?.email, ADMIN);
   // Only hashes are stored.
-  const stored = getDb().prepare('SELECT token_hash FROM login_tokens').get() as { token_hash: string };
+  const stored = ((await (await getDb()).get('SELECT token_hash FROM login_tokens')) as unknown as { token_hash: string });
   assert.notEqual(stored.token_hash, token);
-  const sess = getDb().prepare('SELECT id_hash FROM sessions').get() as { id_hash: string };
+  const sess = ((await (await getDb()).get('SELECT id_hash FROM sessions')) as unknown as { id_hash: string });
   assert.notEqual(sess.id_hash, first!.sessionToken);
 });
 
-test('expired login tokens and sessions are rejected', () => {
+test('expired login tokens and sessions are rejected', async () => {
   const t0 = new Date('2026-10-01T00:00:00Z');
-  const token = createLoginToken(ADMIN, t0);
-  assert.equal(consumeLoginToken(token, new Date(t0.getTime() + LOGIN_TOKEN_TTL_MS + 1)), null);
-  const ok = consumeLoginToken(createLoginToken(ADMIN, t0), t0)!;
-  assert.equal(getSessionUser(ok.sessionToken, new Date(t0.getTime() + SESSION_TTL_MS + 1)), null);
+  const token = await createLoginToken(ADMIN, t0);
+  assert.equal(await consumeLoginToken(token, new Date(t0.getTime() + LOGIN_TOKEN_TTL_MS + 1)), null);
+  const ok = (await consumeLoginToken(await createLoginToken(ADMIN, t0), t0))!;
+  assert.equal(await getSessionUser(ok.sessionToken, new Date(t0.getTime() + SESSION_TTL_MS + 1)), null);
 });
 
-test('admin gate: no session → 401, verified non-admin → 403, admin → ok', () => {
-  assert.deepEqual(checkAdmin(null, allow), { ok: false, status: 401 });
-  assert.deepEqual(checkAdmin('forged-session-token-forged-session-token', allow), { ok: false, status: 401 });
+test('admin gate: no session → 401, verified non-admin → 403, admin → ok', async () => {
+  assert.deepEqual(await checkAdmin(null, allow), { ok: false, status: 401 });
+  assert.deepEqual(await checkAdmin('forged-session-token-forged-session-token', allow), { ok: false, status: 401 });
 
-  const outsider = consumeLoginToken(createLoginToken('someone@else.com'))!;
-  assert.deepEqual(checkAdmin(outsider.sessionToken, allow), { ok: false, status: 403 });
+  const outsider = (await consumeLoginToken(await createLoginToken('someone@else.com')))!;
+  assert.deepEqual(await checkAdmin(outsider.sessionToken, allow), { ok: false, status: 403 });
 
-  const admin = consumeLoginToken(createLoginToken(ADMIN))!;
-  const res = checkAdmin(admin.sessionToken, allow);
+  const admin = (await consumeLoginToken(await createLoginToken(ADMIN)))!;
+  const res = await checkAdmin(admin.sessionToken, allow);
   assert.equal(res.ok, true);
 
   // Removing the email from the allowlist revokes access on the next request.
-  assert.deepEqual(checkAdmin(admin.sessionToken, []), { ok: false, status: 403 });
+  assert.deepEqual(await checkAdmin(admin.sessionToken, []), { ok: false, status: 403 });
 
-  destroySession(admin.sessionToken);
-  assert.deepEqual(checkAdmin(admin.sessionToken, allow), { ok: false, status: 401 });
+  await destroySession(admin.sessionToken);
+  assert.deepEqual(await checkAdmin(admin.sessionToken, allow), { ok: false, status: 401 });
 });
 
-test('environment validation', () => {
+test('environment validation', async () => {
   assert.throws(() => readEnv({ NODE_ENV: 'test', APP_SECRET: 'short' } as NodeJS.ProcessEnv), EnvError);
   assert.throws(
     () => readEnv({ NODE_ENV: 'production', APP_URL: 'https://x.com', APP_SECRET: 'x'.repeat(40), AUTH_DEV_PRINT_LINKS: 'true' } as NodeJS.ProcessEnv),

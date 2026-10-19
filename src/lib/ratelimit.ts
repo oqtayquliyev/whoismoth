@@ -1,6 +1,5 @@
-// Fixed-window rate limiter stored in SQLite so it survives restarts and works
-// across requests in a single-node deployment. Bucket keys are keyed hashes,
-// never raw IP addresses.
+// Fixed-window rate limiter stored in the database so it works across
+// serverless instances. Bucket keys are keyed hashes, never raw IP addresses.
 import { getDb } from './db.ts';
 
 export interface RateResult {
@@ -9,22 +8,22 @@ export interface RateResult {
   retryAfterSeconds: number;
 }
 
-export function hitRateLimit(bucket: string, limit: number, windowSeconds: number, now = Date.now()): RateResult {
-  const db = getDb();
+export async function hitRateLimit(bucket: string, limit: number, windowSeconds: number, now = Date.now()): Promise<RateResult> {
+  const db = await getDb();
   const windowStart = Math.floor(now / 1000 / windowSeconds) * windowSeconds;
-  db.prepare(
+  const row = await db.get<{ count: number }>(
     `INSERT INTO rate_limits (bucket, window_start, count) VALUES (?, ?, 1)
-     ON CONFLICT(bucket, window_start) DO UPDATE SET count = count + 1`,
-  ).run(bucket, windowStart);
-  const row = db.prepare('SELECT count FROM rate_limits WHERE bucket = ? AND window_start = ?').get(bucket, windowStart) as {
-    count: number;
-  };
+     ON CONFLICT (bucket, window_start) DO UPDATE SET count = rate_limits.count + 1
+     RETURNING count`,
+    [bucket, windowStart],
+  );
+  const count = Number(row?.count ?? 1);
   // Opportunistic cleanup of old windows.
-  if (Math.random() < 0.02) db.prepare('DELETE FROM rate_limits WHERE window_start < ?').run(windowStart - 86_400);
-  const allowed = row.count <= limit;
+  if (Math.random() < 0.02) await db.run('DELETE FROM rate_limits WHERE window_start < ?', [windowStart - 86_400]);
+  const allowed = count <= limit;
   return {
     allowed,
-    remaining: Math.max(0, limit - row.count),
+    remaining: Math.max(0, limit - count),
     retryAfterSeconds: allowed ? 0 : windowStart + windowSeconds - Math.floor(now / 1000),
   };
 }

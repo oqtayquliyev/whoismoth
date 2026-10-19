@@ -9,7 +9,7 @@ import { sessionToken } from './http.ts';
 export async function requireAdminPage() {
   const e = env();
   if (!authConfigured(e)) redirect('/admin/setup');
-  const check = checkAdmin(await sessionToken(), e.adminEmails);
+  const check = await checkAdmin(await sessionToken(), e.adminEmails);
   if (!check.ok) redirect(check.status === 401 ? '/admin/login' : '/admin/login?error=forbidden');
   return check.user;
 }

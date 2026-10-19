@@ -18,6 +18,8 @@ const csp = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  serverExternalPackages: ['postgres'],
+  eslint: { ignoreDuringBuilds: true },
   reactStrictMode: true,
   async headers() {
     return [

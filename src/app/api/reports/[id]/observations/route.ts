@@ -9,12 +9,12 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function POST(req: Request, { params }: Ctx) {
   if (!(await sameOrigin())) return fail(403, 'bad_origin', 'This request did not come from WhoIsMoth.');
   const { id } = await params;
-  const report = getOwnedReport(id, await visitorHash());
+  const report = await getOwnedReport(id, await visitorHash());
   if (!report) return fail(404, 'not_found', 'This report does not exist or has expired.');
 
-  const rl = hitRateLimit(await clientKey('observations'), 120, 3600);
+  const rl = await hitRateLimit(await clientKey('observations'), 120, 3600);
   if (!rl.allowed) return fail(429, 'rate_limited', 'Too many changes in a short time. Try again later.');
-  if (batchCount(report.id) >= MAX_BATCHES_PER_REPORT) {
+  if (await batchCount(report.id) >= MAX_BATCHES_PER_REPORT) {
     return fail(400, 'too_many_sets', `A report can hold up to ${MAX_BATCHES_PER_REPORT} observation sets.`);
   }
 
@@ -23,17 +23,17 @@ export async function POST(req: Request, { params }: Ctx) {
   const parsed = providers.manual.parseBatch(body, new Date());
   if (!parsed.ok) return fail(400, 'invalid_observations', parsed.errors[0], { errors: parsed.errors.slice(0, 10) });
 
-  const batchId = addObservationBatch(report.id, parsed.observations);
+  const batchId = await addObservationBatch(report.id, parsed.observations);
   return json({ batchId, recorded: parsed.observations.length }, 201);
 }
 
 export async function DELETE(req: Request, { params }: Ctx) {
   if (!(await sameOrigin())) return fail(403, 'bad_origin', 'This request did not come from WhoIsMoth.');
   const { id } = await params;
-  const report = getOwnedReport(id, await visitorHash());
+  const report = await getOwnedReport(id, await visitorHash());
   if (!report) return fail(404, 'not_found', 'This report does not exist or has expired.');
   const batch = new URL(req.url).searchParams.get('batch') || '';
-  if (!/^[A-Za-z0-9_-]{6,20}$/.test(batch) || !deleteObservationBatch(report.id, batch)) {
+  if (!/^[A-Za-z0-9_-]{6,20}$/.test(batch) || !(await deleteObservationBatch(report.id, batch))) {
     return fail(404, 'not_found', 'That observation set was not found.');
   }
   return json({ deleted: true });

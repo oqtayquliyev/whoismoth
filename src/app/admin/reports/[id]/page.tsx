@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export default async function AdminReportDetail({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireAdminPage();
   const { id } = await params;
-  const d = reportDetail(id);
+  const d = await reportDetail(id);
   if (!d) notFound();
   const { report, results, sources, payments } = d;
   return (

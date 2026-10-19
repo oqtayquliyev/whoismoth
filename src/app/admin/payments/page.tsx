@@ -9,8 +9,8 @@ export const dynamic = 'force-dynamic';
 export default async function AdminPayments() {
   const user = await requireAdminPage();
   const e = env();
-  const payments = listPayments();
-  const errors = listPaymentErrors();
+  const payments = await listPayments();
+  const errors = await listPaymentErrors();
   const verifier = e.gumroad.accessToken ? 'Gumroad Sales API (access token)' : 'Gumroad license verification (license keys must be enabled on the product)';
   return (
     <AdminShell email={user.email} active="/admin/payments">

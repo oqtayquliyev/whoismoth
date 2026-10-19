@@ -88,8 +88,8 @@ function Constellation() {
   );
 }
 
-export default function Home() {
-  const price = getSettings().priceDisplay;
+export default async function Home() {
+  const price = (await getSettings()).priceDisplay;
   return (
     <>
       <section className="relative overflow-hidden">

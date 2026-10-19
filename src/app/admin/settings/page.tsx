@@ -9,7 +9,7 @@ export default async function AdminSettings() {
   const user = await requireAdminPage();
   return (
     <AdminShell email={user.email} active="/admin/settings">
-      <SettingsForm initial={getSettings()} />
+      <SettingsForm initial={await getSettings()} />
     </AdminShell>
   );
 }

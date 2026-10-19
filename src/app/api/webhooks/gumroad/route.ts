@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   const result = await handleGumroadPing(raw, token, env());
   if (result.outcome === 'bad_token') {
     // Record at most a few security events per hour per source.
-    if (hitRateLimit(await clientKey('webhook_bad_token'), 5, 3600).allowed) audit('security.webhook_bad_token', null);
+    if ((await hitRateLimit(await clientKey('webhook_bad_token'), 5, 3600)).allowed) await audit('security.webhook_bad_token', null);
   }
   return new Response(result.outcome, { status: result.httpStatus, headers: { 'Content-Type': 'text/plain' } });
 }

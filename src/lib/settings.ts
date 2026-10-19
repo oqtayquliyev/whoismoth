@@ -78,10 +78,9 @@ export function validateSettings(input: unknown): Validation {
   };
 }
 
-export function getSettings(): Settings {
-  const row = getDb().prepare("SELECT value_json FROM settings WHERE key = 'app'").get() as
-    | { value_json: string }
-    | undefined;
+export async function getSettings(): Promise<Settings> {
+  const db = await getDb();
+  const row = await db.get<{ value_json: string }>("SELECT value_json FROM settings WHERE key = 'app'");
   if (!row) return DEFAULT_SETTINGS;
   try {
     const merged = { ...DEFAULT_SETTINGS, ...JSON.parse(row.value_json) };
@@ -93,11 +92,11 @@ export function getSettings(): Settings {
   }
 }
 
-export function saveSettings(value: Settings, adminUserId: string): void {
-  getDb()
-    .prepare(
-      `INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES ('app', ?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
-    )
-    .run(JSON.stringify(value), nowIso(), adminUserId);
+export async function saveSettings(value: Settings, adminUserId: string): Promise<void> {
+  const db = await getDb();
+  await db.run(
+    `INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES ('app', ?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+    [JSON.stringify(value), nowIso(), adminUserId],
+  );
 }

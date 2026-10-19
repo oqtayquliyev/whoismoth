@@ -14,10 +14,10 @@ export async function POST(req: Request) {
   const e = env();
   const back = (q: string) => NextResponse.redirect(`${e.appUrl}/admin/login?${q}`, 303);
   if (!(await sameOrigin())) return back('error=origin');
-  if (!hitRateLimit(await clientKey('login_confirm'), 20, 3600).allowed) return back('error=rate');
+  if (!(await hitRateLimit(await clientKey('login_confirm'), 20, 3600)).allowed) return back('error=rate');
 
   const form = await req.formData().catch(() => null);
-  const result = consumeLoginToken(form?.get('token'));
+  const result = await consumeLoginToken(form?.get('token'));
   if (!result) return back('error=expired');
 
   const jar = await cookies();
@@ -28,6 +28,6 @@ export async function POST(req: Request) {
     path: '/',
     maxAge: Math.floor(SESSION_TTL_MS / 1000),
   });
-  audit(isAllowlisted(result.user.email, e.adminEmails) ? 'auth.admin_signed_in' : 'security.unlisted_sign_in', result.user.id);
+  await audit(isAllowlisted(result.user.email, e.adminEmails) ? 'auth.admin_signed_in' : 'security.unlisted_sign_in', result.user.id);
   return NextResponse.redirect(`${e.appUrl}/admin`, 303);
 }

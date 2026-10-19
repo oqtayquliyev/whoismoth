@@ -23,7 +23,8 @@ Browser ──► Next.js App Router (src/app)
               ├─ retention.ts expiry & purge      ├─ audit.ts   admin/security log
               ├─ ratelimit.ts SQLite fixed window └─ env.ts     config validation
               ▼
-           SQLite via Node's built-in node:sqlite (migrations/*.sql)
+           db.ts: Supabase Postgres (DATABASE_URL, production)
+                  or SQLite via node:sqlite (local dev and tests)
 ```
 
 The layers are independent: providers produce `ObservationInput`; the engine scores them without knowing where they came from; the repository stores results; the API decides what each viewer may see.
@@ -32,8 +33,8 @@ The layers are independent: providers produce `ObservationInput`; the engine sco
 
 ## Requirements
 
-- Node.js **22.13 or newer** (for built-in `node:sqlite` without a flag).
-- A persistent disk for the SQLite file in production.
+- Production: Vercel + Supabase (Postgres).
+- Local development: Node.js **22.13 or newer**; without `DATABASE_URL` it uses a local SQLite file.
 
 ## Local installation
 
@@ -52,7 +53,9 @@ For a quick local admin login without email, set `AUTH_DEV_PRINT_LINKS=true` in 
 |---|---|---|
 | `APP_URL` | yes | Public base URL (https in production). Used for CSRF origin checks and email links. |
 | `APP_SECRET` | yes | ≥ 32 random chars. Keys the hashes of visitor cookies and IPs. `openssl rand -base64 48` |
-| `DATABASE_PATH` | no | SQLite file (default `./data/whoismoth.db`). |
+| `DATABASE_URL` | yes in production | Supabase Transaction pooler connection string. |
+| `DATABASE_PATH` | no | Local SQLite file when `DATABASE_URL` is unset. |
+| `CRON_SECRET` | yes on Vercel | Authorizes the daily purge cron. |
 | `ADMIN_EMAILS` | yes for admin | Comma-separated allowlist. Set to `oqtayquliyev4@gmail.com`. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | yes for admin in production | Delivers sign-in links via Resend. |
 | `AUTH_DEV_PRINT_LINKS` | dev only | Print sign-in links to the console. |
@@ -68,13 +71,12 @@ For a quick local admin login without email, set `AUTH_DEV_PRINT_LINKS=true` in 
 
 ## Database
 
-Schema: `migrations/001_init.sql` — `users`, `sessions`, `login_tokens`, `visitors`, `reports`, `observations`, `report_results`, `purchase_intents`, `payments`, `payment_events`, `settings`, `admin_audit_events`, `rate_limits`. Foreign keys cascade from reports to observations/results; `payments(provider, external_sale_id)` is unique so one sale can unlock one report; `payment_events.event_key` is unique to de-duplicate webhook deliveries.
+Two schemas with identical tables: `supabase/migrations/001_init.sql` (Postgres, production) and `migrations/001_init.sql` (SQLite, local dev and tests). Tables: `users`, `sessions`, `login_tokens`, `visitors`, `reports`, `observations`, `report_results`, `purchase_intents`, `payments`, `payment_events`, `settings`, `admin_audit_events`, `rate_limits`. Foreign keys cascade from reports to observations/results; `payments(provider, external_sale_id)` is unique so one sale unlocks one report; `payment_events.event_key` is unique to de-duplicate webhooks. All app SQL sticks to syntax both databases accept (`tests/postgres-compat.test.ts` enforces this).
 
-- Apply migrations: `npm run db:migrate` (also automatic on startup). Add new changes as `migrations/002_*.sql`.
-- Retention: reports expire `retentionDays` after creation (admin setting, default 30). Expired reports are unreadable immediately and purged opportunistically; also run `npm run db:purge` daily from cron.
-- Deletion: owners delete from the report page; admins from `/admin/reports/[id]`.
-
-**About Supabase/RLS:** this build keeps all data access on the server, so there is no client database access to protect with row-level security. If you move to Supabase/Postgres, keep that rule (service-role key server-side only), port the SQL (it is standard apart from `INSERT OR IGNORE` → `ON CONFLICT DO NOTHING`), and add RLS that denies all `anon`/`authenticated` access as defence in depth.
+- **Supabase setup:** paste `supabase/migrations/001_init.sql` into Supabase → SQL Editor → Run, once. Or run `npm run db:migrate` with `DATABASE_URL` set.
+- **Row-level security:** the migration enables RLS on every table and revokes all access from Supabase's `anon` and `authenticated` roles, so Supabase's public API and anon key can read nothing. The app connects server-side over `DATABASE_URL` as the database owner. Never put `DATABASE_URL` or a service-role key in a `NEXT_PUBLIC_` variable.
+- **Retention:** reports expire `retentionDays` after creation (admin setting, default 30), are unreadable immediately after, and are deleted by the daily Vercel Cron (`/api/cron/purge`, protected by `CRON_SECRET`).
+- **Deletion:** owners delete from the report page; admins from `/admin/reports/[id]`.
 
 ## Authentication setup
 
@@ -101,19 +103,13 @@ How a purchase is trusted: the report's Unlock button creates a random reference
 
 **Branding:** the checkout copy names Gumroad in text. If you want the Gumroad logo next to it, download the official asset from Gumroad's brand/press resources and follow their current guidelines; it is not bundled here.
 
-## Deployment
+## Deployment (Vercel + Supabase + Cloudflare DNS)
 
-Needs a long-running Node server with a persistent volume (e.g. a VPS, Fly.io with a volume, Railway, Render with a disk). Serverless platforms without a persistent filesystem (e.g. default Vercel) will lose the SQLite file — use Postgres there instead (see Database).
+1. **Supabase:** create a project in the Frankfurt region (`vercel.json` pins functions to `fra1` to match). Run `supabase/migrations/001_init.sql` in the SQL Editor. Copy the **Transaction pooler** connection string (port 6543) → `DATABASE_URL`.
+2. **Vercel:** import the GitHub repo; add the variables from `.env.example` (`DATABASE_URL`, `APP_URL=https://whoismoth.com`, `APP_SECRET`, `CRON_SECRET`, `ADMIN_EMAILS`, Resend, Gumroad, operator details); deploy.
+3. **Domain:** Vercel → Settings → Domains → add `whoismoth.com` and `www.whoismoth.com`; add the records Vercel shows in Cloudflare DNS with the proxy set to **DNS only**.
 
-```bash
-npm ci && npm run build
-NODE_ENV=production npm start   # behind HTTPS
-```
-
-- Terminate TLS at your platform or a reverse proxy; HSTS is sent by the app.
-- The proxy must set `X-Forwarded-For`; rate limits use its first hop. Do not expose the app directly without a proxy you control, or clients can spoof that header.
-- Run one instance (SQLite + in-process purge). Scaling out needs Postgres.
-- Schedule `npm run db:purge` daily. Back up the database file.
+Vercel provides HTTPS and sets `X-Forwarded-For`, which the rate limiter uses. The purge cron runs daily at 03:00 UTC.
 
 ## Security notes
 
@@ -145,7 +141,6 @@ Manual checks before launch: mobile layouts at 360px / tablet / desktop, keyboar
 - **The score is experimental and unvalidated.** See `docs/SCORING.md`.
 - Locked results hide data the user typed themselves; the product copy says so plainly.
 - Reports are tied to one browser; clearing cookies loses access.
-- Rate limits and purge assume a single instance.
 - Visitor/page-view analytics are deliberately not collected; the dashboard shows reliable counts only.
 - Legal pages are drafts with flagged sections that need professional review for your jurisdiction.
-- **Build status:** the core library and all tests above were run with Node 22. The Next.js build itself (`next build`) and browser rendering could not be run in the environment this was written in (package registry unavailable), so run `npm install && npm run typecheck && npm run build` and click through once before deploying.
+- **Build status:** the core library and all tests were run with Node 22 against SQLite, and the code type-checks. The Next.js build, browser rendering and the Postgres driver against a live Supabase database could not be run where this was written (package registry unavailable). Your first Vercel deploy is the first full build; check its log and click through the site once.

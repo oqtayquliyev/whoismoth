@@ -11,8 +11,8 @@ const pct = (num: number, den: number) => (den > 0 ? `${((num / den) * 100).toFi
 
 export default async function AdminOverview() {
   const user = await requireAdminPage();
-  const o = getOverview();
-  const retention = getSettings().retentionDays;
+  const o = await getOverview();
+  const retention = (await getSettings()).retentionDays;
   const max = Math.max(1, ...o.analysesByDay.map((d) => d.count));
   return (
     <AdminShell email={user.email} active="/admin">

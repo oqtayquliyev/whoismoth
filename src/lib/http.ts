@@ -78,7 +78,7 @@ export async function sessionToken(): Promise<string | null> {
 
 /** Admin gate for API routes. Returns the user, or a 401/403 response. */
 export async function requireAdminApi(): Promise<{ user: SessionUser } | { response: NextResponse }> {
-  const check = checkAdmin(await sessionToken(), env().adminEmails);
+  const check = await checkAdmin(await sessionToken(), env().adminEmails);
   if (check.ok) return { user: check.user };
   return {
     response: check.status === 401 ? fail(401, 'unauthenticated', 'Sign in to continue.') : fail(403, 'forbidden', 'This account is not authorized.'),

@@ -17,7 +17,7 @@ const ERRORS: Record<string, string> = {
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   if (!authConfigured(env())) redirect('/admin/setup');
   const { error } = await searchParams;
-  const signedIn = getSessionUser(await sessionToken());
+  const signedIn = await getSessionUser(await sessionToken());
   if (signedIn && isAllowlisted(signedIn.email, env().adminEmails)) redirect('/admin');
   return (
     <div className="mx-auto max-w-md px-5 py-20">

@@ -11,9 +11,9 @@ export async function POST() {
   const e = env();
   if (!(await sameOrigin())) return NextResponse.redirect(`${e.appUrl}/admin`, 303);
   const token = await sessionToken();
-  const user = getSessionUser(token);
-  destroySession(token);
+  const user = await getSessionUser(token);
+  await destroySession(token);
   (await cookies()).delete(cookieName(SESSION_COOKIE));
-  if (user) audit('auth.signed_out', user.id);
+  if (user) await audit('auth.signed_out', user.id);
   return NextResponse.redirect(`${e.appUrl}/admin/login`, 303);
 }

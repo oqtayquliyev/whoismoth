@@ -14,7 +14,7 @@
 //      and a sale ID can unlock exactly one report (unique constraint).
 // Buyers whose ping went missing can paste the license key from their Gumroad
 // receipt; it goes through the same verification and binding rules.
-import { getDb, nowIso, transaction } from '../db.ts';
+import { getDb, nowIso, type Db } from '../db.ts';
 import { randomId, safeEqual, sha256 } from '../crypto.ts';
 import type { AppEnv } from '../env.ts';
 
@@ -121,20 +121,20 @@ export async function verifyLicenseKey(licenseKey: string, e: AppEnv, fetchImpl:
 
 export type CheckoutStart = { ok: true; url: string } | { ok: false; error: 'not_configured' | 'already_paid' };
 
-export function startCheckout(reportId: string, e: AppEnv, now = new Date()): CheckoutStart {
+export async function startCheckout(reportId: string, e: AppEnv, now = new Date()): Promise<CheckoutStart> {
   if (!e.gumroad.productUrl || !e.gumroad.productId || !e.gumroad.webhookToken) return { ok: false, error: 'not_configured' };
-  const db = getDb();
-  const report = db.prepare('SELECT purchase_status FROM reports WHERE id = ?').get(reportId) as { purchase_status: string } | undefined;
+  const root = await getDb();
+  const report = await root.get<{ purchase_status: string }>('SELECT purchase_status FROM reports WHERE id = ?', [reportId]);
   if (report?.purchase_status === 'paid') return { ok: false, error: 'already_paid' };
   const ref = randomId(18);
-  transaction(db, () => {
-    db.prepare("INSERT INTO purchase_intents (ref, report_id, status, created_at, expires_at) VALUES (?, ?, 'pending', ?, ?)").run(
+  await root.tx(async (db) => {
+    await db.run("INSERT INTO purchase_intents (ref, report_id, status, created_at, expires_at) VALUES (?, ?, 'pending', ?, ?)", [
       ref,
       reportId,
       nowIso(now),
       nowIso(new Date(now.getTime() + INTENT_TTL_MS)),
-    );
-    db.prepare("UPDATE reports SET purchase_status = 'pending', updated_at = ? WHERE id = ? AND purchase_status IN ('free','pending')").run(nowIso(now), reportId);
+    ]);
+    await db.run("UPDATE reports SET purchase_status = 'pending', updated_at = ? WHERE id = ? AND purchase_status IN ('free','pending')", [nowIso(now), reportId]);
   });
   const url = new URL(e.gumroad.productUrl);
   url.searchParams.set(REF_PARAM, ref);
@@ -146,45 +146,47 @@ export function startCheckout(reportId: string, e: AppEnv, now = new Date()): Ch
 
 export type FulfilOutcome = 'fulfilled' | 'already_fulfilled' | 'sale_bound_elsewhere' | 'report_missing';
 
-function recomputePurchaseStatus(reportId: string): void {
-  const db = getDb();
-  const good = db
-    .prepare("SELECT 1 FROM payments WHERE report_id = ? AND verification_status = 'verified' AND refund_status = 'none' LIMIT 1")
-    .get(reportId);
-  const any = db.prepare('SELECT 1 FROM payments WHERE report_id = ? LIMIT 1').get(reportId);
+async function recomputePurchaseStatus(db: Db, reportId: string): Promise<void> {
+  const good = await db.get(
+    "SELECT 1 AS ok FROM payments WHERE report_id = ? AND verification_status = 'verified' AND refund_status = 'none' LIMIT 1",
+    [reportId],
+  );
+  const any = await db.get('SELECT 1 AS ok FROM payments WHERE report_id = ? LIMIT 1', [reportId]);
   const status = good ? 'paid' : any ? 'refunded' : 'free';
-  db.prepare('UPDATE reports SET purchase_status = ?, updated_at = ? WHERE id = ?').run(status, nowIso(), reportId);
+  await db.run('UPDATE reports SET purchase_status = ?, updated_at = ? WHERE id = ?', [status, nowIso(), reportId]);
 }
 
-export function fulfil(reportId: string, sale: VerifiedSale, now = new Date()): FulfilOutcome {
-  const db = getDb();
-  return transaction(db, () => {
-    const existing = db
-      .prepare("SELECT report_id FROM payments WHERE provider = 'gumroad' AND external_sale_id = ?")
-      .get(sale.saleId) as { report_id: string | null } | undefined;
-    if (existing) return existing.report_id === reportId ? 'already_fulfilled' : 'sale_bound_elsewhere';
-    const report = db.prepare('SELECT id FROM reports WHERE id = ?').get(reportId);
-    if (!report) return 'report_missing';
-    db.prepare(
+export async function fulfil(reportId: string, sale: VerifiedSale, now = new Date()): Promise<FulfilOutcome> {
+  return (await getDb()).tx(async (db) => {
+    const report = await db.get('SELECT id FROM reports WHERE id = ?', [reportId]);
+    if (!report) {
+      const existing = await db.get<{ report_id: string | null }>("SELECT report_id FROM payments WHERE provider = 'gumroad' AND external_sale_id = ?", [sale.saleId]);
+      return existing ? 'sale_bound_elsewhere' : 'report_missing';
+    }
+    // The UNIQUE (provider, external_sale_id) constraint makes this race-safe.
+    const inserted = await db.run(
       `INSERT INTO payments (id, report_id, provider, external_sale_id, product_id, amount_cents, currency,
         verification_status, verification_method, refund_status, is_test, created_at, updated_at)
-       VALUES (?, ?, 'gumroad', ?, ?, ?, ?, 'verified', ?, 'none', ?, ?, ?)`,
-    ).run(randomId(), reportId, sale.saleId, sale.productId, sale.priceCents, sale.currency, sale.method, sale.test ? 1 : 0, nowIso(now), nowIso(now));
-    db.prepare("UPDATE purchase_intents SET status = 'fulfilled' WHERE report_id = ?").run(reportId);
-    recomputePurchaseStatus(reportId);
+       VALUES (?, ?, 'gumroad', ?, ?, ?, ?, 'verified', ?, 'none', ?, ?, ?)
+       ON CONFLICT (provider, external_sale_id) DO NOTHING`,
+      [randomId(), reportId, sale.saleId, sale.productId, sale.priceCents, sale.currency, sale.method, sale.test ? 1 : 0, nowIso(now), nowIso(now)],
+    );
+    if (inserted === 0) {
+      const existing = await db.get<{ report_id: string | null }>("SELECT report_id FROM payments WHERE provider = 'gumroad' AND external_sale_id = ?", [sale.saleId]);
+      return existing?.report_id === reportId ? 'already_fulfilled' : 'sale_bound_elsewhere';
+    }
+    await db.run("UPDATE purchase_intents SET status = 'fulfilled' WHERE report_id = ?", [reportId]);
+    await recomputePurchaseStatus(db, reportId);
     return 'fulfilled';
   });
 }
 
-export function markRefund(saleId: string, status: 'refunded' | 'disputed'): boolean {
-  const db = getDb();
-  return transaction(db, () => {
-    const row = db.prepare("SELECT report_id FROM payments WHERE provider = 'gumroad' AND external_sale_id = ?").get(saleId) as
-      | { report_id: string | null }
-      | undefined;
+export async function markRefund(saleId: string, status: 'refunded' | 'disputed'): Promise<boolean> {
+  return (await getDb()).tx(async (db) => {
+    const row = await db.get<{ report_id: string | null }>("SELECT report_id FROM payments WHERE provider = 'gumroad' AND external_sale_id = ?", [saleId]);
     if (!row) return false;
-    db.prepare("UPDATE payments SET refund_status = ?, updated_at = ? WHERE provider = 'gumroad' AND external_sale_id = ?").run(status, nowIso(), saleId);
-    if (row.report_id) recomputePurchaseStatus(row.report_id);
+    await db.run("UPDATE payments SET refund_status = ?, updated_at = ? WHERE provider = 'gumroad' AND external_sale_id = ?", [status, nowIso(), saleId]);
+    if (row.report_id) await recomputePurchaseStatus(db, row.report_id);
     return true;
   });
 }
@@ -196,19 +198,20 @@ export interface PingResult {
   outcome: string;
 }
 
-function recordEvent(eventKey: string, saleId: string | null, outcome: string, errorCode: string | null): boolean {
-  try {
-    getDb()
-      .prepare('INSERT INTO payment_events (id, provider, event_key, external_sale_id, outcome, error_code, received_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(randomId(), 'gumroad', eventKey, saleId, outcome, errorCode, nowIso());
-    return true;
-  } catch {
-    return false; // UNIQUE(event_key) — already processed
-  }
+/** Records an inbound notification; returns false if this exact body was already seen. */
+async function recordEvent(eventKey: string, saleId: string | null): Promise<boolean> {
+  const db = await getDb();
+  const n = await db.run(
+    `INSERT INTO payment_events (id, provider, event_key, external_sale_id, outcome, error_code, received_at)
+     VALUES (?, 'gumroad', ?, ?, 'processing', NULL, ?) ON CONFLICT (event_key) DO NOTHING`,
+    [randomId(), eventKey, saleId, nowIso()],
+  );
+  return n > 0;
 }
 
-function finishEvent(eventKey: string, outcome: string, errorCode: string | null): void {
-  getDb().prepare('UPDATE payment_events SET outcome = ?, error_code = ? WHERE event_key = ?').run(outcome, errorCode, eventKey);
+async function finishEvent(eventKey: string, outcome: string, errorCode: string | null): Promise<void> {
+  const db = await getDb();
+  await db.run('UPDATE payment_events SET outcome = ?, error_code = ? WHERE event_key = ?', [outcome, errorCode, eventKey]);
 }
 
 export async function handleGumroadPing(
@@ -226,10 +229,10 @@ export async function handleGumroadPing(
   const saleId = params.get('sale_id');
   const eventKey = sha256(rawBody);
 
-  if (!recordEvent(eventKey, saleId, 'processing', null)) return { httpStatus: 200, outcome: 'duplicate_event' };
+  if (!(await recordEvent(eventKey, saleId))) return { httpStatus: 200, outcome: 'duplicate_event' };
 
   if (!saleId || !/^[A-Za-z0-9_=-]{4,80}$/.test(saleId)) {
-    finishEvent(eventKey, 'rejected', 'missing_sale_id');
+    await finishEvent(eventKey, 'rejected', 'missing_sale_id');
     return { httpStatus: 200, outcome: 'rejected' };
   }
 
@@ -245,31 +248,33 @@ export async function handleGumroadPing(
   if (!verified.ok) {
     if (verified.transient) {
       // Let Gumroad retry: forget this event so an identical retry is processed.
-      getDb().prepare('DELETE FROM payment_events WHERE event_key = ?').run(eventKey);
+      await (await getDb()).run('DELETE FROM payment_events WHERE event_key = ?', [eventKey]);
       return { httpStatus: 503, outcome: 'retry' };
     }
-    finishEvent(eventKey, 'rejected', verified.error);
+    await finishEvent(eventKey, 'rejected', verified.error);
     return { httpStatus: 200, outcome: 'rejected' };
   }
 
   const sale = verified.sale;
   if (sale.refunded || sale.disputed || truthy(params.get('refunded')) || truthy(params.get('disputed'))) {
-    const found = markRefund(sale.saleId, sale.disputed || truthy(params.get('disputed')) ? 'disputed' : 'refunded');
-    finishEvent(eventKey, 'refunded', found ? null : 'unknown_sale');
+    const found = await markRefund(sale.saleId, sale.disputed || truthy(params.get('disputed')) ? 'disputed' : 'refunded');
+    await finishEvent(eventKey, 'refunded', found ? null : 'unknown_sale');
     return { httpStatus: 200, outcome: 'refunded' };
   }
 
   const ref = params.get(`url_params[${REF_PARAM}]`);
-  const intent = ref && /^[A-Za-z0-9_-]{10,40}$/.test(ref)
-    ? (getDb().prepare('SELECT report_id FROM purchase_intents WHERE ref = ?').get(ref) as { report_id: string } | undefined)
-    : undefined;
+  const intent =
+    ref && /^[A-Za-z0-9_-]{10,40}$/.test(ref)
+      ? await (await getDb()).get<{ report_id: string }>('SELECT report_id FROM purchase_intents WHERE ref = ?', [ref])
+      : undefined;
   if (!intent) {
-    finishEvent(eventKey, 'rejected', 'unknown_reference');
+    await finishEvent(eventKey, 'rejected', 'unknown_reference');
     return { httpStatus: 200, outcome: 'rejected' };
   }
 
-  const outcome = fulfil(intent.report_id, sale);
-  finishEvent(eventKey, outcome === 'fulfilled' || outcome === 'already_fulfilled' ? outcome : 'rejected', outcome === 'fulfilled' || outcome === 'already_fulfilled' ? null : outcome);
+  const outcome = await fulfil(intent.report_id, sale);
+  const good = outcome === 'fulfilled' || outcome === 'already_fulfilled';
+  await finishEvent(eventKey, good ? outcome : 'rejected', good ? null : outcome);
   return { httpStatus: 200, outcome };
 }
 
@@ -282,7 +287,7 @@ export async function redeemLicense(reportId: string, licenseKey: string, e: App
   const v = await verifyLicenseKey(licenseKey.trim(), e, fetchImpl);
   if (!v.ok) return { ok: false, error: v.error };
   if (v.sale.refunded || v.sale.disputed) return { ok: false, error: 'refunded' };
-  const outcome = fulfil(reportId, v.sale);
+  const outcome = await fulfil(reportId, v.sale);
   if (outcome === 'fulfilled' || outcome === 'already_fulfilled') return { ok: true, outcome };
   return { ok: false, error: outcome };
 }

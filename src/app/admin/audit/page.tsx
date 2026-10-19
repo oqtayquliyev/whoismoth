@@ -9,8 +9,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function AdminAudit() {
   const user = await requireAdminPage();
-  const events = listAudit();
-  const retention = getSettings().retentionDays;
+  const events = await listAudit();
+  const retention = (await getSettings()).retentionDays;
   return (
     <AdminShell email={user.email} active="/admin/audit">
       <section className="grid gap-8 md:grid-cols-2">

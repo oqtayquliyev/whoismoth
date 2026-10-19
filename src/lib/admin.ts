@@ -19,44 +19,49 @@ export interface Overview {
   testPurchases: number;
 }
 
-export function getOverview(now = new Date()): Overview {
-  const db = getDb();
-  const one = <T>(sql: string, ...args: (string | number)[]) => db.prepare(sql).get(...args) as T;
+const n = (v: unknown) => Number(v ?? 0);
+
+export async function getOverview(now = new Date()): Promise<Overview> {
+  const db = await getDb();
+  const count = async (sql: string, params: unknown[] = []) => n((await db.get<{ n: unknown }>(sql, params))?.n);
   const today = now.toISOString().slice(0, 10);
   const since = new Date(now.getTime() - 13 * 86_400_000).toISOString().slice(0, 10);
 
-  const byDayRows = db
-    .prepare(`SELECT substr(analyzed_at, 1, 10) AS day, COUNT(*) AS count FROM reports WHERE analyzed_at >= ? GROUP BY day ORDER BY day`)
-    .all(since) as { day: string; count: number }[];
-  const byDay = new Map(byDayRows.map((r) => [r.day, r.count]));
+  const byDayRows = await db.all<{ day: string; count: unknown }>(
+    'SELECT substr(analyzed_at, 1, 10) AS day, COUNT(*) AS count FROM reports WHERE analyzed_at >= ? GROUP BY substr(analyzed_at, 1, 10)',
+    [since],
+  );
+  const byDay = new Map(byDayRows.map((r) => [r.day, n(r.count)]));
   const analysesByDay = Array.from({ length: 14 }, (_, i) => {
     const d = new Date(now.getTime() - (13 - i) * 86_400_000).toISOString().slice(0, 10);
     return { day: d, count: byDay.get(d) ?? 0 };
   });
 
-  const pay = one<{ n: number; gross: number | null; refunded: number; refundedCents: number | null; tests: number }>(
-    `SELECT SUM(is_test = 0) AS n, SUM(CASE WHEN is_test = 0 THEN amount_cents ELSE 0 END) AS gross,
-            SUM(is_test = 0 AND refund_status != 'none') AS refunded,
-            SUM(CASE WHEN is_test = 0 AND refund_status != 'none' THEN amount_cents ELSE 0 END) AS refundedCents,
-            SUM(is_test = 1) AS tests
+  const pay = (await db.get<Record<string, unknown>>(
+    `SELECT
+       SUM(CASE WHEN is_test = 0 THEN 1 ELSE 0 END) AS purchases,
+       SUM(CASE WHEN is_test = 0 THEN amount_cents ELSE 0 END) AS gross,
+       SUM(CASE WHEN is_test = 0 AND refund_status <> 'none' THEN 1 ELSE 0 END) AS refunded,
+       SUM(CASE WHEN is_test = 0 AND refund_status <> 'none' THEN amount_cents ELSE 0 END) AS refunded_cents,
+       SUM(CASE WHEN is_test = 1 THEN 1 ELSE 0 END) AS tests
      FROM payments WHERE verification_status = 'verified'`,
-  );
+  )) ?? {};
 
   return {
-    reportsCreated: one<{ n: number }>('SELECT COUNT(*) AS n FROM reports').n,
-    analysesTotal: one<{ n: number }>('SELECT COUNT(*) AS n FROM reports WHERE analyzed_at IS NOT NULL').n,
-    analysesToday: one<{ n: number }>('SELECT COUNT(*) AS n FROM reports WHERE substr(analyzed_at, 1, 10) = ?', today).n,
+    reportsCreated: await count('SELECT COUNT(*) AS n FROM reports'),
+    analysesTotal: await count('SELECT COUNT(*) AS n FROM reports WHERE analyzed_at IS NOT NULL'),
+    analysesToday: await count('SELECT COUNT(*) AS n FROM reports WHERE substr(analyzed_at, 1, 10) = ?', [today]),
     analysesByDay,
-    reportOwners: one<{ n: number }>('SELECT COUNT(DISTINCT owner_visitor_hash) AS n FROM reports').n,
-    completedPurchases: pay.n ?? 0,
-    refundedPurchases: pay.refunded ?? 0,
-    grossRevenueCents: pay.gross ?? 0,
-    refundedCents: pay.refundedCents ?? 0,
-    testPurchases: pay.tests ?? 0,
-    paidReports: one<{ n: number }>("SELECT COUNT(*) AS n FROM reports WHERE purchase_status = 'paid'").n,
-    reportsWithResults: one<{ n: number }>("SELECT COUNT(*) AS n FROM reports WHERE status = 'complete' AND result_count > 0").n,
-    failed: one<{ n: number }>("SELECT COUNT(*) AS n FROM reports WHERE status = 'failed'").n,
-    neverAnalyzed: one<{ n: number }>('SELECT COUNT(*) AS n FROM reports WHERE analyzed_at IS NULL').n,
+    reportOwners: await count('SELECT COUNT(DISTINCT owner_visitor_hash) AS n FROM reports'),
+    completedPurchases: n(pay.purchases),
+    refundedPurchases: n(pay.refunded),
+    grossRevenueCents: n(pay.gross),
+    refundedCents: n(pay.refunded_cents),
+    testPurchases: n(pay.tests),
+    paidReports: await count("SELECT COUNT(*) AS n FROM reports WHERE purchase_status = 'paid'"),
+    reportsWithResults: await count("SELECT COUNT(*) AS n FROM reports WHERE status = 'complete' AND result_count > 0"),
+    failed: await count("SELECT COUNT(*) AS n FROM reports WHERE status = 'failed'"),
+    neverAnalyzed: await count('SELECT COUNT(*) AS n FROM reports WHERE analyzed_at IS NULL'),
   };
 }
 
@@ -68,7 +73,7 @@ export interface ReportFilters {
   to?: string;
 }
 
-export function listReports(f: ReportFilters, limit = 100): ReportRow[] {
+export async function listReports(f: ReportFilters, limit = 100): Promise<ReportRow[]> {
   const where: string[] = [];
   const args: string[] = [];
   if (f.q) {
@@ -92,8 +97,9 @@ export function listReports(f: ReportFilters, limit = 100): ReportRow[] {
     where.push('created_at < ?');
     args.push(new Date(Date.parse(f.to) + 86_400_000).toISOString());
   }
-  const sql = `SELECT * FROM reports ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at DESC LIMIT ${Math.min(500, Math.max(1, limit))}`;
-  return getDb().prepare(sql).all(...args) as unknown as ReportRow[];
+  const safeLimit = Math.min(500, Math.max(1, Math.floor(limit)));
+  const db = await getDb();
+  return db.all<ReportRow>(`SELECT * FROM reports ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at DESC LIMIT ${safeLimit}`, args);
 }
 
 export interface PaymentRow {
@@ -108,27 +114,29 @@ export interface PaymentRow {
   created_at: string;
 }
 
-export function listPayments(limit = 200): PaymentRow[] {
-  return getDb().prepare('SELECT * FROM payments ORDER BY created_at DESC LIMIT ?').all(limit) as unknown as PaymentRow[];
+export async function listPayments(limit = 200): Promise<PaymentRow[]> {
+  return (await getDb()).all<PaymentRow>('SELECT * FROM payments ORDER BY created_at DESC LIMIT ?', [limit]);
 }
 
-export function listPaymentErrors(limit = 100): { external_sale_id: string | null; outcome: string; error_code: string | null; received_at: string }[] {
-  return getDb()
-    .prepare("SELECT external_sale_id, outcome, error_code, received_at FROM payment_events WHERE outcome IN ('rejected','processing') ORDER BY received_at DESC LIMIT ?")
-    .all(limit) as never;
+export async function listPaymentErrors(limit = 100) {
+  return (await getDb()).all<{ external_sale_id: string | null; outcome: string; error_code: string | null; received_at: string }>(
+    "SELECT external_sale_id, outcome, error_code, received_at FROM payment_events WHERE outcome IN ('rejected','processing') ORDER BY received_at DESC LIMIT ?",
+    [limit],
+  );
 }
 
-export function listAudit(limit = 200): { id: string; admin_user_id: string | null; action: string; metadata_json: string; created_at: string; email: string | null }[] {
-  return getDb()
-    .prepare('SELECT a.*, u.email FROM admin_audit_events a LEFT JOIN users u ON u.id = a.admin_user_id ORDER BY a.created_at DESC LIMIT ?')
-    .all(limit) as never;
+export async function listAudit(limit = 200) {
+  return (await getDb()).all<{ id: string; admin_user_id: string | null; action: string; metadata_json: string; created_at: string; email: string | null }>(
+    'SELECT a.id, a.admin_user_id, a.action, a.metadata_json, a.created_at, u.email FROM admin_audit_events a LEFT JOIN users u ON u.id = a.admin_user_id ORDER BY a.created_at DESC LIMIT ?',
+    [limit],
+  );
 }
 
-export function reportDetail(reportId: string) {
-  const db = getDb();
-  const report = db.prepare('SELECT * FROM reports WHERE id = ?').get(reportId) as ReportRow | undefined;
+export async function reportDetail(reportId: string) {
+  const db = await getDb();
+  const report = await db.get<ReportRow>('SELECT * FROM reports WHERE id = ?', [reportId]);
   if (!report) return null;
-  const results = db.prepare('SELECT rank, candidate_username, score, completeness, appearances, follower_count, explanation_json FROM report_results WHERE report_id = ? ORDER BY rank').all(reportId) as {
+  const results = await db.all<{
     rank: number;
     candidate_username: string;
     score: number;
@@ -136,13 +144,11 @@ export function reportDetail(reportId: string) {
     appearances: number;
     follower_count: number | null;
     explanation_json: string;
-  }[];
-  const sources = db.prepare('SELECT source_type, provenance, COUNT(*) AS n, COUNT(DISTINCT batch_id) AS sets FROM observations WHERE report_id = ? GROUP BY source_type, provenance').all(reportId) as {
-    source_type: string;
-    provenance: string;
-    n: number;
-    sets: number;
-  }[];
-  const payments = db.prepare('SELECT * FROM payments WHERE report_id = ?').all(reportId) as unknown as PaymentRow[];
+  }>('SELECT rank, candidate_username, score, completeness, appearances, follower_count, explanation_json FROM report_results WHERE report_id = ? ORDER BY rank', [reportId]);
+  const sources = await db.all<{ source_type: string; provenance: string; n: number; sets: number }>(
+    'SELECT source_type, provenance, COUNT(*) AS n, COUNT(DISTINCT batch_id) AS sets FROM observations WHERE report_id = ? GROUP BY source_type, provenance',
+    [reportId],
+  );
+  const payments = await db.all<PaymentRow>('SELECT * FROM payments WHERE report_id = ?', [reportId]);
   return { report, results, sources, payments };
 }

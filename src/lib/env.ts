@@ -36,6 +36,10 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     problems.push('APP_URL must be an absolute URL');
   }
 
+  if (isProduction && !source.DATABASE_URL && !source.DATABASE_PATH) {
+    problems.push('Set DATABASE_URL (Supabase) in production');
+  }
+
   const appSecret = source.APP_SECRET || '';
   if (appSecret.length < 32) problems.push('APP_SECRET must be at least 32 characters');
 

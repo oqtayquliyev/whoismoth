@@ -9,14 +9,14 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function POST(_req: Request, { params }: Ctx) {
   if (!(await sameOrigin())) return fail(403, 'bad_origin', 'This request did not come from WhoIsMoth.');
   const { id } = await params;
-  const report = getOwnedReport(id, await visitorHash());
+  const report = await getOwnedReport(id, await visitorHash());
   if (!report) return fail(404, 'not_found', 'This report does not exist or has expired.');
 
-  const settings = getSettings();
-  const rl = hitRateLimit(await clientKey('analyze'), settings.analysesPerHour, 3600);
+  const settings = await getSettings();
+  const rl = await hitRateLimit(await clientKey('analyze'), settings.analysesPerHour, 3600);
   if (!rl.allowed) return fail(429, 'rate_limited', 'You have reached the hourly analysis limit. Try again later.', { retryAfterSeconds: rl.retryAfterSeconds });
 
-  const out = analyzeReport(report.id, settings);
+  const out = await analyzeReport(report.id, settings);
   if (!out.ok) {
     return out.code === 'no_observations'
       ? fail(400, 'no_observations', 'Record at least one observation set before analyzing.')

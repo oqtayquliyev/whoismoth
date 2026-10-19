@@ -5,13 +5,18 @@ import { randomId } from './crypto.ts';
 
 const FORBIDDEN_KEYS = /token|secret|password|cookie|license|session/i;
 
-export function audit(action: string, adminUserId: string | null, metadata: Record<string, unknown> = {}): void {
+export async function audit(action: string, adminUserId: string | null, metadata: Record<string, unknown> = {}): Promise<void> {
   const clean: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(metadata)) {
     if (FORBIDDEN_KEYS.test(k)) continue;
     clean[k] = typeof v === 'string' ? v.slice(0, 200) : v;
   }
-  getDb()
-    .prepare('INSERT INTO admin_audit_events (id, admin_user_id, action, metadata_json, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run(randomId(), adminUserId, action, JSON.stringify(clean), nowIso());
+  const db = await getDb();
+  await db.run('INSERT INTO admin_audit_events (id, admin_user_id, action, metadata_json, created_at) VALUES (?, ?, ?, ?, ?)', [
+    randomId(),
+    adminUserId,
+    action,
+    JSON.stringify(clean),
+    nowIso(),
+  ]);
 }

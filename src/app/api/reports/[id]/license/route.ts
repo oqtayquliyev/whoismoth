@@ -21,9 +21,9 @@ const MESSAGES: Record<string, [number, string]> = {
 export async function POST(req: Request, { params }: Ctx) {
   if (!(await sameOrigin())) return fail(403, 'bad_origin', 'This request did not come from WhoIsMoth.');
   const { id } = await params;
-  const report = getOwnedReport(id, await visitorHash());
+  const report = await getOwnedReport(id, await visitorHash());
   if (!report) return fail(404, 'not_found', 'This report does not exist or has expired.');
-  const rl = hitRateLimit(await clientKey('license'), 10, 3600);
+  const rl = await hitRateLimit(await clientKey('license'), 10, 3600);
   if (!rl.allowed) return fail(429, 'rate_limited', 'Too many attempts. Try again later.');
 
   const body = await readJson<{ licenseKey?: unknown }>(req);

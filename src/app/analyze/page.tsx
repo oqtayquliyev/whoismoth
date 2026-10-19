@@ -6,8 +6,8 @@ import { getSettings } from '@/lib/settings.ts';
 export const metadata: Metadata = { title: 'Analyze a profile' };
 export const dynamic = 'force-dynamic';
 
-export default function AnalyzePage() {
-  const price = getSettings().priceDisplay;
+export default async function AnalyzePage() {
+  const price = (await getSettings()).priceDisplay;
   return (
     <div className="mx-auto grid max-w-page gap-14 px-5 py-16 sm:px-8 md:grid-cols-[1.2fr_1fr] md:py-24">
       <div>

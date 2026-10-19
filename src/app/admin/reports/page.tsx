@@ -12,7 +12,7 @@ export default async function AdminReports({ searchParams }: { searchParams: SP 
   const user = await requireAdminPage();
   const sp = await searchParams;
   const f = { q: one(sp.q), status: one(sp.status), purchase: one(sp.purchase), from: one(sp.from), to: one(sp.to) };
-  const rows = listReports(f);
+  const rows = await listReports(f);
   return (
     <AdminShell email={user.email} active="/admin/reports">
       <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto] lg:items-end">

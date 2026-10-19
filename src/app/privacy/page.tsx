@@ -5,8 +5,8 @@ import { getSettings } from '@/lib/settings.ts';
 export const metadata: Metadata = { title: 'Privacy Policy' };
 export const dynamic = 'force-dynamic';
 
-export default function Privacy() {
-  const days = getSettings().retentionDays;
+export default async function Privacy() {
+  const days = (await getSettings()).retentionDays;
   return (
     <LegalPage title="Privacy Policy">
       <p>

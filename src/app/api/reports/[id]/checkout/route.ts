@@ -9,12 +9,12 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function POST(_req: Request, { params }: Ctx) {
   if (!(await sameOrigin())) return fail(403, 'bad_origin', 'This request did not come from WhoIsMoth.');
   const { id } = await params;
-  const report = getOwnedReport(id, await visitorHash());
+  const report = await getOwnedReport(id, await visitorHash());
   if (!report) return fail(404, 'not_found', 'This report does not exist or has expired.');
   if (report.status !== 'complete' || report.result_count === 0) {
     return fail(400, 'nothing_to_unlock', 'Analyze the report first. There is nothing to unlock yet.');
   }
-  const res = startCheckout(report.id, env());
+  const res = await startCheckout(report.id, env());
   if (!res.ok) {
     return res.error === 'already_paid'
       ? fail(409, 'already_paid', 'This report is already unlocked.')

@@ -13,12 +13,12 @@ export async function POST(req: Request) {
   const u = normalizeUsername(body?.username);
   if (!u.ok) return fail(400, 'invalid_username', u.error);
 
-  const settings = getSettings();
-  const rl = hitRateLimit(await clientKey('report_create'), settings.analysesPerHour * 2, 3600);
+  const settings = await getSettings();
+  const rl = await hitRateLimit(await clientKey('report_create'), settings.analysesPerHour * 2, 3600);
   if (!rl.allowed) return fail(429, 'rate_limited', 'Too many new reports from this connection. Try again later.', { retryAfterSeconds: rl.retryAfterSeconds });
 
-  maybePurge();
+  await maybePurge();
   const owner = await ensureVisitorHash();
-  const id = createReport(owner, u.username, settings.retentionDays);
+  const id = await createReport(owner, u.username, settings.retentionDays);
   return json({ id }, 201);
 }
