@@ -3,7 +3,7 @@ import { requireAdminPage } from '@/lib/adminPage.ts';
 import { reportDetail } from '@/lib/admin.ts';
 import { AdminShell, money, td, th, when } from '@/components/AdminShell.tsx';
 import { DeleteReportButton } from '@/components/AdminActions.tsx';
-import type { ScoreExplanation } from '@/lib/scoring/engine.ts';
+import type { AccountEvidence } from '@/lib/scoring/engine.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +30,7 @@ export default async function AdminReportDetail({ params }: { params: Promise<{ 
           ['Status', report.status],
           ['Payment', report.purchase_status],
           ['Scoring version', report.scoring_version ?? '—'],
-          ['Observations', `${report.observation_count} in ${report.session_count} sets`],
+          ['Captures', `${report.session_count} current, ${report.observation_count} recorded entries`],
           ['Results', String(report.result_count)],
           ['Set aside', String(report.excluded_count)],
         ].map(([k, v]) => (
@@ -43,10 +43,10 @@ export default async function AdminReportDetail({ params }: { params: Promise<{ 
 
       <h2 className="mt-10 font-display text-lg">Data sources</h2>
       <ul className="mt-2 text-sm text-ivory-muted">
-        {sources.length === 0 && <li>No observations recorded.</li>}
+        {sources.length === 0 && <li>No captures recorded.</li>}
         {sources.map((s) => (
           <li key={s.source_type + s.provenance}>
-            {s.source_type}, provenance {s.provenance}: {s.n} observations in {s.sets} sets
+            {s.source_type}, method {s.provenance}: {Number(s.n)} current captures ({Number(s.versions)} versions stored, including corrections and removals)
           </li>
         ))}
       </ul>
@@ -65,7 +65,7 @@ export default async function AdminReportDetail({ params }: { params: Promise<{ 
           </thead>
           <tbody>
             {results.map((r) => {
-              const e = JSON.parse(r.explanation_json) as ScoreExplanation;
+              const e = JSON.parse(r.explanation_json) as Partial<AccountEvidence>;
               return (
                 <tr key={r.rank}>
                   <td className={td}>{r.rank}</td>
@@ -73,8 +73,8 @@ export default async function AdminReportDetail({ params }: { params: Promise<{ 
                   <td className={`${td} tabular-nums`}>{r.score}</td>
                   <td className={`${td} tabular-nums`}>{Math.round(r.completeness * 100)}%</td>
                   <td className={`${td} text-xs text-ivory-muted`}>
-                    <p>Components: {Object.entries(e.components).map(([k, v]) => `${k} ${v ?? 'n/a'}`).join(', ')}. Confidence {e.confidence}.</p>
-                    {e.missing.length > 0 && <p className="mt-1 text-ivory-faint">Missing: {e.missing.join(' ')}</p>}
+                    <p>Components: {Object.entries(e.components ?? {}).map(([k, v]) => `${k} ${v ?? 'n/a'}`).join(', ')}. Appeared {r.appearances} of {e.validCaptures ?? '?'} captures, trend {e.trend ?? 'n/a'}.</p>
+                    {(e.missing?.length ?? 0) > 0 && <p className="mt-1 text-ivory-faint">Missing: {e.missing!.join(' ')}</p>}
                   </td>
                 </tr>
               );

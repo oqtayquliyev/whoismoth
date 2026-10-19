@@ -1,6 +1,8 @@
 # WhoIsMoth
 
-*Notice the signals.* WhoIsMoth ranks accounts that recur in Instagram recommendation lists **you record yourself**, explains every score, and unlocks the full report for a one-time $1.99 through Gumroad.
+*Notice the signals.* WhoIsMoth is a guided workspace for comparing Instagram's suggested-account recommendations across several refreshes: enter a username, open the real profile on Instagram, capture the suggestions a few times, see what is new, gone or moved after each capture, and get a ranked report of the accounts that keep coming back. The full report unlocks for a one-time $1.99 through Gumroad.
+
+**What powers the analysis:** captures the user records (pasted or typed, then reviewed). There is no authorized way to read another person's suggestions or private profile details automatically, so WhoIsMoth never scrapes Instagram, never asks for a login, and never shows a fake "live" status. See `docs/DATA_SOURCES.md`.
 
 WhoIsMoth does not access private following lists, does not scrape Instagram, never asks for Instagram credentials, and never claims a recommendation proves a follow. It is not affiliated with Instagram or Meta.
 
@@ -14,8 +16,9 @@ Browser ──► Next.js App Router (src/app)
               │  API:   /api/reports/*, /api/webhooks/gumroad, /api/auth/*, /api/admin/*
               ▼
            src/lib  (server only, framework-free except http.ts / adminPage.ts)
-              ├─ providers/   data acquisition  ── manual (user-recorded) provider
-              ├─ scoring/     pure scoring engine (no I/O)
+              ├─ providers/   data acquisition  ── user-recorded captures + validation
+              ├─ capture/     paste parser (pulls usernames out of copied Instagram text)
+              ├─ scoring/     pure evidence engine + capture comparison (no I/O)
               ├─ reports.ts   repository + access-controlled ReportView
               ├─ payments/    Gumroad checkout, ping handling, verification, fulfilment
               ├─ auth/        magic-link sign-in, sessions, admin allowlist gate
@@ -29,7 +32,9 @@ Browser ──► Next.js App Router (src/app)
 
 The layers are independent: providers produce `ObservationInput`; the engine scores them without knowing where they came from; the repository stores results; the API decides what each viewer may see.
 
-**Access control is server-side.** `buildReportView()` returns locked rows as `{ rank, locked: true, illustration }` — no username, score or explanation — and withholds raw observation entries after an unpaid analysis, so they cannot reveal locked rows either. Reports are readable only by the browser cookie that created them (keyed-hashed at rest). The browser never talks to the database.
+**Flow:** report → observation session (target 5 captures, finish from 3) → versioned snapshots (ordered accounts, per-capture source, method, time and quality notes) → evidence scoring → results dashboard. Identical consecutive captures are refused unless confirmed, double-submits are idempotent (client key), and corrections create a new version instead of editing the old one. Finished reports re-score automatically when a capture is added, corrected or removed.
+
+**Access control is server-side.** `buildReportView()` returns locked rows as `{ rank, locked: true, illustration }` — no username, score or explanation — and, once an unpaid analysis is finished, returns captures, diffs and report sections without usernames (counts only), so they cannot reveal locked rows either. Reports are readable only by the browser cookie that created them (keyed-hashed at rest). The browser never talks to the database.
 
 ## Requirements
 
@@ -71,9 +76,9 @@ For a quick local admin login without email, set `AUTH_DEV_PRINT_LINKS=true` in 
 
 ## Database
 
-Two schemas with identical tables: `supabase/migrations/001_init.sql` (Postgres, production) and `migrations/001_init.sql` (SQLite, local dev and tests). Tables: `users`, `sessions`, `login_tokens`, `visitors`, `reports`, `observations`, `report_results`, `purchase_intents`, `payments`, `payment_events`, `settings`, `admin_audit_events`, `rate_limits`. Foreign keys cascade from reports to observations/results; `payments(provider, external_sale_id)` is unique so one sale unlocks one report; `payment_events.event_key` is unique to de-duplicate webhooks. All app SQL sticks to syntax both databases accept (`tests/postgres-compat.test.ts` enforces this).
+Two schema sets with identical tables: `supabase/migrations/*.sql` (Postgres, production) and `migrations/*.sql` (SQLite, local dev and tests). Tables: `users`, `sessions`, `login_tokens`, `visitors`, `reports`, `observation_sessions`, `snapshots` (versioned, `UNIQUE(session_id, capture_number, version)`, `UNIQUE(report_id, client_key)`), `snapshot_accounts` (`UNIQUE(snapshot_id, position)`), `report_accounts` (per report, `UNIQUE(report_id, username)`), `account_metadata` (one row per field with `source` and `recorded_at`), `report_results`, `purchase_intents`, `payments`, `payment_events`, `settings`, `admin_audit_events`, `rate_limits`. The legacy `observations` table from version 1 is kept read-only; `002_capture_sessions.sql` converts its rows into sessions and snapshots. Foreign keys cascade from reports to observations/results; `payments(provider, external_sale_id)` is unique so one sale unlocks one report; `payment_events.event_key` is unique to de-duplicate webhooks. All app SQL sticks to syntax both databases accept (`tests/postgres-compat.test.ts` enforces this).
 
-- **Supabase setup:** paste `supabase/migrations/001_init.sql` into Supabase → SQL Editor → Run, once. Or run `npm run db:migrate` with `DATABASE_URL` set.
+- **Supabase setup:** run each file in `supabase/migrations/` once, in order, in Supabase → SQL Editor (`001_init.sql`, then `002_capture_sessions.sql`). Or run `npm run db:migrate` with `DATABASE_URL` set. **Run a new migration before pushing the code that needs it.**
 - **Row-level security:** the migration enables RLS on every table and revokes all access from Supabase's `anon` and `authenticated` roles, so Supabase's public API and anon key can read nothing. The app connects server-side over `DATABASE_URL` as the database owner. Never put `DATABASE_URL` or a service-role key in a `NEXT_PUBLIC_` variable.
 - **Retention:** reports expire `retentionDays` after creation (admin setting, default 30), are unreadable immediately after, and are deleted by the daily Vercel Cron (`/api/cron/purge`, protected by `CRON_SECRET`).
 - **Deletion:** owners delete from the report page; admins from `/admin/reports/[id]`.
@@ -126,10 +131,10 @@ npm run typecheck # tsc --noEmit (after npm install)
 
 | Suite | Covers |
 |---|---|
-| `scoring.test.ts` | ranking, celebrity threshold, min appearances, low-confidence single set, emergence wording, missing data, result cap, determinism, settings and provider validation |
+| `scoring.test.ts` | 40/25/20/15 weights, ranking, renormalization when a component is missing, position trend, follower counts not used as evidence, popular-account filter, in-capture duplicates, capture diffs, report sections, determinism, no relationship claims, capture/profile validation, paste parser |
 | `username.test.ts` | normalization, URL/path/SQL/script rejection, format rules |
 | `auth.test.ts` | single-use tokens, expiry, hashed storage, 401/403/ok admin gate, allowlist revocation, env validation |
-| `access.test.ts` | IDOR protection, free vs paid payloads (locked usernames absent from JSON), observation withholding, refund re-lock, sale replay, deletion and retention |
+| `access.test.ts` | IDOR protection, workspace before finishing, minimum captures, free vs paid payloads (no locked username anywhere in the JSON), refund re-lock, sale replay, duplicate-snapshot and double-submit protection, versioned corrections re-ranking, capture removal, sourced target metadata with Unavailable gaps, deletion and retention |
 | `payments.test.ts` | checkout reference binding, bad tokens, API confirmation, forged/foreign/low/test sales, duplicate deliveries, transient retry, refunds, license-key route, "return URL grants nothing" |
 | `security.test.ts` | rate limiting, audit redaction, keyed hashing |
 
@@ -137,7 +142,8 @@ Manual checks before launch: mobile layouts at 360px / tablet / desktop, keyboar
 
 ## Known limitations
 
-- **No automated data source.** Instagram provides no authorized way to read another user's recommendations; observations are typed in by the user. See `docs/DATA_SOURCES.md`.
+- **No automated or live data source.** Instagram provides no authorized way to read another user's suggestions or private profile details; captures and profile details come from the user. Profile photos are not shown. See `docs/DATA_SOURCES.md`.
+- The paste parser is heuristic (Instagram's copied text varies); every capture is reviewed before saving.
 - **The score is experimental and unvalidated.** See `docs/SCORING.md`.
 - Locked results hide data the user typed themselves; the product copy says so plainly.
 - Reports are tied to one browser; clearing cookies loses access.

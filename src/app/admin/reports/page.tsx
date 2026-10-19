@@ -58,7 +58,7 @@ export default async function AdminReports({ searchParams }: { searchParams: SP 
               <th className={th}>Created</th>
               <th className={th}>Target</th>
               <th className={th}>Status</th>
-              <th className={th}>Observations</th>
+              <th className={th}>Captures</th>
               <th className={th}>Results</th>
               <th className={th}>Scoring version</th>
               <th className={th}>Payment</th>
@@ -71,7 +71,7 @@ export default async function AdminReports({ searchParams }: { searchParams: SP 
                 <td className={td}>{when(r.created_at)}</td>
                 <td className={td}>@{r.target_username}</td>
                 <td className={td}>{r.status}{r.failure_code ? ` (${r.failure_code})` : ''}</td>
-                <td className={`${td} tabular-nums`}>{r.observation_count} in {r.session_count || '–'} sets</td>
+                <td className={`${td} tabular-nums`}>{r.session_count} ({r.observation_count} entries)</td>
                 <td className={`${td} tabular-nums`}>{r.result_count}</td>
                 <td className={td}>{r.scoring_version ?? '—'}</td>
                 <td className={td}>{r.purchase_status}</td>

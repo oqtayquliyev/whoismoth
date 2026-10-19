@@ -1,32 +1,37 @@
-// Data acquisition layer. Providers turn some legitimate source into
-// ObservationInput rows; the scoring engine never knows where data came from.
+// Data acquisition layer. A provider turns a legitimate source into validated
+// snapshot input; the scoring engine and UI never know where data came from.
 // See docs/DATA_SOURCES.md for the status of each potential source.
-import type { ObservationInput, SourceType } from '../scoring/engine.ts';
+import type { SourceType } from '../scoring/engine.ts';
 
 export interface ProviderStatus {
   id: string;
   name: string;
   supported: boolean; // implemented in this codebase
   authorized: boolean; // permitted by the data source's terms for this use
-  available: boolean; // technically usable right now with current configuration
+  available: boolean; // technically usable right now
   notes: string;
 }
 
-export interface ObservationBatchInput {
-  observedAt?: unknown;
-  sourceType?: unknown;
-  entries?: unknown;
+export type CaptureMethod = 'manual_entry' | 'pasted_text';
+
+export interface SnapshotEntry {
+  username: string;
+  position: number;
+  displayName: string | null;
+  followerCount: number | null;
+  followingCount: number | null;
+  postCount: number | null;
 }
 
-export type ProviderResult =
-  | { ok: true; observations: Omit<ObservationInput, 'batchId'>[] }
-  | { ok: false; errors: string[] };
-
-export interface DataProvider {
-  status(): ProviderStatus;
-  /** Convert one user-submitted batch into validated observations. */
-  parseBatch(input: ObservationBatchInput, now: Date): ProviderResult;
+export interface ValidSnapshot {
+  capturedAt: string;
+  sourceType: SourceType;
+  method: CaptureMethod;
+  entries: SnapshotEntry[];
+  qualityNotes: string[];
 }
+
+export type ProviderResult<T> = { ok: true; value: T } | { ok: false; errors: string[] };
 
 export const SOURCE_TYPES: SourceType[] = ['profile_suggestions', 'explore', 'search_suggestions', 'other'];
 

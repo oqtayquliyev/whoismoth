@@ -19,6 +19,6 @@ export async function POST(req: Request) {
 
   await maybePurge();
   const owner = await ensureVisitorHash();
-  const id = await createReport(owner, u.username, settings.retentionDays);
+  const id = await createReport(owner, u.username, settings.retentionDays, new Date(), settings.targetCaptures);
   return json({ id }, 201);
 }

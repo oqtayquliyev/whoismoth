@@ -1,29 +1,27 @@
-import { manualProvider } from './manual.ts';
-import type { DataProvider, ProviderStatus } from './types.ts';
+import { manualStatus } from './manual.ts';
+import type { ProviderStatus } from './types.ts';
 
-// Sources that were evaluated and deliberately NOT implemented. Listed so the
-// admin dashboard and docs can show their status honestly.
+// Sources that were evaluated and deliberately NOT implemented, listed so the
+// admin dashboard and docs show their status honestly.
 const NOT_IMPLEMENTED: ProviderStatus[] = [
   {
     id: 'instagram_graph_api',
-    name: 'Instagram Graph API (Meta)',
+    name: 'Instagram API (Meta)',
     supported: false,
     authorized: false,
     available: false,
-    notes: 'Only exposes data about accounts that authorize your app (business/creator accounts you manage). It does not expose another user’s recommendations or following list.',
+    notes: 'Only exposes accounts that authorize your app (business/creator accounts you manage). It has no endpoint for another user’s suggested accounts, following list or private profile details.',
   },
   {
     id: 'scraping',
-    name: 'Automated scraping or logged-in session reuse',
+    name: 'Scraping or reusing a logged-in Instagram session',
     supported: false,
     authorized: false,
     available: false,
-    notes: 'Prohibited by Instagram’s Terms of Use and would require handling user credentials or cookies. Not implemented.',
+    notes: 'Prohibited by Instagram’s Terms of Use, requires handling credentials or cookies, and for private profiles would bypass the owner’s privacy settings. Will not be implemented.',
   },
 ];
 
-export const providers: Record<string, DataProvider> = { manual: manualProvider };
-
 export function providerStatuses(): ProviderStatus[] {
-  return [...Object.values(providers).map((p) => p.status()), ...NOT_IMPLEMENTED];
+  return [manualStatus, ...NOT_IMPLEMENTED];
 }

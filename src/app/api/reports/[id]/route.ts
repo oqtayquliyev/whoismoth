@@ -12,8 +12,9 @@ export async function GET(_req: Request, { params }: Ctx) {
   const { id } = await params;
   const report = await getOwnedReport(id, await visitorHash());
   if (!report) return NOT_FOUND();
-  const view = await buildReportView(report);
-  return json({ report: view, priceDisplay: (await getSettings()).priceDisplay, checkoutAvailable: paymentsConfigured(env()) });
+  const settings = await getSettings();
+  const view = await buildReportView(report, settings);
+  return json({ report: view, priceDisplay: settings.priceDisplay, checkoutAvailable: paymentsConfigured(env()) });
 }
 
 export async function DELETE(_req: Request, { params }: Ctx) {

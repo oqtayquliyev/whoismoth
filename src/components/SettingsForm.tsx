@@ -7,9 +7,10 @@ type FieldKey = Exclude<keyof Settings, 'weights' | 'priceDisplay'>;
 
 const FIELDS: [FieldKey, string, string][] = [
   ['celebrityFollowerThreshold', 'Popular-account threshold', 'Accounts with at least this many recorded followers are set aside.'],
-  ['minAppearances', 'Minimum appearances', 'An account must recur in this many observation sets to be ranked.'],
+  ['minAppearances', 'Minimum appearances', 'An account must appear in this many captures to be ranked.'],
   ['maxResults', 'Maximum results per report', ''],
-  ['confidenceSessions', 'Sets needed for higher confidence', ''],
+  ['targetCaptures', 'Suggested captures per report', 'Shown as “Capture 1 of 5”. Applies to new reports.'],
+  ['minCapturesToFinish', 'Captures needed to finish', 'Finish analysis unlocks at this many captures.'],
   ['analysesPerHour', 'Analyses per hour, per connection', 'Report creation allows twice this.'],
   ['loginRequestsPerHour', 'Sign-in requests per hour', ''],
   ['retentionDays', 'Data retention, days', 'Applies to reports created after saving. Existing reports keep their deletion date.'],
@@ -52,12 +53,12 @@ export function SettingsForm({ initial }: { initial: Settings }) {
       </div>
 
       <fieldset className="mt-10">
-        <legend className="font-display text-lg">Scoring weights</legend>
-        <p className="mt-1 text-sm text-ivory-faint">Each from 0 to 1. Weights are re-normalized over the signals available for each account.</p>
+        <legend className="font-display text-lg">Evidence score weights</legend>
+        <p className="mt-1 text-sm text-ivory-faint">Each from 0 to 1 (default 0.40 / 0.25 / 0.20 / 0.15). Weights are renormalized when a component is unavailable. These are product heuristics, not validated probabilities.</p>
         <div className="mt-4 grid gap-6 sm:grid-cols-4">
-          {(['frequency', 'persistence', 'position', 'emergence'] as const).map((k) => (
+          {([['repeat', 'Repeat appearance'], ['consistency', 'Consistency'], ['position', 'Position and trend'], ['quality', 'Data completeness']] as const).map(([k, label]) => (
             <div key={k}>
-              <label className="label capitalize" htmlFor={`w-${k}`}>{k}</label>
+              <label className="label" htmlFor={`w-${k}`}>{label}</label>
               <input id={`w-${k}`} type="number" step="0.05" min="0" max="1" className="field tabular-nums" value={Number.isNaN(s.weights[k]) ? '' : s.weights[k]} onChange={(e) => setS({ ...s, weights: { ...s.weights, [k]: num(e.target.value) } })} />
             </div>
           ))}
@@ -68,7 +69,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
         <button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button>
         {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-sm ${msg.ok ? 'text-lavender' : 'text-alert'}`}>{msg.text}</p>}
       </div>
-      <p className="mt-4 text-xs text-ivory-faint">Changes to scoring apply the next time a report is analyzed. Every save is recorded in the audit log.</p>
+      <p className="mt-4 text-xs text-ivory-faint">Scoring changes apply the next time a report is finished or receives a new capture. Every save is recorded in the audit log.</p>
     </form>
   );
 }

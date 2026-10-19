@@ -22,7 +22,7 @@ export default function Terms() {
 
       <h2>Experimental results</h2>
       <p>
-        The Recommendation Signal Score is an experimental heuristic. It has not been validated, is not a probability, and may be wrong. A recommendation or a high score is not confirmation that anyone followed anyone, recently or at all, and says nothing reliable about relationships or private behaviour. You must not rely on results to make decisions about another person.
+        The Recommendation evidence score is an experimental heuristic based only on the suggestion captures you record. It has not been validated, is not a probability, and may be wrong. A recommendation or a high score is not confirmation that anyone followed anyone, recently or at all, and says nothing reliable about relationships or private behaviour. You must not rely on results to make decisions about another person.
       </p>
 
       <h2>Acceptable use</h2>

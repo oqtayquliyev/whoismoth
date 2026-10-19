@@ -145,8 +145,9 @@ export async function reportDetail(reportId: string) {
     follower_count: number | null;
     explanation_json: string;
   }>('SELECT rank, candidate_username, score, completeness, appearances, follower_count, explanation_json FROM report_results WHERE report_id = ? ORDER BY rank', [reportId]);
-  const sources = await db.all<{ source_type: string; provenance: string; n: number; sets: number }>(
-    'SELECT source_type, provenance, COUNT(*) AS n, COUNT(DISTINCT batch_id) AS sets FROM observations WHERE report_id = ? GROUP BY source_type, provenance',
+  const sources = await db.all<{ source_type: string; provenance: string; n: number; versions: number }>(
+    `SELECT source_type, capture_method AS provenance, SUM(CASE WHEN status = 'current' THEN 1 ELSE 0 END) AS n, COUNT(*) AS versions
+     FROM snapshots WHERE report_id = ? GROUP BY source_type, capture_method`,
     [reportId],
   );
   const payments = await db.all<PaymentRow>('SELECT * FROM payments WHERE report_id = ?', [reportId]);

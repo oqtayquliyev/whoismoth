@@ -26,12 +26,16 @@ test('application SQL avoids SQLite-only syntax', () => {
   }
 });
 
-test('Postgres migration enables row-level security and has no SQLite pragmas', () => {
-  const sql = fs.readFileSync('supabase/migrations/001_init.sql', 'utf8');
-  assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
-  assert.match(sql, /REVOKE ALL ON public\.%I FROM anon, authenticated/);
-  assert.equal(/PRAGMA/i.test(sql), false);
-  // Every table in the SQLite schema also exists in the Postgres schema.
-  const tables = (s: string) => [...s.matchAll(/CREATE TABLE (\w+)/g)].map((m) => m[1]).sort();
-  assert.deepEqual(tables(sql).filter((t) => t !== 'IF'), tables(fs.readFileSync('migrations/001_init.sql', 'utf8')));
+test('every Postgres migration locks tables with RLS and mirrors the SQLite schema', () => {
+  const tables = (s: string) => [...s.matchAll(/CREATE TABLE (\w+)/g)].map((m) => m[1]).filter((t) => t !== 'IF').sort();
+  const sqliteFiles = fs.readdirSync('migrations').filter((f) => f.endsWith('.sql')).sort();
+  const pgFiles = fs.readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort();
+  assert.deepEqual(pgFiles, sqliteFiles);
+  for (const f of pgFiles) {
+    const pg = fs.readFileSync(path.join('supabase/migrations', f), 'utf8');
+    assert.match(pg, /ENABLE ROW LEVEL SECURITY/, f);
+    assert.match(pg, /REVOKE ALL ON public\.%I FROM anon, authenticated/, f);
+    assert.equal(/PRAGMA|\?/.test(pg), false, `${f} has SQLite-only syntax or a placeholder`);
+    assert.deepEqual(tables(pg), tables(fs.readFileSync(path.join('migrations', f), 'utf8')), f);
+  }
 });

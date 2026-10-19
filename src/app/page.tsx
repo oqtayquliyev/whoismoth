@@ -9,29 +9,29 @@ export const dynamic = 'force-dynamic';
 const TRUST = [
   ['No Instagram password', 'WhoIsMoth never asks for your password, cookies or login. You stay signed in to Instagram on your own device.'],
   ['No private following lists', 'WhoIsMoth has no access to anyone’s private following list and makes no claim to.'],
-  ['Built from what you can see', 'Reports rank the recommendations you record, plus public details you choose to note.'],
+  ['Built from what you capture', 'Reports compare the suggestion lists you capture yourself on Instagram. Nothing is scraped or fetched.'],
   ['Signals, not proof', 'A recommendation is not proof that anyone followed anyone, recently or otherwise.'],
 ];
 
 const STEPS = [
-  ['Enter a username', 'Start a report for the public profile you want to understand.'],
-  ['Record what you observe', 'Each time you look, note the accounts Instagram suggests. Several sets over a few days work best.'],
-  ['Review ranked signals', 'WhoIsMoth ranks accounts by how consistently they recur, and explains every score.'],
-  ['Unlock the full report', 'Two results are free. The top signal and the rest unlock for a one-time $1.99.'],
+  ['Enter a username', 'Start a report and open the profile on Instagram from your own account.'],
+  ['Capture the suggestions', 'Paste or type the suggested accounts Instagram shows, review the list and save it.'],
+  ['Refresh and capture again', 'Each capture is compared with the last: new, gone and moved accounts. Five captures over a few days work best.'],
+  ['See what keeps coming back', 'Accounts are ranked by recurring evidence. Two results are free; the full report is a one-time $1.99.'],
 ];
 
 const FAQ: [string, React.ReactNode][] = [
   [
     'How accurate is it?',
-    'Not validated. The Recommendation Signal Score is an experimental ranking of what you recorded. Instagram’s suggestions depend on many factors, including your own activity, so a high score means “recurred often in your observations”, nothing more. Treat it as a reason to look closer, never as a conclusion.',
+    'Not validated. The Recommendation evidence score is an experimental ranking of the captures you recorded: 40% repeat appearance, 25% consistency, 20% list position and trend, 15% data completeness. Instagram’s suggestions also depend on your own activity, so a high score means “kept appearing in your captures”, nothing more. Treat it as a reason to look closer, never as a conclusion.',
   ],
   [
     'What can WhoIsMoth determine, and what can’t it?',
-    'It can tell you which accounts recurred across the recommendation lists you recorded and how that changed over time. It cannot see private following lists, confirm who followed whom or when, reveal private messages, or establish a relationship of any kind.',
+    'It can tell you which accounts recurred across the suggestion lists you captured, and what appeared, disappeared or moved between captures. It cannot see private profiles, private following lists or messages, confirm who followed whom or when, or establish a relationship of any kind.',
   ],
   [
-    'Where does the data come from?',
-    'From you. WhoIsMoth does not scrape Instagram or use its private interfaces. You record the suggested accounts you can see, and the analysis uses only those observations.',
+    'Why can’t it load the profile and suggestions automatically?',
+    'From you. Instagram offers no authorized way for another service to read someone’s suggested accounts, so WhoIsMoth does not scrape Instagram, never asks for your login, and fetches nothing. You capture what Instagram shows you, and the analysis uses only those captures.',
   ],
   [
     'What happens to my data?',
@@ -99,6 +99,7 @@ export default async function Home() {
             <p className="mt-6 max-w-prose text-lg text-ivory-muted">
               Explore Instagram recommendation patterns and discover profiles that may be worth a closer look.
             </p>
+            <p className="mt-3 max-w-prose text-sm text-ivory-faint">Capture the suggested accounts several times and WhoIsMoth shows which ones keep coming back. More captures, clearer comparison.</p>
             <div className="mt-9">
               <AnalyzeForm price={price} />
             </div>
@@ -135,7 +136,7 @@ export default async function Home() {
               What a report looks like
             </h2>
             <p className="mt-4 text-ivory-muted">
-              Each account gets a Recommendation Signal Score, a plain explanation of what was observed, and a note of what the score cannot account for.
+              Each recurring account gets a Recommendation evidence score, its position across every capture, and a plain explanation of the evidence and what is missing.
             </p>
             <p className="mt-4 text-ivory-muted">The highest signal stays hidden until you unlock the report. Ranks two and three are always free to see.</p>
           </div>
