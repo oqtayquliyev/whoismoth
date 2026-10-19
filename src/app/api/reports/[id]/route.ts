@@ -1,4 +1,4 @@
-import { buildReportView, deleteReport, getOwnedReport } from '@/lib/reports.ts';
+import { buildReportView, deleteReport, getOwnedReport, refreshOfficialMetadata } from '@/lib/reports.ts';
 import { getSettings } from '@/lib/settings.ts';
 import { env, paymentsConfigured } from '@/lib/env.ts';
 import { fail, json, sameOrigin, visitorHash } from '@/lib/http.ts';
@@ -13,6 +13,12 @@ export async function GET(_req: Request, { params }: Ctx) {
   const report = await getOwnedReport(id, await visitorHash());
   if (!report) return NOT_FOUND();
   const settings = await getSettings();
+  // Best-effort: fill real profile metadata from the official API when configured.
+  try {
+    await refreshOfficialMetadata(report.id, report.target_username, env());
+  } catch {
+    /* official metadata is optional; the user can fill it in */
+  }
   const view = await buildReportView(report, settings);
   return json({ report: view, priceDisplay: settings.priceDisplay, checkoutAvailable: paymentsConfigured(env()) });
 }

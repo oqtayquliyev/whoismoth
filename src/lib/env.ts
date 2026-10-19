@@ -8,6 +8,10 @@ export interface AppEnv {
   adminEmails: string[];
   email: { provider: 'resend'; apiKey: string; from: string } | null;
   devPrintLoginLinks: boolean;
+  instagram: {
+    accessToken: string | null;
+    businessAccountId: string | null;
+  };
   gumroad: {
     productUrl: string | null;
     productId: string | null;
@@ -83,6 +87,10 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     adminEmails,
     email,
     devPrintLoginLinks,
+    instagram: {
+      accessToken: source.IG_ACCESS_TOKEN || null,
+      businessAccountId: source.IG_BUSINESS_ACCOUNT_ID || null,
+    },
     gumroad: {
       productUrl,
       productId: source.GUMROAD_PRODUCT_ID || null,
@@ -106,6 +114,11 @@ export function resetEnvCache(): void {
 /** Checkout needs a product URL, product ID, a webhook token and at least one verification route. */
 export function paymentsConfigured(e: AppEnv = env()): boolean {
   return Boolean(e.gumroad.productUrl && e.gumroad.productId && e.gumroad.webhookToken);
+}
+
+/** Official profile-metadata lookups need an Instagram Professional token + business account id. */
+export function instagramMetadataConfigured(e: AppEnv = env()): boolean {
+  return Boolean(e.instagram.accessToken && e.instagram.businessAccountId);
 }
 
 export function authConfigured(e: AppEnv = env()): boolean {

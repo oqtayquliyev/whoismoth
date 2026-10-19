@@ -22,6 +22,8 @@ import {
 import type { Settings } from './settings.ts';
 import type { CaptureMethod, ValidSnapshot } from './providers/types.ts';
 import type { TargetProfileInput } from './providers/manual.ts';
+import { fetchOfficialProfile } from './providers/businessDiscovery.ts';
+import { instagramMetadataConfigured, type AppEnv } from './env.ts';
 
 export const FREE_VISIBLE_RANKS = new Set([2, 3]);
 export const MAX_CAPTURES_PER_REPORT = 20;
@@ -410,7 +412,8 @@ export interface Sourced<T> {
 export interface TargetProfileView {
   username: string;
   instagramUrl: string;
-  photo: null; // never fetched; see docs/DATA_SOURCES.md
+  photo: string | null; // official Business Discovery URL when configured; otherwise null (see docs/FEASIBILITY.md)
+  metadataSource: 'instagram_business_discovery' | 'user_entered' | null;
   displayName: Sourced<string> | null;
   bio: Sourced<string> | null;
   followerCount: Sourced<number> | null;
@@ -493,6 +496,43 @@ function safeJson<T>(s: string, fallback: T): T {
 
 function sourced<T>(m: MetaValue | undefined, parse: (v: string) => T): Sourced<T> | null {
   return m ? { value: parse(m.value), source: m.source, recordedAt: m.recordedAt } : null;
+}
+
+/** Fills the target's metadata from the official Business Discovery API, when
+ * configured and the target is a reachable public professional account. Stored
+ * with source 'instagram_business_discovery'; a no-op otherwise. Safe to call
+ * on every report open — it only writes when it gets fresh official data and at
+ * most once per hour per report. */
+export async function refreshOfficialMetadata(reportId: string, targetUsername: string, e: AppEnv, fetchImpl: typeof fetch = fetch): Promise<'updated' | 'skipped' | 'unavailable'> {
+  if (!instagramMetadataConfigured(e)) return 'unavailable';
+  const db = await getDb();
+  const acc = await db.get<{ id: string }>('SELECT id FROM report_accounts WHERE report_id = ? AND is_target = 1', [reportId]);
+  if (acc) {
+    const recent = await db.get<{ recorded_at: string }>("SELECT recorded_at FROM account_metadata WHERE account_id = ? AND source = 'instagram_business_discovery' ORDER BY recorded_at DESC LIMIT 1", [acc.id]);
+    if (recent && Date.now() - Date.parse(recent.recorded_at) < 3_600_000) return 'skipped';
+  }
+  const result = await fetchOfficialProfile(targetUsername, e, fetchImpl);
+  if (!result.ok) return 'unavailable';
+  const at = nowIso();
+  const p = result.profile;
+  await (await getDb()).tx(async (tx) => {
+    const id = await accountId(tx, reportId, targetUsername, true);
+    const put = async (field: MetaField, value: string | null) => {
+      if (value === null) return;
+      await tx.run(
+        `INSERT INTO account_metadata (account_id, report_id, field, value, source, recorded_at) VALUES (?, ?, ?, ?, 'instagram_business_discovery', ?)
+         ON CONFLICT (account_id, field) DO UPDATE SET value = excluded.value, source = excluded.source, recorded_at = excluded.recorded_at`,
+        [id, reportId, field, value, at],
+      );
+    };
+    await put('display_name', p.displayName);
+    await put('bio', p.bio);
+    await put('follower_count', p.followerCount === null ? null : String(p.followerCount));
+    await put('post_count', p.postCount === null ? null : String(p.postCount));
+    await put('is_verified', p.isVerified === null ? null : String(p.isVerified));
+    if (p.profilePictureUrl) await tx.run('UPDATE report_accounts SET photo_url = ? WHERE id = ?', [p.profilePictureUrl, id]);
+  });
+  return 'updated';
 }
 
 export async function buildReportView(report: ReportRow, settings: Settings, now = new Date()): Promise<ReportView> {
@@ -587,10 +627,13 @@ export async function buildReportView(report: ReportRow, settings: Settings, now
       : null;
 
   const tm = meta.get(report.target_username);
+  const targetRow = await db.get<{ photo_url: string | null }>('SELECT photo_url FROM report_accounts WHERE report_id = ? AND is_target = 1', [report.id]);
+  const anyOfficial = tm ? Object.values(tm).some((v) => v!.source === 'instagram_business_discovery') : false;
   const target: TargetProfileView = {
     username: report.target_username,
     instagramUrl: `https://www.instagram.com/${encodeURIComponent(report.target_username)}/`,
-    photo: null,
+    photo: targetRow?.photo_url ?? null,
+    metadataSource: anyOfficial ? 'instagram_business_discovery' : tm && Object.keys(tm).length ? 'user_entered' : null,
     displayName: sourced(tm?.display_name, (v) => v),
     bio: sourced(tm?.bio, (v) => v),
     followerCount: sourced(tm?.follower_count, Number),

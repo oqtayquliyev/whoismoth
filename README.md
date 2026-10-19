@@ -16,7 +16,8 @@ Browser ──► Next.js App Router (src/app)
               │  API:   /api/reports/*, /api/webhooks/gumroad, /api/auth/*, /api/admin/*
               ▼
            src/lib  (server only, framework-free except http.ts / adminPage.ts)
-              ├─ providers/   data acquisition  ── user-recorded captures + validation
+              ├─ providers/   data acquisition  ── user captures + official Business Discovery
+              │                (official profile metadata; no API returns suggestions)
               ├─ capture/     paste parser (pulls usernames out of copied Instagram text)
               ├─ scoring/     pure evidence engine + capture comparison (no I/O)
               ├─ reports.ts   repository + access-controlled ReportView
@@ -61,6 +62,7 @@ For a quick local admin login without email, set `AUTH_DEV_PRINT_LINKS=true` in 
 | `DATABASE_URL` | yes in production | Supabase Transaction pooler connection string. |
 | `DATABASE_PATH` | no | Local SQLite file when `DATABASE_URL` is unset. |
 | `CRON_SECRET` | yes on Vercel | Authorizes the daily purge cron. |
+| `IG_ACCESS_TOKEN`, `IG_BUSINESS_ACCOUNT_ID` | optional | Turn on official profile metadata (photo, name, bio, counts) for public professional targets via Business Discovery. Requires App Review. Never returns suggestions. See `docs/FEASIBILITY.md`. |
 | `ADMIN_EMAILS` | yes for admin | Comma-separated allowlist. Set to `oqtayquliyev4@gmail.com`. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | yes for admin in production | Delivers sign-in links via Resend. |
 | `AUTH_DEV_PRINT_LINKS` | dev only | Print sign-in links to the console. |
@@ -134,6 +136,7 @@ npm run typecheck # tsc --noEmit (after npm install)
 | `scoring.test.ts` | 40/25/20/15 weights, ranking, renormalization when a component is missing, position trend, follower counts not used as evidence, popular-account filter, in-capture duplicates, capture diffs, report sections, determinism, no relationship claims, capture/profile validation, paste parser |
 | `username.test.ts` | normalization, URL/path/SQL/script rejection, format rules |
 | `auth.test.ts` | single-use tokens, expiry, hashed storage, 401/403/ok admin gate, allowlist revocation, env validation |
+| `metadata.test.ts` | official Business Discovery provider: configured/unavailable status, real metadata parsing, personal/private → not_professional (never fabricated), no request without config, target card fill + source label + cached refresh |
 | `access.test.ts` | IDOR protection, workspace before finishing, minimum captures, free vs paid payloads (no locked username anywhere in the JSON), refund re-lock, sale replay, duplicate-snapshot and double-submit protection, versioned corrections re-ranking, capture removal, sourced target metadata with Unavailable gaps, deletion and retention |
 | `payments.test.ts` | checkout reference binding, bad tokens, API confirmation, forged/foreign/low/test sales, duplicate deliveries, transient retry, refunds, license-key route, "return URL grants nothing" |
 | `security.test.ts` | rate limiting, audit redaction, keyed hashing |
@@ -142,7 +145,7 @@ Manual checks before launch: mobile layouts at 360px / tablet / desktop, keyboar
 
 ## Known limitations
 
-- **No automated or live data source.** Instagram provides no authorized way to read another user's suggestions or private profile details; captures and profile details come from the user. Profile photos are not shown. See `docs/DATA_SOURCES.md`.
+- **Suggestions have no automated source.** Instagram exposes no API for a profile's suggested accounts, so they are always user-captured. **Official profile metadata** (photo/name/bio/counts) *is* retrieved automatically when `IG_*` is configured, but only for public professional targets. Full analysis in `docs/FEASIBILITY.md`; source matrix in `docs/DATA_SOURCES.md`.
 - The paste parser is heuristic (Instagram's copied text varies); every capture is reviewed before saving.
 - **The score is experimental and unvalidated.** See `docs/SCORING.md`.
 - Locked results hide data the user typed themselves; the product copy says so plainly.

@@ -5,7 +5,7 @@ import type { Sourced, TargetProfileView } from '@/lib/reports.ts';
 import { call, errMsg } from './api.ts';
 import { fmtCount, fmtTime, Monogram } from './ResultCards.tsx';
 
-const SOURCE_LABEL: Record<string, string> = { user_entered: 'Recorded by you' };
+const SOURCE_LABEL: Record<string, string> = { user_entered: 'Recorded by you', instagram_business_discovery: 'Instagram (official Business Discovery)' };
 
 function Metric({ label, field }: { label: string; field: Sourced<number> | null }) {
   return (
@@ -25,8 +25,13 @@ export function ProfileCard({ reportId, target, onSaved }: { reportId: string; t
     <section aria-labelledby="profile-heading" className="border border-rule bg-ink-raised/50 p-5 sm:p-6">
       <div className="flex items-start gap-4">
         <div className="text-center">
-          <Monogram name={target.username} size={72} />
-          <p className="mt-1.5 text-[11px] text-ivory-faint">Photo unavailable</p>
+          {target.photo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={target.photo} alt={`@${target.username} profile photo`} width={72} height={72} className="h-[72px] w-[72px] rounded-full border border-rule object-cover" referrerPolicy="no-referrer" />
+          ) : (
+            <Monogram name={target.username} size={72} />
+          )}
+          <p className="mt-1.5 text-[11px] text-ivory-faint">{target.photo ? 'Official photo' : 'Photo unavailable'}</p>
         </div>
         <div className="min-w-0 flex-1">
           <h2 id="profile-heading" className="break-all font-display text-2xl">
@@ -47,7 +52,7 @@ export function ProfileCard({ reportId, target, onSaved }: { reportId: string; t
       </dl>
       {target.bio && <p className="mt-4 whitespace-pre-line text-sm text-ivory-muted">{target.bio.value}</p>}
       <p className="mt-3 text-xs text-ivory-faint">
-        {latest ? `${SOURCE_LABEL[fields[0].source] ?? fields[0].source}, ${fmtTime(latest)}. Not refreshed automatically.` : 'No profile details recorded yet.'}
+        {latest ? `${SOURCE_LABEL[target.metadataSource ?? fields[0].source] ?? 'Recorded'}, ${fmtTime(latest)}.` : 'No profile details recorded yet.'}
       </p>
 
       <div className="mt-5 flex flex-wrap gap-2">
@@ -60,7 +65,9 @@ export function ProfileCard({ reportId, target, onSaved }: { reportId: string; t
       </div>
       {editing && <ProfileForm reportId={reportId} target={target} onSaved={async () => { await onSaved(); setEditing(false); }} />}
       <p className="mt-4 text-xs text-ivory-faint">
-        WhoIsMoth does not connect to Instagram. Details come only from what you record from the public profile. A private account’s posts, followers and following cannot be retrieved.
+        {target.metadataSource === 'instagram_business_discovery'
+          ? 'Profile metadata is from Instagram’s official Business Discovery API (public professional accounts only). Suggested accounts are not available from any API and are captured by you.'
+          : 'Profile details come from what you record from the public profile. Official metadata is available only for public professional accounts, and a private account’s details cannot be retrieved.'}
       </p>
     </section>
   );

@@ -7,7 +7,8 @@ Assessed 19 October 2026. Re-check before adding a provider.
 | **User-recorded captures** — the user opens the profile in their own Instagram, copies or types the suggested accounts, reviews and saves | Yes (`src/lib/providers/manual.ts`, `src/lib/capture/parse.ts`) | Yes: the user reports what they can see; WhoIsMoth contacts no Instagram system | Yes | **In use** |
 | Target profile details (name, bio, counts, private/verified) | Yes, user-entered with source `user_entered` and a timestamp per field | Yes | Yes | **In use**; anything not entered shows "Unavailable" |
 | Profile photos | No | Fetching Instagram images server-side means scraping their CDN | — | Neutral placeholder shown |
-| Instagram API (Meta) | No | Only for accounts that authorize your app (business/creator accounts you manage) | Has no endpoint for another user's suggested accounts, following list or private details | Not possible |
+| **Instagram Business Discovery** (official profile metadata) | Yes (`src/lib/providers/businessDiscovery.ts`), config-gated | Yes, official Meta API | Public **professional** accounts only; needs the owner's IG Professional account + App Review | **In use when configured** — real photo, name, bio, follower and post counts. Never suggestions. |
+| Automatic suggested-accounts retrieval | No | No authorized source exists | The “Suggested for you” row is a logged-in UI surface, not in any API | **Not possible** — see `docs/FEASIBILITY.md` |
 | Instagram Basic Display API | No | — | Retired by Meta in December 2024 | Not possible |
 | Scraping, headless browsers, reusing a logged-in session or cookies | No | No: contrary to Instagram's Terms of Use; requires credentials WhoIsMoth must never handle; for private profiles it would bypass the owner's privacy settings | Blocked by anti-automation controls | **Will not implement** |
 | Third-party "Instagram viewer" APIs | No | Unclear provenance, typically scraping-based | — | Not implemented |

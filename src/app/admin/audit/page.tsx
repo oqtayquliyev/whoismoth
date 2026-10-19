@@ -1,6 +1,8 @@
 import { requireAdminPage } from '@/lib/adminPage.ts';
 import { listAudit } from '@/lib/admin.ts';
 import { providerStatuses } from '@/lib/providers/index.ts';
+import { SUGGESTION_BLOCKER } from '@/lib/providers/suggestions.ts';
+import { env } from '@/lib/env.ts';
 import { getSettings } from '@/lib/settings.ts';
 import { AdminShell, td, th, when } from '@/components/AdminShell.tsx';
 import { PurgeButton } from '@/components/AdminActions.tsx';
@@ -24,8 +26,9 @@ export default async function AdminAudit() {
         </div>
         <div>
           <h2 className="font-display text-lg">Data sources</h2>
+          <p className="mt-2 text-sm text-ivory-faint">Automatic suggestion retrieval is blocked: {SUGGESTION_BLOCKER}</p>
           <ul className="mt-2 space-y-3 text-sm">
-            {providerStatuses().map((p) => (
+            {providerStatuses(env()).map((p) => (
               <li key={p.id}>
                 <p className="text-ivory">{p.name}: {p.supported && p.authorized && p.available ? 'in use' : 'not used'}</p>
                 <p className="text-ivory-faint">{p.notes}</p>
