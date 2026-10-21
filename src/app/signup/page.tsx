@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { currentUser, safeNext } from '@/lib/session.ts';
-import { env } from '@/lib/env.ts';
 import { signupAction } from '@/app/actions/auth.ts';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
 import { AuthCard, AuthSwitch, GoogleButton } from '@/components/AuthCard.tsx';
@@ -13,11 +12,10 @@ export const dynamic = 'force-dynamic';
 export default async function Signup({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const next = safeNext((await searchParams).next);
   if (await currentUser()) redirect(next);
-  const google = Boolean(env().google);
   return (
     <AuthCard title="Pull up a chair" sub="One account to put products on the table and to sit at other people’s.">
-      <GoogleButton next={next} enabled={google} />
-      {google ? <div className="divider">or with email</div> : null}
+      <GoogleButton next={next} label="Sign up with Google" />
+      <div className="divider">or with email</div>
       <ActionForm action={signupAction}>
         <label className="field">
           <span className="label">Name</span>

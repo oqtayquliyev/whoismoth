@@ -65,11 +65,21 @@ src/app/api     Google OAuth, Gumroad webhook, cron, health
 
 ## Database
 
-`migrations/001_init.sql` (SQLite) and `supabase/migrations/001_init.sql` (Postgres) define the same tables: `users`, `auth_accounts`, `sessions`, `email_tokens`, `products`, `seats`, `takes`, `upvotes`, `xp_events`, `orders`, `payment_events`, `payouts`, `ledger_entries`, `disputes`, `notifications`, `audit_events`, `rate_limits`.
+`migrations/010_whoismoth_tables.sql` (SQLite) and `supabase/migrations/010_whoismoth_tables.sql` (Postgres) define the same tables: `users`, `auth_accounts`, `sessions`, `email_tokens`, `products`, `seats`, `takes`, `upvotes`, `xp_events`, `orders`, `payment_events`, `payouts`, `ledger_entries`, `disputes`, `notifications`, `audit_events`, `rate_limits`.
 
 Integrity is enforced by the database: `UNIQUE(product_id, position)` and `UNIQUE(product_id, judge_id)` on seats (no double booking, one seat per person per table); claims are a single conditional `UPDATE … WHERE status='open'`; `orders.external_sale_id` unique (one sale funds one table); `payment_events.event_key` unique (webhook de-dup); `ledger_entries UNIQUE(seat_id, kind)` (a reward is credited once); `xp_events UNIQUE(user_id, kind, ref_id)`. The ledger is append-only: balances are always sums, never an editable field.
 
-**Supabase:** this is a fresh schema. If your database still holds the old app's tables, back up, run `supabase/reset_previous_app.sql` (destructive, optional), then run `supabase/migrations/001_init.sql` in the SQL Editor (or `npm run db:migrate`). RLS is enabled and revoked from `anon`/`authenticated` on every table.
+**Supabase:** this is a fresh schema. If your database still holds the old app's tables, back up, run `supabase/reset_previous_app.sql` (destructive, optional), then run `supabase/migrations/010_whoismoth_tables.sql` in the SQL Editor (or `npm run db:migrate`). RLS is enabled and revoked from `anon`/`authenticated` on every table.
+
+## Upgrading from the old WhoIsMoth folder
+
+If you copied this over the old project, delete the leftovers first; `postcss.config.mjs` still loads Tailwind, which is no longer installed:
+
+```bash
+rm -rf docs postcss.config.mjs tailwind.config.ts tsconfig.tsbuildinfo migrations/001_init.sql migrations/002_capture_sessions.sql migrations/003_profile_photo.sql supabase/migrations/001_init.sql supabase/migrations/002_capture_sessions.sql supabase/migrations/003_profile_photo.sql
+```
+
+Then fix the database (see Database above) and check `https://<your-domain>/api/health`: it returns `{"ok":true}` when the schema is right, or names the problem and the fix.
 
 ## Setup
 

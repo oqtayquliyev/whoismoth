@@ -22,11 +22,11 @@ export function AuthCard({ title, sub, children }: { title: string; sub?: React.
   );
 }
 
-export function GoogleButton({ next, enabled }: { next: string; enabled: boolean }) {
-  if (!enabled) return null;
+/** Always shown. If Google is not configured yet, the route sends people back with a clear message. */
+export function GoogleButton({ next, label = 'Continue with Google' }: { next: string; label?: string }) {
   return (
     <a className="btn btn-block btn-lg" href={`/api/auth/google?next=${encodeURIComponent(next)}`}>
-      <IconGoogle /> Continue with Google
+      <IconGoogle /> {label}
     </a>
   );
 }
