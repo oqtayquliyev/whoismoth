@@ -1,0 +1,151 @@
+'use client';
+// The table: five seats around a round table with a bottle in the middle.
+// Spinning the bottle picks an open seat. Pure presentation plus a small hook;
+// claiming is done by the server action passed in by the page.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ROLES, money, type RoleKey } from '@/lib/roles.ts';
+import { colorFor, initials } from './ui.tsx';
+
+export interface TableSeat {
+  id: string;
+  role: RoleKey;
+  open: boolean;
+  judgeName: string | null;
+  rewardCents: number;
+  mine?: boolean;
+  top?: boolean;
+}
+
+const C = 230; // centre of the 460×460 view box
+const SEAT_R = 31;
+const RING = 166;
+const SPIN_MS = 3200;
+
+function seatPos(i: number, n: number) {
+  const a = ((-90 + (360 / n) * i) * Math.PI) / 180;
+  return { x: C + RING * Math.cos(a), y: C + RING * Math.sin(a) };
+}
+
+export function useBottle(initial = 24) {
+  const [rotation, setRotation] = useState(initial);
+  const [spinning, setSpinning] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  const spinTo = useCallback(
+    (index: number, n: number, done: () => void) => {
+      const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const target = (360 / n) * index;
+      setRotation((cur) => {
+        const norm = ((cur % 360) + 360) % 360;
+        return cur + (reduce ? 0 : 360 * 5) + ((target - norm + 360) % 360 || (reduce ? 0 : 360));
+      });
+      setSpinning(true);
+      timer.current = setTimeout(
+        () => {
+          setSpinning(false);
+          done();
+        },
+        reduce ? 50 : SPIN_MS,
+      );
+    },
+    [],
+  );
+  return { rotation, spinning, spinTo };
+}
+
+export function RoundTableSvg({
+  seats,
+  rotation,
+  lit,
+  onSeat,
+  label = 'Review table',
+}: {
+  seats: TableSeat[];
+  rotation: number;
+  lit: number | null;
+  onSeat?: (i: number) => void;
+  label?: string;
+}) {
+  const n = seats.length;
+  return (
+    <div className="rt">
+      <svg className="rt-svg" viewBox="0 0 460 460" role="group" aria-label={label}>
+        <defs>
+          <radialGradient id="rt-top" cx="50%" cy="42%" r="60%">
+            <stop offset="0" stopColor="#ffffff" />
+            <stop offset="1" stopColor="#f1f2f5" />
+          </radialGradient>
+          <linearGradient id="rt-glass" x1="0" x2="1">
+            <stop offset="0" stopColor="#2f9e6a" />
+            <stop offset=".45" stopColor="#5cc795" />
+            <stop offset="1" stopColor="#23845a" />
+          </linearGradient>
+        </defs>
+        {/* table */}
+        <circle cx={C} cy={C + 6} r="112" fill="#e3e5ea" />
+        <circle cx={C} cy={C} r="112" fill="url(#rt-top)" stroke="#e1e3e8" />
+        <circle cx={C} cy={C} r="84" fill="none" stroke="#e8e9ee" strokeDasharray="2 7" strokeLinecap="round" />
+        {/* the bottle */}
+        <g className="rt-bottle" style={{ transform: `rotate(${rotation}deg)`, transition: `transform ${SPIN_MS}ms cubic-bezier(.12,.72,.18,1)` }}>
+          <ellipse cx={C} cy={C + 6} rx="17" ry="54" fill="rgba(27,26,33,.08)" />
+          <path
+            d={`M${C - 6} ${C - 78} h12 v20 c0 8 12 14 12 30 v76 a8 8 0 0 1 -8 8 h-20 a8 8 0 0 1 -8 -8 v-76 c0 -16 12 -22 12 -30 z`}
+            fill="url(#rt-glass)"
+          />
+          <rect x={C - 7.5} y={C - 86} width="15" height="10" rx="3" fill="#FF5A1F" />
+          <rect x={C - 9} y={C - 14} width="18" height="30" rx="4" fill="#fff" opacity=".92" />
+          <path d={`M${C - 3} ${C - 52} v-20`} stroke="#fff" strokeOpacity=".55" strokeWidth="3" strokeLinecap="round" />
+        </g>
+        {/* seats */}
+        {seats.map((s, i) => {
+          const { x, y } = seatPos(i, n);
+          const role = ROLES[s.role];
+          const can = Boolean(onSeat && s.open);
+          const isLit = lit === i;
+          return (
+            <g
+              key={s.id}
+              className={`rt-seat${can ? ' can' : ''}${isLit ? ' lit' : ''}`}
+              onClick={can ? () => onSeat!(i) : undefined}
+              onKeyDown={can ? (ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), onSeat!(i)) : undefined}
+              tabIndex={can ? 0 : undefined}
+              role={can ? 'button' : undefined}
+              aria-label={`${role.name} seat, ${s.open ? 'open' : `taken by ${s.judgeName ?? 'someone'}`}${s.rewardCents ? `, ${money(s.rewardCents)}` : ''}`}
+            >
+              {isLit ? <circle cx={x} cy={y} r={SEAT_R + 12} fill={role.color} opacity=".14" /> : null}
+              {s.open ? (
+                <>
+                  <circle className="ring" cx={x} cy={y} r={SEAT_R} fill="#fff" stroke={role.color} strokeWidth="2.5" strokeDasharray={isLit ? undefined : '5 5'} />
+                  <text x={x} y={y + 6} textAnchor="middle" fill={role.color} style={{ fontFamily: 'var(--display)', fontWeight: 800, fontSize: 19 }}>
+                    {role.name[0]}
+                  </text>
+                </>
+              ) : (
+                <>
+                  <circle className="ring" cx={x} cy={y} r={SEAT_R} fill={colorFor(s.judgeName ?? s.id)} stroke={role.color} strokeWidth="4" />
+                  <text x={x} y={y + 5.5} textAnchor="middle" fill="#fff" style={{ fontWeight: 700, fontSize: 16 }}>
+                    {initials(s.judgeName ?? '?')}
+                  </text>
+                </>
+              )}
+              {s.top ? (
+                <g transform={`translate(${x + 24} ${y + 22})`}>
+                  <circle r="11" fill="#FF5A1F" stroke="#fff" strokeWidth="2" />
+                  <path d="M-2 -6h4M-1.6 -6v3.2L-3.6 -0.4V6h7.2v-6.4L1.6 -2.8V-6" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinejoin="round" />
+                </g>
+              ) : null}
+              <text className="rt-label" x={x} y={y < C - 100 ? y - SEAT_R - 26 : y + SEAT_R + 19} textAnchor="middle" fill="#1b1a21">
+                {role.name}
+              </text>
+              <text className="rt-sub" x={x} y={y < C - 100 ? y - SEAT_R - 10 : y + SEAT_R + 35} textAnchor="middle" fill={s.mine ? '#e0430b' : '#737785'}>
+                {s.mine ? 'Your seat' : s.open ? (s.rewardCents ? `${money(s.rewardCents)} · open` : 'Open') : (s.judgeName ?? 'Taken').split(' ')[0]}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}

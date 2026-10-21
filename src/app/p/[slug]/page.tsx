@@ -1,0 +1,292 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
+import { getProductBySlug, seatsFor, hasUpvoted, type SeatView } from '@/lib/tables.ts';
+import { takesForProduct, MAX_REVISIONS } from '@/lib/takes.ts';
+import { currentUser, isAdmin } from '@/lib/session.ts';
+import { getDb } from '@/lib/db.ts';
+import { ROLES, STAGES, money } from '@/lib/roles.ts';
+import { env, paymentsConfigured } from '@/lib/env.ts';
+import { claimSeatAction, closeTableAction, fundAction } from '@/app/actions/tables.ts';
+import { ProductTable } from '@/components/TableSpinners.tsx';
+import { UpvoteButton } from '@/components/TableRow.tsx';
+import { TakeView } from '@/components/TakeView.tsx';
+import { DecisionPanel, PassBottle } from '@/components/DecisionPanel.tsx';
+import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
+import { Avatar, IconExternal, RewardPill, RoleBadge, SeatStatusPill, Tile, shortDate, timeLeft } from '@/components/ui.tsx';
+
+export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const p = await getProductBySlug((await params).slug);
+  return p && p.status !== 'hidden' ? { title: p.name, description: p.tagline } : { title: 'Table not found' };
+}
+
+const STATUS_TEXT = {
+  awaiting_funding: { text: 'Awaiting funding', cls: 'pill pill-warn' },
+  open: { text: 'Open', cls: 'pill pill-ok' },
+  closed: { text: 'Closed', cls: 'pill' },
+  hidden: { text: 'Hidden by moderators', cls: 'pill pill-bad' },
+} as const;
+
+export default async function ProductPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
+  const { slug } = await params;
+  const sp = await searchParams;
+  const p = await getProductBySlug(slug);
+  const user = await currentUser();
+  const admin = await isAdmin(user);
+  if (!p) notFound();
+  const isOwner = user?.id === p.owner_id;
+  if (p.status === 'hidden' && !isOwner && !admin) notFound();
+
+  const db = await getDb();
+  const owner = (await db.get<{ name: string; handle: string }>('SELECT name, handle FROM users WHERE id = ?', [p.owner_id]))!;
+  const seats = (await seatsFor([p.id])).get(p.id) ?? [];
+  const takes = isOwner || admin ? await takesForProduct(p.id) : new Map();
+  const upvoted = await hasUpvoted(p.id, user?.id ?? null);
+  const mySeat = user ? seats.find((s) => s.judge_id === user.id) : undefined;
+  const funded = Boolean(p.funded_at);
+  const back = `/p/${p.slug}`;
+  const deadlinePassed = p.deadline_at <= new Date().toISOString();
+  const top = seats.some((s) => s.is_top);
+
+  const blocked = !user
+    ? { text: 'Sign in to take a seat.', href: `/login?next=${encodeURIComponent(back)}`, cta: 'Sign in' }
+    : isOwner
+      ? { text: 'This is your table. Share the link so reviewers find it.' }
+      : p.status === 'awaiting_funding'
+        ? { text: 'Seats open once the creator funds the rewards.' }
+        : p.status !== 'open' || deadlinePassed
+          ? { text: 'This table is closed to new reviewers.' }
+          : mySeat
+            ? { text: 'You already sit at this table.', href: `/seat/${mySeat.id}`, cta: 'Open your seat' }
+            : null;
+
+  const tableSeats = seats.map((s) => ({
+    id: s.id,
+    role: s.role,
+    open: s.status === 'open',
+    judgeName: s.judge_name,
+    rewardCents: s.reward_cents,
+    mine: Boolean(user && s.judge_id === user.id),
+    top: Boolean(s.is_top),
+  }));
+
+  const toDecide = seats.filter((s) => s.status === 'submitted').length;
+  const stage = STAGES.find((s) => s.key === p.stage)?.label ?? p.stage;
+  const e = env();
+
+  return (
+    <div className="wrap section">
+      {sp.created && isOwner ? (
+        <p className="notice notice-ok" style={{ marginBottom: 24 }}>
+          {p.status === 'awaiting_funding'
+            ? 'Your table is set. Fund the rewards to open the paid seats.'
+            : 'Your table is open. Share the link: reviewers can take a seat right away.'}
+        </p>
+      ) : null}
+
+      <header className="row row-wrap" style={{ ['--gap' as string]: '20px', alignItems: 'flex-start', marginBottom: 36 }}>
+        <Tile name={p.name} seed={p.id} large />
+        <div className="grow" style={{ minWidth: 240 }}>
+          <h1 className="h2" style={{ fontSize: '2rem' }}>
+            {p.name}
+          </h1>
+          <p className="lead" style={{ marginTop: 4 }}>
+            {p.tagline}
+          </p>
+          <div className="tags" style={{ marginTop: 10 }}>
+            <span className={STATUS_TEXT[p.status].cls}>{STATUS_TEXT[p.status].text}</span>
+            <span>{p.category}</span>
+            <span className="sep" />
+            <span>{stage}</span>
+            <span className="sep" />
+            <span>For {p.audience}</span>
+          </div>
+        </div>
+        <div className="row" style={{ ['--gap' as string]: '10px' }}>
+          <a className="btn" href={p.url} target="_blank" rel="noopener noreferrer nofollow">
+            Visit <IconExternal />
+          </a>
+          <UpvoteButton productId={p.id} count={p.upvote_count} on={upvoted} back={back} large />
+        </div>
+      </header>
+
+      <div className="grid-main">
+        <div className="stack" style={{ ['--gap' as string]: '44px' }}>
+          <section id="table" aria-labelledby="table-title" style={{ scrollMarginTop: 80 }}>
+            <h2 id="table-title" className="h2" style={{ marginBottom: 6 }}>
+              The table
+            </h2>
+            <p className="muted small" style={{ marginBottom: 8 }}>
+              {seats.filter((s) => s.status === 'open').length} of {seats.length} seats open · {p.status === 'open' ? timeLeft(p.deadline_at) : `deadline ${shortDate(p.deadline_at)}`}
+            </p>
+            <ProductTable seats={tableSeats} claim={claimSeatAction} back={back} funded={funded} blocked={blocked} productName={p.name} />
+          </section>
+
+          <section aria-labelledby="seats-title">
+            <div className="row spread" style={{ marginBottom: 14 }}>
+              <h2 id="seats-title" className="h2">
+                {isOwner ? 'Seats and takes' : 'Who sits where'}
+              </h2>
+              {isOwner && toDecide ? <span className="pill pill-ember">{toDecide} waiting for you</span> : null}
+            </div>
+            <div className={isOwner || admin ? 'stack' : 'seat-grid'} style={{ ['--gap' as string]: '12px' }}>
+              {seats.map((s) => (
+                <SeatCard key={s.id} seat={s} funded={funded} take={takes.get(s.id)} ownerView={isOwner || admin} canDecide={isOwner} canPass={isOwner && !top} mine={Boolean(user && s.judge_id === user.id)} />
+              ))}
+            </div>
+          </section>
+
+          <section aria-labelledby="about-title" className="stack" style={{ ['--gap' as string]: '18px' }}>
+            <h2 id="about-title" className="h2">
+              About {p.name}
+            </h2>
+            <p className="pre" style={{ color: 'var(--ink-2)' }}>
+              {p.description}
+            </p>
+            <Brief label="The creator’s main question" value={p.question} strong />
+            <Brief label="Instructions for reviewers" value={p.instructions} />
+            <Brief label="Competitors and alternatives" value={p.competitors} />
+            <Brief label="What testers may test" value={p.test_scope} />
+          </section>
+        </div>
+
+        <aside className="stack" style={{ ['--gap' as string]: '16px' }}>
+          <div className="card stack" style={{ ['--gap' as string]: '0px' }}>
+            <Fact k="Created by">
+              <Link href={`/u/${owner.handle}`} className="row" style={{ ['--gap' as string]: '8px' }}>
+                <Avatar name={owner.name} seed={owner.handle} size={24} />
+                <span className="strong small">{owner.name}</span>
+              </Link>
+            </Fact>
+            <Fact k="Deadline">{shortDate(p.deadline_at)}</Fact>
+            <Fact k="Rewards">{p.reward_pool_cents ? `${money(p.reward_pool_cents)} ${funded ? 'funded' : 'pledged'}` : 'Free table · XP only'}</Fact>
+            <Fact k="Opened">{shortDate(p.created_at)}</Fact>
+          </div>
+
+          {isOwner ? (
+            <div className="card stack" style={{ ['--gap' as string]: '12px' }}>
+              <h2 className="h3">Your table</h2>
+              {p.status === 'awaiting_funding' ? (
+                <>
+                  <div className="small">
+                    <div className="summary-row">
+                      <span>Reviewer rewards</span>
+                      <b className="num">{money(p.reward_pool_cents)}</b>
+                    </div>
+                    <div className="summary-row">
+                      <span>Platform fee ({e.rewards.feePercent}%)</span>
+                      <b className="num">{money(p.fee_cents)}</b>
+                    </div>
+                    <div className="summary-row">
+                      <span>You pay</span>
+                      <b className="num">{money(p.reward_pool_cents + p.fee_cents)}</b>
+                    </div>
+                  </div>
+                  {paymentsConfigured() ? (
+                    <ActionForm action={fundAction}>
+                      <input type="hidden" name="productId" value={p.id} />
+                      <SubmitButton className="btn btn-ember btn-block" pendingText="Opening Gumroad…">
+                        Fund with Gumroad
+                      </SubmitButton>
+                      <p className="tiny muted" style={{ marginTop: 8 }}>
+                        Enter exactly {money(p.reward_pool_cents + p.fee_cents)} if Gumroad asks for an amount. Seats open when Gumroad confirms the payment, usually within a minute.
+                      </p>
+                    </ActionForm>
+                  ) : (
+                    <p className="notice notice-warn small">Payments are not set up on this server yet, so this table cannot be funded.</p>
+                  )}
+                </>
+              ) : null}
+              <Link className="btn btn-block" href={`/p/${p.slug}/report`}>
+                Open the report
+              </Link>
+              <div>
+                <span className="label small">Private report link</span>
+                <input className="input small" readOnly value={`${e.appUrl}/p/${p.slug}/report?t=${p.report_token}`} aria-label="Private report link" />
+                <span className="hint">Anyone with this link can read the report. Share it with your team only.</span>
+              </div>
+              {p.status === 'open' || p.status === 'awaiting_funding' ? (
+                <form action={closeTableAction}>
+                  <input type="hidden" name="productId" value={p.id} />
+                  <button className="btn btn-ghost btn-sm btn-danger" type="submit">
+                    Close table to new reviewers
+                  </button>
+                </form>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="card card-mist small stack" style={{ ['--gap' as string]: '8px' }}>
+            <p className="strong">Sitting here means</p>
+            <p style={{ color: 'var(--ink-2)' }}>48 hours to submit a structured take for your seat. Honest beats nice: creators cannot reject a take for being negative. Read the <Link className="link" href="/guidelines">reviewer rules</Link>.</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Fact({ k, children }: { k: string; children: React.ReactNode }) {
+  return (
+    <div className="summary-row small">
+      <span className="muted">{k}</span>
+      <span style={{ textAlign: 'right' }}>{children}</span>
+    </div>
+  );
+}
+
+function Brief({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  if (!value) return null;
+  return (
+    <div className={strong ? 'card card-mist' : ''}>
+      <p className="small strong" style={{ marginBottom: 4 }}>
+        {label}
+      </p>
+      <p className={`pre ${strong ? '' : 'small'}`} style={{ color: 'var(--ink-2)' }}>
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function SeatCard({ seat, funded, take, ownerView, canDecide, canPass, mine }: { seat: SeatView; funded: boolean; take?: import('@/lib/takes.ts').TakeRow; ownerView: boolean; canDecide: boolean; canPass: boolean; mine: boolean }) {
+  const r = ROLES[seat.role];
+  return (
+    <article className="seat" id={`seat-${seat.position}`}>
+      <div className="seat-head">
+        <RoleBadge role={seat.role} />
+        <div className="grow">
+          <p className="seat-name">{r.name}</p>
+          <p className="tiny muted">{seat.judge_name ? `${seat.judge_name}${mine ? ' (you)' : ''}` : 'Nobody yet'}</p>
+        </div>
+        {seat.is_top ? <span className="pill pill-dark">Got the bottle</span> : null}
+        <SeatStatusPill status={seat.status} />
+      </div>
+      <p className="seat-asks">{r.asks}</p>
+      <div className="seat-foot">
+        <RewardPill cents={seat.reward_cents} funded={funded} />
+        {mine ? (
+          <Link className="btn btn-sm" href={`/seat/${seat.id}`}>
+            Open your seat
+          </Link>
+        ) : null}
+      </div>
+      {ownerView && take && seat.status !== 'taken' ? <TakeView take={take} role={seat.role} showFlags /> : null}
+      {ownerView && seat.status === 'taken' ? <p className="tiny muted" style={{ marginTop: 10 }}>Writing their take · {seat.hold_expires_at ? timeLeft(seat.hold_expires_at) : ''}</p> : null}
+      {ownerView && seat.status === 'revision' ? <p className="notice notice-warn small" style={{ marginTop: 12 }}>You asked for a revision: {seat.decision_reason}</p> : null}
+      {ownerView && seat.status === 'rejected' ? <p className="notice notice-bad small" style={{ marginTop: 12 }}>Rejected: {seat.decision_reason}</p> : null}
+      {canDecide && seat.status === 'submitted' ? (
+        <div style={{ marginTop: 14 }}>
+          <DecisionPanel seatId={seat.id} canRevise={(take?.version ?? 1) <= MAX_REVISIONS} />
+        </div>
+      ) : null}
+      {canPass && seat.status === 'approved' ? (
+        <div style={{ marginTop: 14 }}>
+          <PassBottle seatId={seat.id} />
+        </div>
+      ) : null}
+    </article>
+  );
+}

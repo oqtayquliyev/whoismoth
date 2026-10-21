@@ -1,0 +1,37 @@
+import { MothMark } from './Brand.tsx';
+import { IconGoogle } from './ui.tsx';
+
+export function AuthCard({ title, sub, children }: { title: string; sub?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="wrap wrap-form section">
+      <div style={{ display: 'grid', placeItems: 'center', marginBottom: 18 }}>
+        <MothMark size={44} />
+      </div>
+      <h1 className="h2" style={{ textAlign: 'center' }}>
+        {title}
+      </h1>
+      {sub ? (
+        <p className="muted" style={{ textAlign: 'center', marginTop: 8 }}>
+          {sub}
+        </p>
+      ) : null}
+      <div className="card" style={{ marginTop: 24, padding: 24 }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function GoogleButton({ next, enabled }: { next: string; enabled: boolean }) {
+  if (!enabled) return null;
+  return (
+    <a className="btn btn-block btn-lg" href={`/api/auth/google?next=${encodeURIComponent(next)}`}>
+      <IconGoogle /> Continue with Google
+    </a>
+  );
+}
+
+export function AuthSwitch({ children }: { children: React.ReactNode }) {
+  return <p className="small muted" style={{ textAlign: 'center', marginTop: 18 }}>{children}</p>;
+}
+

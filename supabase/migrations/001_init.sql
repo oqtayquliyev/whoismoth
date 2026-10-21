@@ -1,168 +1,233 @@
--- WhoIsMoth initial schema for Supabase (Postgres).
--- Paste into Supabase → SQL Editor → Run, once.
--- All access goes through the server; the browser never talks to the database.
--- Timestamps are ISO-8601 TEXT so the same queries run on Postgres and SQLite.
+-- WHOISMOTH schema (Supabase / Postgres, production).
+-- Run once in Supabase → SQL Editor on a FRESH database, or via npm run db:migrate.
+-- If this database still holds tables from the previous WhoIsMoth app, run supabase/reset_previous_app.sql first.
+
+CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+
 
 CREATE TABLE users (
-  id                TEXT PRIMARY KEY,
-  auth_provider     TEXT NOT NULL,              -- e.g. 'email_magic_link'
-  auth_provider_id  TEXT NOT NULL,              -- provider subject (normalized email for magic link)
-  email             TEXT NOT NULL UNIQUE,
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
   email_verified_at TEXT,
-  created_at        TEXT NOT NULL,
-  UNIQUE (auth_provider, auth_provider_id)
+  password_hash TEXT,
+  name TEXT NOT NULL,
+  handle TEXT NOT NULL UNIQUE,
+  bio TEXT NOT NULL DEFAULT '',
+  skills TEXT NOT NULL DEFAULT '',
+  portfolio_url TEXT,
+  payout_method TEXT,
+  payout_details TEXT,
+  notify_email INTEGER NOT NULL DEFAULT 1,
+  banned_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE auth_accounts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL,
+  provider_account_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (provider, provider_account_id)
 );
 
 CREATE TABLE sessions (
-  id_hash      TEXT PRIMARY KEY,                -- sha256 of the session token; raw token only lives in the cookie
-  user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  created_at   TEXT NOT NULL,
-  expires_at   TEXT NOT NULL
-);
-CREATE INDEX sessions_user_idx ON sessions(user_id);
-
-CREATE TABLE login_tokens (
-  token_hash  TEXT PRIMARY KEY,
-  email       TEXT NOT NULL,
-  created_at  TEXT NOT NULL,
-  expires_at  TEXT NOT NULL,
-  used_at     TEXT
+  id_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
 );
 
--- Anonymous report owners. Only a keyed hash of the browser cookie is stored.
-CREATE TABLE visitors (
-  id_hash     TEXT PRIMARY KEY,
-  created_at  TEXT NOT NULL
+CREATE TABLE email_tokens (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  purpose TEXT NOT NULL CHECK (purpose IN ('verify', 'reset')),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT
 );
 
-CREATE TABLE reports (
-  id                 TEXT PRIMARY KEY,
-  target_username    TEXT NOT NULL,
-  status             TEXT NOT NULL CHECK (status IN ('collecting','complete','failed')),
-  created_at         TEXT NOT NULL,
-  updated_at         TEXT NOT NULL,
-  analyzed_at        TEXT,
-  scoring_version    TEXT,
-  observation_count  INTEGER NOT NULL DEFAULT 0,
-  result_count       INTEGER NOT NULL DEFAULT 0,
-  owner_visitor_hash TEXT NOT NULL REFERENCES visitors(id_hash) ON DELETE CASCADE,
-  owner_user_id      TEXT REFERENCES users(id) ON DELETE SET NULL,
-  purchase_status    TEXT NOT NULL DEFAULT 'free' CHECK (purchase_status IN ('free','pending','paid','refunded')),
-  failure_code       TEXT,
-  session_count      INTEGER NOT NULL DEFAULT 0,
-  excluded_count     INTEGER NOT NULL DEFAULT 0,
-  analysis_notes_json TEXT NOT NULL DEFAULT '[]',
-  expires_at         TEXT NOT NULL
+CREATE TABLE products (
+  id TEXT PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  tagline TEXT NOT NULL,
+  url TEXT NOT NULL,
+  description TEXT NOT NULL,
+  category TEXT NOT NULL,
+  audience TEXT NOT NULL,
+  stage TEXT NOT NULL CHECK (stage IN ('idea', 'prototype', 'beta', 'launched')),
+  question TEXT NOT NULL,
+  instructions TEXT NOT NULL DEFAULT '',
+  competitors TEXT NOT NULL DEFAULT '',
+  test_scope TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL CHECK (status IN ('awaiting_funding', 'open', 'closed', 'hidden')),
+  reward_pool_cents INTEGER NOT NULL DEFAULT 0,
+  fee_cents INTEGER NOT NULL DEFAULT 0,
+  funded_at TEXT,
+  deadline_at TEXT NOT NULL,
+  report_token TEXT NOT NULL,
+  upvote_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
-CREATE INDEX reports_owner_idx ON reports(owner_visitor_hash);
-CREATE INDEX reports_created_idx ON reports(created_at);
-CREATE INDEX reports_target_idx ON reports(target_username);
-CREATE INDEX reports_expires_idx ON reports(expires_at);
+CREATE INDEX products_status_idx ON products (status, created_at);
+CREATE INDEX products_owner_idx ON products (owner_id);
 
-CREATE TABLE observations (
-  id                 TEXT PRIMARY KEY,
-  report_id          TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
-  batch_id           TEXT NOT NULL,             -- one sitting in which the user recorded what they saw
-  observed_username  TEXT NOT NULL,
-  position           INTEGER,                   -- 1-based position in the list, if recorded
-  follower_count     INTEGER,                   -- public follower count, if the user recorded it
-  observed_at        TEXT NOT NULL,
-  source_type        TEXT NOT NULL CHECK (source_type IN ('profile_suggestions','explore','search_suggestions','other')),
-  provenance         TEXT NOT NULL DEFAULT 'user_recorded',
-  created_at         TEXT NOT NULL,
-  UNIQUE (report_id, batch_id, observed_username)
+CREATE TABLE seats (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL CHECK (position >= 0 AND position < 5),
+  role TEXT NOT NULL,
+  reward_cents INTEGER NOT NULL DEFAULT 0 CHECK (reward_cents >= 0),
+  status TEXT NOT NULL CHECK (status IN ('open', 'taken', 'submitted', 'revision', 'approved', 'rejected')),
+  judge_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  via_spin INTEGER NOT NULL DEFAULT 0,
+  claimed_at TEXT,
+  hold_expires_at TEXT,
+  submitted_at TEXT,
+  decided_at TEXT,
+  decision_reason TEXT,
+  is_top INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (product_id, position),
+  UNIQUE (product_id, judge_id)
 );
-CREATE INDEX observations_report_idx ON observations(report_id, batch_id);
+CREATE INDEX seats_judge_idx ON seats (judge_id);
 
-CREATE TABLE report_results (
-  id                  TEXT PRIMARY KEY,
-  report_id           TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
-  candidate_username  TEXT NOT NULL,
-  score               INTEGER NOT NULL CHECK (score BETWEEN 0 AND 100),
-  explanation_json    TEXT NOT NULL,
-  rank                INTEGER NOT NULL CHECK (rank >= 1),
-  completeness        DOUBLE PRECISION NOT NULL CHECK (completeness BETWEEN 0 AND 1),
-  follower_count      INTEGER,
-  appearances         INTEGER NOT NULL,
-  first_seen_at       TEXT NOT NULL,
-  last_seen_at        TEXT NOT NULL,
-  UNIQUE (report_id, rank),
-  UNIQUE (report_id, candidate_username)
+CREATE TABLE takes (
+  id TEXT PRIMARY KEY,
+  seat_id TEXT NOT NULL UNIQUE REFERENCES seats(id) ON DELETE CASCADE,
+  judge_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  headline TEXT NOT NULL DEFAULT '',
+  works TEXT NOT NULL DEFAULT '',
+  fixes TEXT NOT NULL DEFAULT '',
+  suggestion TEXT NOT NULL DEFAULT '',
+  score INTEGER,
+  basis TEXT NOT NULL DEFAULT 'opinion' CHECK (basis IN ('tested', 'opinion', 'mixed')),
+  evidence_url TEXT NOT NULL DEFAULT '',
+  coi_declared INTEGER NOT NULL DEFAULT 0,
+  content_hash TEXT,
+  flags TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX takes_hash_idx ON takes (content_hash);
+
+CREATE TABLE upvotes (
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (product_id, user_id)
 );
 
-CREATE TABLE purchase_intents (
-  ref         TEXT PRIMARY KEY,                 -- random, passed to Gumroad as a URL parameter
-  report_id   TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
-  status      TEXT NOT NULL CHECK (status IN ('pending','fulfilled')),
-  created_at  TEXT NOT NULL,
-  expires_at  TEXT NOT NULL
+CREATE TABLE xp_events (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  points INTEGER NOT NULL,
+  ref_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (user_id, kind, ref_id)
 );
-CREATE INDEX purchase_intents_report_idx ON purchase_intents(report_id);
+CREATE INDEX xp_user_idx ON xp_events (user_id, created_at);
 
-CREATE TABLE payments (
-  id                   TEXT PRIMARY KEY,
-  report_id            TEXT REFERENCES reports(id) ON DELETE SET NULL,
-  provider             TEXT NOT NULL,
-  external_sale_id     TEXT NOT NULL,
-  product_id           TEXT,
-  amount_cents         INTEGER NOT NULL,
-  currency             TEXT NOT NULL,
-  verification_status  TEXT NOT NULL CHECK (verification_status IN ('verified')),
-  verification_method  TEXT NOT NULL CHECK (verification_method IN ('sales_api','license_verify')),
-  refund_status        TEXT NOT NULL DEFAULT 'none' CHECK (refund_status IN ('none','refunded','disputed')),
-  is_test              INTEGER NOT NULL DEFAULT 0,
-  created_at           TEXT NOT NULL,
-  updated_at           TEXT NOT NULL,
-  UNIQUE (provider, external_sale_id)           -- one sale can unlock exactly one report
+CREATE TABLE orders (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  ref TEXT NOT NULL UNIQUE,
+  amount_cents INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'refunded')),
+  external_sale_id TEXT UNIQUE,
+  verification_method TEXT,
+  is_test INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  paid_at TEXT
 );
-CREATE INDEX payments_report_idx ON payments(report_id);
 
--- Every inbound payment notification, for de-duplication and the admin error view.
 CREATE TABLE payment_events (
-  id            TEXT PRIMARY KEY,
-  provider      TEXT NOT NULL,
-  event_key     TEXT NOT NULL UNIQUE,           -- sha256 of the raw body
+  id TEXT PRIMARY KEY,
+  event_key TEXT NOT NULL UNIQUE,
   external_sale_id TEXT,
-  outcome       TEXT NOT NULL,                  -- fulfilled | refunded | duplicate_sale | rejected | error
-  error_code    TEXT,
-  received_at   TEXT NOT NULL
-);
-CREATE INDEX payment_events_received_idx ON payment_events(received_at);
-
-CREATE TABLE settings (
-  key         TEXT PRIMARY KEY,
-  value_json  TEXT NOT NULL,
-  updated_at  TEXT NOT NULL,
-  updated_by  TEXT
+  outcome TEXT NOT NULL,
+  error_code TEXT,
+  received_at TEXT NOT NULL
 );
 
-CREATE TABLE admin_audit_events (
-  id             TEXT PRIMARY KEY,
-  admin_user_id  TEXT,                          -- null for system/security events
-  action         TEXT NOT NULL,
-  metadata_json  TEXT NOT NULL DEFAULT '{}',
-  created_at     TEXT NOT NULL
+CREATE TABLE payouts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  method TEXT NOT NULL,
+  reference TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL CHECK (status IN ('sent', 'failed')),
+  note TEXT NOT NULL DEFAULT '',
+  created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL
 );
-CREATE INDEX admin_audit_created_idx ON admin_audit_events(created_at);
+
+-- Append-only. Balances are always SUM(amount_cents); nothing is ever updated in place.
+CREATE TABLE ledger_entries (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('reward', 'reversal', 'payout', 'payout_return')),
+  amount_cents INTEGER NOT NULL,
+  seat_id TEXT REFERENCES seats(id) ON DELETE SET NULL,
+  payout_id TEXT REFERENCES payouts(id) ON DELETE SET NULL,
+  memo TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  UNIQUE (seat_id, kind),
+  UNIQUE (payout_id, kind)
+);
+CREATE INDEX ledger_user_idx ON ledger_entries (user_id, created_at);
+
+CREATE TABLE disputes (
+  id TEXT PRIMARY KEY,
+  seat_id TEXT NOT NULL UNIQUE REFERENCES seats(id) ON DELETE CASCADE,
+  judge_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('open', 'upheld', 'overturned')),
+  resolution_note TEXT NOT NULL DEFAULT '',
+  resolved_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  resolved_at TEXT
+);
+
+CREATE TABLE notifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  href TEXT NOT NULL,
+  read_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX notifications_user_idx ON notifications (user_id, created_at);
+
+CREATE TABLE audit_events (
+  id TEXT PRIMARY KEY,
+  actor_id TEXT,
+  action TEXT NOT NULL,
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
 
 CREATE TABLE rate_limits (
-  bucket        TEXT NOT NULL,
-  window_start  BIGINT NOT NULL,
-  count         INTEGER NOT NULL,
+  bucket TEXT NOT NULL,
+  window_start BIGINT NOT NULL,
+  count INTEGER NOT NULL,
   PRIMARY KEY (bucket, window_start)
 );
 
-CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
-INSERT INTO schema_migrations (name, applied_at) VALUES ('001_init.sql', to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'));
-
--- Defence in depth: Supabase's public API roles get no access at all.
--- The app connects with the database owner role over DATABASE_URL, which
--- bypasses RLS; the anon and authenticated roles (used by Supabase's REST API
--- and client libraries) are denied by RLS with no policies.
+-- Lock every table away from Supabase's public API roles. The app connects
+-- server-side as the database owner via DATABASE_URL; anon/authenticated get nothing.
 DO $$
-DECLARE t text;
+DECLARE t TEXT;
 BEGIN
-  FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
+  FOREACH t IN ARRAY ARRAY['schema_migrations','users','auth_accounts','sessions','email_tokens','products','seats','takes','upvotes',
+    'xp_events','orders','payment_events','payouts','ledger_entries','disputes','notifications','audit_events','rate_limits']
+  LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('REVOKE ALL ON public.%I FROM anon, authenticated', t);
   END LOOP;

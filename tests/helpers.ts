@@ -1,5 +1,8 @@
 import { useTestDb } from '../src/lib/db.ts';
-import { readEnv, type AppEnv } from '../src/lib/env.ts';
+import { readEnv, setEnvForTests, type AppEnv } from '../src/lib/env.ts';
+import { registerWithEmail, verifyEmail } from '../src/lib/auth.ts';
+import { createTable, type TableInput } from '../src/lib/tables.ts';
+import { DEFAULT_TABLE } from '../src/lib/roles.ts';
 
 process.env.APP_SECRET = 'test-secret-test-secret-test-secret-0123';
 
@@ -8,21 +11,54 @@ export function freshDb() {
 }
 
 export function testEnv(overrides: Record<string, string> = {}): AppEnv {
-  return readEnv({
+  const e = readEnv({
     NODE_ENV: 'test',
     APP_URL: 'http://localhost:3000',
     APP_SECRET: process.env.APP_SECRET,
-    ADMIN_EMAILS: 'oqtayquliyev4@gmail.com',
-    GUMROAD_PRODUCT_URL: 'https://seller.gumroad.com/l/whoismoth',
+    ADMIN_EMAILS: 'admin@example.com',
+    GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com',
+    GOOGLE_CLIENT_SECRET: 'gsecret',
+    GUMROAD_PRODUCT_URL: 'https://seller.gumroad.com/l/whoismoth-table',
     GUMROAD_PRODUCT_ID: 'prod_123==',
     GUMROAD_WEBHOOK_SECRET: 'webhook-token-0123456789abcdef',
     GUMROAD_ACCESS_TOKEN: 'access-token',
-    GUMROAD_EXPECTED_PRICE_CENTS: '199',
     ...overrides,
   } as NodeJS.ProcessEnv);
+  setEnvForTests(e);
+  return e;
 }
 
-/** Minimal fetch stub: route(url, init) returns [status, jsonBody]. Records calls. */
+let n = 0;
+export async function makeUser(name = 'Test User'): Promise<string> {
+  n++;
+  const r = await registerWithEmail({ name, email: `user${n}-${Date.now()}@example.com`, password: 'correct horse battery' });
+  if (!r.ok || r.kind !== 'created') throw new Error('register failed');
+  await verifyEmail(r.verifyToken);
+  return r.userId;
+}
+
+export function tableInput(over: Partial<TableInput> = {}, rewards: number[] = [0, 0, 0, 0, 0]): TableInput {
+  return {
+    name: 'Lamp Notes',
+    tagline: 'Notes that glow when they matter',
+    url: 'lampnotes.app',
+    description: 'A note-taking app that resurfaces notes at the moment they are relevant.',
+    category: 'Productivity',
+    audience: 'Busy freelancers',
+    stage: 'beta',
+    question: 'Would you switch from your current notes app?',
+    testScope: 'The public web app only. Use a fresh test account.',
+    seats: DEFAULT_TABLE.map((role, i) => ({ role, rewardCents: rewards[i] })),
+    ...over,
+  };
+}
+
+export async function makeTable(ownerId: string, e: AppEnv, rewards?: number[]) {
+  const r = await createTable(ownerId, tableInput({}, rewards), e, true);
+  if (!r.ok) throw new Error(r.error);
+  return r;
+}
+
 export function stubFetch(route: (url: string, init?: RequestInit) => [number, unknown]) {
   const calls: { url: string; init?: RequestInit }[] = [];
   const impl = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -33,3 +69,14 @@ export function stubFetch(route: (url: string, init?: RequestInit) => [number, u
   }) as typeof fetch;
   return { impl, calls };
 }
+
+export const goodTake = {
+  headline: 'Clear idea, but onboarding hides the best feature',
+  works: 'The landing page explains the core idea in one line and the demo video is short.',
+  fixes: '1. The resurfacing feature is only visible after 3 days of use; show a sample on day one.\n2. The sign-up form asks for a phone number with no explanation.\n3. Empty state on the notes list has no call to action.',
+  suggestion: 'Replace the empty notes list with three example notes that resurface live.',
+  score: '7',
+  basis: 'tested',
+  evidenceUrl: 'https://loom.com/share/abc123',
+  coi: 'on',
+};

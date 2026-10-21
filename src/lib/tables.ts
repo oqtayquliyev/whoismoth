@@ -1,0 +1,446 @@
+// Tables (products put up for review), their five seats, and upvotes.
+// A "table" is a product; a "seat" is one reviewer slot with a role.
+import crypto from 'node:crypto';
+import { getDb, nowIso, type Db } from './db.ts';
+import { randomId } from './crypto.ts';
+import type { AppEnv } from './env.ts';
+import { CATEGORIES, SEATS_PER_TABLE, STAGES, isRole, type RoleKey } from './roles.ts';
+import { notify } from './notify.ts';
+import { audit } from './audit.ts';
+
+export const HOLD_MS = 48 * 60 * 60_000;
+export const AUTO_APPROVE_MS = 7 * 24 * 60 * 60_000;
+
+export type ProductStatus = 'awaiting_funding' | 'open' | 'closed' | 'hidden';
+export type SeatStatus = 'open' | 'taken' | 'submitted' | 'revision' | 'approved' | 'rejected';
+
+export interface ProductRow {
+  id: string;
+  slug: string;
+  owner_id: string;
+  name: string;
+  tagline: string;
+  url: string;
+  description: string;
+  category: string;
+  audience: string;
+  stage: string;
+  question: string;
+  instructions: string;
+  competitors: string;
+  test_scope: string;
+  status: ProductStatus;
+  reward_pool_cents: number;
+  fee_cents: number;
+  funded_at: string | null;
+  deadline_at: string;
+  report_token: string;
+  upvote_count: number;
+  created_at: string;
+}
+
+export interface SeatRow {
+  id: string;
+  product_id: string;
+  position: number;
+  role: RoleKey;
+  reward_cents: number;
+  status: SeatStatus;
+  judge_id: string | null;
+  via_spin: number;
+  claimed_at: string | null;
+  hold_expires_at: string | null;
+  submitted_at: string | null;
+  decided_at: string | null;
+  decision_reason: string | null;
+  is_top: number;
+}
+
+export interface SeatView extends SeatRow {
+  judge_name: string | null;
+  judge_handle: string | null;
+}
+
+/** A taken seat whose hold lapsed without a submission is open again. */
+export function effectiveStatus(seat: Pick<SeatRow, 'status' | 'hold_expires_at'>, now = new Date()): SeatStatus {
+  if (seat.status === 'taken' && seat.hold_expires_at && seat.hold_expires_at <= nowIso(now)) return 'open';
+  return seat.status;
+}
+
+// ---------- create ----------
+
+export interface SeatInput {
+  role: unknown;
+  rewardCents: unknown;
+}
+
+export interface TableInput {
+  name: unknown;
+  tagline: unknown;
+  url: unknown;
+  description: unknown;
+  category: unknown;
+  audience: unknown;
+  stage: unknown;
+  question: unknown;
+  instructions?: unknown;
+  competitors?: unknown;
+  testScope?: unknown;
+  deadlineDays?: unknown;
+  seats: SeatInput[];
+}
+
+function text(v: unknown, min: number, max: number): string | null {
+  if (typeof v !== 'string') return min === 0 ? '' : null;
+  const s = v.replace(/\r\n/g, '\n').trim();
+  if (s.length < min || s.length > max) return null;
+  return s;
+}
+
+export function cleanUrl(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  let s = v.trim();
+  if (!s) return null;
+  if (!/^https?:\/\//i.test(s)) s = `https://${s}`;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    if (!u.hostname.includes('.') || s.length > 300) return null;
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function feeFor(poolCents: number, e: AppEnv): number {
+  return Math.round((poolCents * e.rewards.feePercent) / 100);
+}
+
+export type CreateResult = { ok: true; id: string; slug: string; needsFunding: boolean } | { ok: false; error: string; field?: string };
+
+export function validateTable(input: TableInput, e: AppEnv, paidAllowed: boolean):
+  | { ok: true; value: Omit<ProductRow, 'id' | 'slug' | 'owner_id' | 'status' | 'funded_at' | 'deadline_at' | 'report_token' | 'upvote_count' | 'created_at'> & { deadlineDays: number; seats: { role: RoleKey; rewardCents: number }[] } }
+  | { ok: false; error: string; field?: string } {
+  const name = text(input.name, 1, 60);
+  if (!name) return { ok: false, field: 'name', error: 'Give the product a name (up to 60 characters).' };
+  const tagline = text(input.tagline, 3, 80);
+  if (!tagline) return { ok: false, field: 'tagline', error: 'Add a one-line tagline (3–80 characters).' };
+  const url = cleanUrl(input.url);
+  if (!url) return { ok: false, field: 'url', error: 'Add a working link to the product or prototype.' };
+  const description = text(input.description, 20, 1500);
+  if (!description) return { ok: false, field: 'description', error: 'Describe the product in 20–1500 characters.' };
+  const category = typeof input.category === 'string' && (CATEGORIES as readonly string[]).includes(input.category) ? input.category : null;
+  if (!category) return { ok: false, field: 'category', error: 'Pick a category.' };
+  const audience = text(input.audience, 2, 140);
+  if (!audience) return { ok: false, field: 'audience', error: 'Say who it is for.' };
+  const stage = STAGES.find((s) => s.key === input.stage)?.key;
+  if (!stage) return { ok: false, field: 'stage', error: 'Pick a stage.' };
+  const question = text(input.question, 8, 240);
+  if (!question) return { ok: false, field: 'question', error: 'Ask the table one main question (8–240 characters).' };
+  const instructions = text(input.instructions, 0, 1500);
+  const competitors = text(input.competitors, 0, 400);
+  const testScope = text(input.testScope, 0, 800);
+  if (instructions === null || competitors === null || testScope === null) return { ok: false, error: 'One of the optional fields is too long.' };
+  const deadlineDays = Number(input.deadlineDays ?? 7);
+  if (!Number.isInteger(deadlineDays) || deadlineDays < 3 || deadlineDays > 30) return { ok: false, field: 'deadlineDays', error: 'Pick a deadline between 3 and 30 days.' };
+
+  if (!Array.isArray(input.seats) || input.seats.length !== SEATS_PER_TABLE) return { ok: false, field: 'seats', error: 'A table has exactly five seats.' };
+  const seats: { role: RoleKey; rewardCents: number }[] = [];
+  for (const s of input.seats) {
+    if (!isRole(s.role)) return { ok: false, field: 'seats', error: 'Pick a role for every seat.' };
+    const r = Number(s.rewardCents ?? 0);
+    if (!Number.isInteger(r) || r < 0) return { ok: false, field: 'seats', error: 'Rewards must be whole cents.' };
+    if (r > 0 && (r < e.rewards.minCents || r > e.rewards.maxCents)) {
+      return { ok: false, field: 'seats', error: `Paid seats must be between $${e.rewards.minCents / 100} and $${e.rewards.maxCents / 100}.` };
+    }
+    seats.push({ role: s.role, rewardCents: r });
+  }
+  const pool = seats.reduce((a, s) => a + s.rewardCents, 0);
+  if (pool > 0 && !paidAllowed) return { ok: false, field: 'seats', error: 'Paid seats are not available yet. Set every reward to $0 to open a free table.' };
+  if (testScope === '' && seats.some((s) => s.role === 'breaker')) {
+    // Breakers must know what they may test.
+    return { ok: false, field: 'testScope', error: 'You added a Breaker seat. Say what they are allowed to test.' };
+  }
+
+  return {
+    ok: true,
+    value: {
+      name,
+      tagline,
+      url,
+      description,
+      category,
+      audience,
+      stage,
+      question,
+      instructions,
+      competitors,
+      test_scope: testScope,
+      reward_pool_cents: pool,
+      fee_cents: feeFor(pool, e),
+      deadlineDays,
+      seats,
+    },
+  };
+}
+
+function slugify(s: string): string {
+  return (
+    s
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'table'
+  );
+}
+
+export async function createTable(ownerId: string, input: TableInput, e: AppEnv, paidAllowed: boolean, now = new Date()): Promise<CreateResult> {
+  const v = validateTable(input, e, paidAllowed);
+  if (!v.ok) return v;
+  const t = v.value;
+  return (await getDb()).tx(async (db) => {
+    let slug = slugify(t.name);
+    if (await db.get('SELECT 1 AS x FROM products WHERE slug = ?', [slug])) slug = `${slug}-${crypto.randomInt(100, 99999)}`;
+    const id = randomId();
+    const needsFunding = t.reward_pool_cents > 0;
+    await db.run(
+      `INSERT INTO products (id, slug, owner_id, name, tagline, url, description, category, audience, stage, question, instructions,
+        competitors, test_scope, status, reward_pool_cents, fee_cents, deadline_at, report_token, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        slug,
+        ownerId,
+        t.name,
+        t.tagline,
+        t.url,
+        t.description,
+        t.category,
+        t.audience,
+        t.stage,
+        t.question,
+        t.instructions,
+        t.competitors,
+        t.test_scope,
+        needsFunding ? 'awaiting_funding' : 'open',
+        t.reward_pool_cents,
+        t.fee_cents,
+        nowIso(new Date(now.getTime() + t.deadlineDays * 86_400_000)),
+        randomId(24),
+        nowIso(now),
+        nowIso(now),
+      ],
+    );
+    for (let i = 0; i < t.seats.length; i++) {
+      await db.run("INSERT INTO seats (id, product_id, position, role, reward_cents, status) VALUES (?, ?, ?, ?, ?, 'open')", [
+        randomId(),
+        id,
+        i,
+        t.seats[i].role,
+        t.seats[i].rewardCents,
+      ]);
+    }
+    await audit('table.created', ownerId, { productId: id, poolCents: t.reward_pool_cents }, db);
+    return { ok: true as const, id, slug, needsFunding };
+  });
+}
+
+// ---------- read ----------
+
+export async function getProductBySlug(slug: string): Promise<ProductRow | null> {
+  if (typeof slug !== 'string' || slug.length > 60) return null;
+  const db = await getDb();
+  return (await db.get<ProductRow>('SELECT * FROM products WHERE slug = ?', [slug])) ?? null;
+}
+
+export async function getProduct(id: string, db?: Db): Promise<ProductRow | null> {
+  const d = db ?? (await getDb());
+  return (await d.get<ProductRow>('SELECT * FROM products WHERE id = ?', [id])) ?? null;
+}
+
+export async function seatsFor(productIds: string[], now = new Date()): Promise<Map<string, SeatView[]>> {
+  const out = new Map<string, SeatView[]>();
+  if (!productIds.length) return out;
+  const db = await getDb();
+  const rows = await db.all<SeatView>(
+    `SELECT s.*, u.name AS judge_name, u.handle AS judge_handle FROM seats s LEFT JOIN users u ON u.id = s.judge_id
+     WHERE s.product_id IN (${productIds.map(() => '?').join(',')}) ORDER BY s.position`,
+    productIds,
+  );
+  for (const r of rows) {
+    const status = effectiveStatus(r, now);
+    const view: SeatView = status === 'open' && r.status === 'taken' ? { ...r, status, judge_id: null, judge_name: null, judge_handle: null } : r;
+    const list = out.get(r.product_id) ?? [];
+    list.push(view);
+    out.set(r.product_id, list);
+  }
+  return out;
+}
+
+export interface TableCard {
+  product: ProductRow;
+  ownerName: string;
+  ownerHandle: string;
+  seats: SeatView[];
+}
+
+export async function listTables(opts: { status?: ProductStatus[]; ownerId?: string; limit?: number; sort?: 'top' | 'new'; category?: string; q?: string } = {}): Promise<TableCard[]> {
+  const db = await getDb();
+  const where: string[] = [];
+  const params: unknown[] = [];
+  const statuses = opts.status ?? ['open'];
+  where.push(`p.status IN (${statuses.map(() => '?').join(',')})`);
+  params.push(...statuses);
+  if (opts.ownerId) {
+    where.push('p.owner_id = ?');
+    params.push(opts.ownerId);
+  }
+  if (opts.category) {
+    where.push('p.category = ?');
+    params.push(opts.category);
+  }
+  if (opts.q) {
+    where.push('(LOWER(p.name) LIKE ? OR LOWER(p.tagline) LIKE ?)');
+    const like = `%${opts.q.toLowerCase().replace(/[%_]/g, '')}%`;
+    params.push(like, like);
+  }
+  const order = opts.sort === 'new' ? 'p.created_at DESC' : 'p.upvote_count DESC, p.created_at DESC';
+  params.push(Math.min(opts.limit ?? 30, 100));
+  const rows = await db.all<ProductRow & { owner_name: string; owner_handle: string }>(
+    `SELECT p.*, u.name AS owner_name, u.handle AS owner_handle FROM products p JOIN users u ON u.id = p.owner_id
+     WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ?`,
+    params,
+  );
+  const seats = await seatsFor(rows.map((r) => r.id));
+  return rows.map(({ owner_name, owner_handle, ...product }) => ({ product, ownerName: owner_name, ownerHandle: owner_handle, seats: seats.get(product.id) ?? [] }));
+}
+
+export async function hasUpvoted(productId: string, userId: string | null): Promise<boolean> {
+  if (!userId) return false;
+  const db = await getDb();
+  return Boolean(await db.get('SELECT 1 AS x FROM upvotes WHERE product_id = ? AND user_id = ?', [productId, userId]));
+}
+
+export async function upvotedSet(userId: string | null): Promise<Set<string>> {
+  if (!userId) return new Set();
+  const db = await getDb();
+  return new Set((await db.all<{ product_id: string }>('SELECT product_id FROM upvotes WHERE user_id = ?', [userId])).map((r) => r.product_id));
+}
+
+/** Toggles the viewer's upvote. Returns the new state and count. */
+export async function toggleUpvote(productId: string, userId: string, now = new Date()): Promise<{ upvoted: boolean; count: number } | null> {
+  return (await getDb()).tx(async (db) => {
+    const p = await db.get<{ status: string }>('SELECT status FROM products WHERE id = ?', [productId]);
+    if (!p || p.status === 'hidden') return null;
+    const removed = await db.run('DELETE FROM upvotes WHERE product_id = ? AND user_id = ?', [productId, userId]);
+    if (!removed) await db.run('INSERT INTO upvotes (product_id, user_id, created_at) VALUES (?, ?, ?)', [productId, userId, nowIso(now)]);
+    const c = await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM upvotes WHERE product_id = ?', [productId]);
+    const count = Number(c?.n ?? 0);
+    await db.run('UPDATE products SET upvote_count = ? WHERE id = ?', [count, productId]);
+    return { upvoted: !removed, count };
+  });
+}
+
+// ---------- claiming seats ----------
+
+export type ClaimError = 'not_found' | 'not_open' | 'own_table' | 'already_seated' | 'seat_taken' | 'deadline_passed';
+export type ClaimResult = { ok: true; seatId: string } | { ok: false; error: ClaimError };
+
+export const CLAIM_MESSAGES: Record<ClaimError, string> = {
+  not_found: 'That seat no longer exists.',
+  not_open: 'This table is not taking reviewers right now.',
+  own_table: 'You cannot sit at your own table.',
+  already_seated: 'You already have a seat at this table.',
+  seat_taken: 'Someone just took that seat. Spin again or pick another.',
+  deadline_passed: 'This table has passed its deadline.',
+};
+
+export async function claimSeat(userId: string, seatId: string, viaSpin: boolean, now = new Date()): Promise<ClaimResult> {
+  return (await getDb()).tx(async (db) => {
+    const seat = await db.get<SeatRow>('SELECT * FROM seats WHERE id = ?', [seatId]);
+    if (!seat) return { ok: false as const, error: 'not_found' as const };
+    const p = await getProduct(seat.product_id, db);
+    if (!p) return { ok: false as const, error: 'not_found' as const };
+    if (p.status !== 'open') return { ok: false as const, error: 'not_open' as const };
+    if (p.deadline_at <= nowIso(now)) return { ok: false as const, error: 'deadline_passed' as const };
+    if (p.owner_id === userId) return { ok: false as const, error: 'own_table' as const };
+    const mine = await db.get<{ id: string; status: string; hold_expires_at: string | null }>(
+      'SELECT id, status, hold_expires_at FROM seats WHERE product_id = ? AND judge_id = ?',
+      [p.id, userId],
+    );
+    if (mine && effectiveStatus(mine as SeatRow, now) !== 'open') return { ok: false as const, error: 'already_seated' as const };
+    if (mine) {
+      // The viewer's own lapsed hold elsewhere at this table: release it first.
+      await db.run("UPDATE seats SET status = 'open', judge_id = NULL, via_spin = 0, claimed_at = NULL, hold_expires_at = NULL WHERE id = ?", [mine.id]);
+      await db.run('DELETE FROM takes WHERE seat_id = ?', [mine.id]);
+    }
+    const holdEnds = new Date(Math.min(now.getTime() + HOLD_MS, new Date(p.deadline_at).getTime()));
+    // Single conditional UPDATE: at most one claimer can win an open (or lapsed) seat.
+    const changed = await db.run(
+      `UPDATE seats SET status = 'taken', judge_id = ?, via_spin = ?, claimed_at = ?, hold_expires_at = ?
+       WHERE id = ? AND (status = 'open' OR (status = 'taken' AND hold_expires_at <= ?))`,
+      [userId, viaSpin ? 1 : 0, nowIso(now), nowIso(holdEnds), seatId, nowIso(now)],
+    );
+    if (!changed) return { ok: false as const, error: 'seat_taken' as const };
+    // A previous holder's abandoned draft never carries over to the new judge.
+    await db.run('DELETE FROM takes WHERE seat_id = ? AND judge_id <> ?', [seatId, userId]);
+    await notify(p.owner_id, `Someone pulled up a chair at ${p.name}.`, `/p/${p.slug}`, db);
+    return { ok: true as const, seatId };
+  });
+}
+
+export async function leaveSeat(userId: string, seatId: string): Promise<boolean> {
+  return (await getDb()).tx(async (db) => {
+    const n = await db.run(
+      "UPDATE seats SET status = 'open', judge_id = NULL, via_spin = 0, claimed_at = NULL, hold_expires_at = NULL WHERE id = ? AND judge_id = ? AND status = 'taken'",
+      [seatId, userId],
+    );
+    if (n) await db.run('DELETE FROM takes WHERE seat_id = ?', [seatId]);
+    return n > 0;
+  });
+}
+
+/** Random open seat for the spin. Optional role filter. Excludes the viewer's own tables and tables they already sit at. */
+export async function spinCandidates(userId: string | null, role: RoleKey | null, productId: string | null = null, now = new Date()): Promise<{ seatId: string; productId: string; slug: string; name: string; tagline: string; role: RoleKey; reward_cents: number; position: number }[]> {
+  const db = await getDb();
+  const params: unknown[] = [nowIso(now), nowIso(now)];
+  let extra = '';
+  if (role) {
+    extra += ' AND s.role = ?';
+    params.push(role);
+  }
+  if (productId) {
+    extra += ' AND p.id = ?';
+    params.push(productId);
+  }
+  if (userId) {
+    extra += ' AND p.owner_id <> ? AND NOT EXISTS (SELECT 1 FROM seats m WHERE m.product_id = p.id AND m.judge_id = ? AND (m.status <> ? OR m.hold_expires_at > ?))';
+    params.push(userId, userId, 'taken', nowIso(now));
+  }
+  return db.all(
+    `SELECT s.id AS "seatId", p.id AS "productId", p.slug, p.name, p.tagline, s.role, s.reward_cents, s.position
+     FROM seats s JOIN products p ON p.id = s.product_id
+     WHERE p.status = 'open' AND p.deadline_at > ? AND (s.status = 'open' OR (s.status = 'taken' AND s.hold_expires_at <= ?))${extra}
+     LIMIT 200`,
+    params,
+  );
+}
+
+// ---------- owner controls ----------
+
+export async function closeTable(ownerId: string, productId: string, isAdmin = false): Promise<boolean> {
+  const db = await getDb();
+  const n = await db.run(
+    `UPDATE products SET status = 'closed', updated_at = ? WHERE id = ? AND status IN ('open', 'awaiting_funding')${isAdmin ? '' : ' AND owner_id = ?'}`,
+    isAdmin ? [nowIso(), productId] : [nowIso(), productId, ownerId],
+  );
+  if (n) await audit('table.closed', ownerId, { productId, byAdmin: isAdmin });
+  return n > 0;
+}
+
+export async function setHidden(adminId: string, productId: string, hidden: boolean): Promise<void> {
+  const db = await getDb();
+  await db.run('UPDATE products SET status = ?, updated_at = ? WHERE id = ?', [hidden ? 'hidden' : 'closed', nowIso(), productId]);
+  await audit(hidden ? 'table.hidden' : 'table.unhidden', adminId, { productId });
+}

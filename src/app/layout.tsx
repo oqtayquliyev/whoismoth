@@ -1,15 +1,14 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
-import { SiteNav } from '@/components/SiteNav.tsx';
-import { SiteFooter } from '@/components/SiteFooter.tsx';
+import { Header } from '@/components/Header.tsx';
+import { Footer } from '@/components/Footer.tsx';
 
 export const metadata: Metadata = {
-  title: { default: 'WhoIsMoth — Notice the signals.', template: '%s · WhoIsMoth' },
-  description: 'Explore Instagram recommendation patterns you observe and see which profiles recur. Experimental signals, not proof of a follow.',
-  robots: { index: true, follow: true },
+  title: { default: 'WHOISMOTH · Five honest takes on your product', template: '%s · WHOISMOTH' },
+  description: 'Put your product on the table. Pick five seats — designer, copywriter, analyst, breaker, real human — and get honest, structured takes from the people who sit down.',
 };
 
-export const viewport: Viewport = { themeColor: '#1C1B20', colorScheme: 'dark' };
+export const viewport: Viewport = { themeColor: '#ffffff', colorScheme: 'light' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -18,18 +17,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Gloock&family=Instrument+Sans:wght@400;500;600&display=swap"
-        />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" />
       </head>
       <body>
-        <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:bg-ivory focus:px-3 focus:py-2 focus:text-ink">
+        <a className="skip" href="#main">
           Skip to content
         </a>
-        <SiteNav />
+        <Header />
         <main id="main">{children}</main>
-        <SiteFooter />
+        <Footer />
       </body>
     </html>
   );

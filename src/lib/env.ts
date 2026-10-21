@@ -1,31 +1,37 @@
-// Environment configuration with validation. Values are read lazily so that
-// tests can set process.env before first use. Never log the returned object.
+// Environment configuration with validation. Values are read lazily so tests can
+// set process.env before first use. Never log the returned object.
 
 export interface AppEnv {
   appUrl: string;
   appSecret: string;
   isProduction: boolean;
   adminEmails: string[];
-  email: { provider: 'resend'; apiKey: string; from: string } | null;
-  devPrintLoginLinks: boolean;
-  instagram: {
-    accessToken: string | null;
-    businessAccountId: string | null;
-  };
+  email: { apiKey: string; from: string } | null;
+  devPrintEmails: boolean;
+  google: { clientId: string; clientSecret: string } | null;
   gumroad: {
     productUrl: string | null;
     productId: string | null;
     webhookToken: string | null;
     accessToken: string | null;
-    expectedPriceCents: number | null;
     allowTestPurchases: boolean;
   };
+  rewards: { minCents: number; maxCents: number; feePercent: number };
 }
 
 export class EnvError extends Error {}
 
-function bool(v: string | undefined): boolean {
-  return v === 'true' || v === '1';
+const bool = (v: string | undefined) => v === 'true' || v === '1';
+
+function int(source: NodeJS.ProcessEnv, key: string, fallback: number, problems: string[]): number {
+  const raw = source[key];
+  if (raw === undefined || raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0) {
+    problems.push(`${key} must be a non-negative integer`);
+    return fallback;
+  }
+  return n;
 }
 
 export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
@@ -40,10 +46,6 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     problems.push('APP_URL must be an absolute URL');
   }
 
-  if (isProduction && !source.DATABASE_URL && !source.DATABASE_PATH) {
-    problems.push('Set DATABASE_URL (Supabase) in production');
-  }
-
   const appSecret = source.APP_SECRET || '';
   if (appSecret.length < 32) problems.push('APP_SECRET must be at least 32 characters');
 
@@ -52,31 +54,32 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
 
-  const email =
-    source.RESEND_API_KEY && source.EMAIL_FROM
-      ? { provider: 'resend' as const, apiKey: source.RESEND_API_KEY, from: source.EMAIL_FROM }
-      : null;
+  const email = source.RESEND_API_KEY && source.EMAIL_FROM ? { apiKey: source.RESEND_API_KEY, from: source.EMAIL_FROM } : null;
+  const devPrintEmails = bool(source.AUTH_DEV_PRINT_EMAILS);
+  if (devPrintEmails && isProduction) problems.push('AUTH_DEV_PRINT_EMAILS must not be enabled in production');
 
-  const devPrintLoginLinks = bool(source.AUTH_DEV_PRINT_LINKS);
-  if (devPrintLoginLinks && isProduction) problems.push('AUTH_DEV_PRINT_LINKS must not be enabled in production');
+  const google =
+    source.GOOGLE_CLIENT_ID && source.GOOGLE_CLIENT_SECRET
+      ? { clientId: source.GOOGLE_CLIENT_ID, clientSecret: source.GOOGLE_CLIENT_SECRET }
+      : null;
 
   const webhookToken = source.GUMROAD_WEBHOOK_SECRET || null;
   if (webhookToken && webhookToken.length < 24) problems.push('GUMROAD_WEBHOOK_SECRET must be at least 24 characters');
-
   const productUrl = source.GUMROAD_PRODUCT_URL || null;
   if (productUrl) {
     try {
-      const u = new URL(productUrl);
-      if (u.protocol !== 'https:') problems.push('GUMROAD_PRODUCT_URL must use https');
+      if (new URL(productUrl).protocol !== 'https:') problems.push('GUMROAD_PRODUCT_URL must use https');
     } catch {
       problems.push('GUMROAD_PRODUCT_URL must be an absolute URL');
     }
   }
 
-  const expected = source.GUMROAD_EXPECTED_PRICE_CENTS ? Number(source.GUMROAD_EXPECTED_PRICE_CENTS) : null;
-  if (expected !== null && (!Number.isInteger(expected) || expected < 0)) {
-    problems.push('GUMROAD_EXPECTED_PRICE_CENTS must be a non-negative integer');
-  }
+  const minCents = int(source, 'REWARD_MIN_CENTS', 300, problems);
+  const maxCents = int(source, 'REWARD_MAX_CENTS', 10_000, problems);
+  const feePercent = int(source, 'PLATFORM_FEE_PERCENT', 10, problems);
+  if (minCents < 100) problems.push('REWARD_MIN_CENTS must be at least 100');
+  if (maxCents < minCents) problems.push('REWARD_MAX_CENTS must be at least REWARD_MIN_CENTS');
+  if (feePercent > 50) problems.push('PLATFORM_FEE_PERCENT must be 50 or less');
 
   if (problems.length) throw new EnvError(`Invalid configuration: ${problems.join('; ')}`);
 
@@ -86,19 +89,16 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     isProduction,
     adminEmails,
     email,
-    devPrintLoginLinks,
-    instagram: {
-      accessToken: source.IG_ACCESS_TOKEN || null,
-      businessAccountId: source.IG_BUSINESS_ACCOUNT_ID || null,
-    },
+    devPrintEmails,
+    google,
     gumroad: {
       productUrl,
       productId: source.GUMROAD_PRODUCT_ID || null,
       webhookToken,
       accessToken: source.GUMROAD_ACCESS_TOKEN || null,
-      expectedPriceCents: expected,
       allowTestPurchases: bool(source.GUMROAD_ALLOW_TEST_PURCHASES),
     },
+    rewards: { minCents, maxCents, feePercent },
   };
 }
 
@@ -107,20 +107,19 @@ export function env(): AppEnv {
   if (!cached) cached = readEnv();
   return cached;
 }
-export function resetEnvCache(): void {
-  cached = null;
+export function setEnvForTests(e: AppEnv | null): void {
+  cached = e;
 }
 
-/** Checkout needs a product URL, product ID, a webhook token and at least one verification route. */
+/** Paid tables need a Gumroad product, its ID, the ping token and an API token to confirm each sale. */
 export function paymentsConfigured(e: AppEnv = env()): boolean {
-  return Boolean(e.gumroad.productUrl && e.gumroad.productId && e.gumroad.webhookToken);
+  return Boolean(e.gumroad.productUrl && e.gumroad.productId && e.gumroad.webhookToken && e.gumroad.accessToken);
 }
 
-/** Official profile-metadata lookups need an Instagram Professional token + business account id. */
-export function instagramMetadataConfigured(e: AppEnv = env()): boolean {
-  return Boolean(e.instagram.accessToken && e.instagram.businessAccountId);
+export function emailConfigured(e: AppEnv = env()): boolean {
+  return e.email !== null || (e.devPrintEmails && !e.isProduction);
 }
 
-export function authConfigured(e: AppEnv = env()): boolean {
-  return e.adminEmails.length > 0 && (e.email !== null || e.devPrintLoginLinks);
+export function isAdminEmail(email: string | null | undefined, e: AppEnv = env()): boolean {
+  return Boolean(email && e.adminEmails.includes(email.trim().toLowerCase()));
 }

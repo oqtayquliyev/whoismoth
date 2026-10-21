@@ -1,0 +1,21 @@
+import Link from 'next/link';
+import { MothMark } from './Brand.tsx';
+
+export function Footer() {
+  return (
+    <footer className="footer">
+      <div className="wrap row row-wrap spread" style={{ ['--gap' as string]: '16px' }}>
+        <div className="row" style={{ ['--gap' as string]: '10px' }}>
+          <MothMark size={22} />
+          <span>One product. Five seats. Honest takes.</span>
+        </div>
+        <nav className="row row-wrap" style={{ ['--gap' as string]: '18px' }} aria-label="Footer">
+          <Link href="/guidelines">Reviewer rules</Link>
+          <Link href="/terms">Terms</Link>
+          <Link href="/privacy">Privacy</Link>
+          <Link href="/contact">Contact</Link>
+        </nav>
+      </div>
+    </footer>
+  );
+}

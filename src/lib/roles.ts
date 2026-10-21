@@ -1,0 +1,202 @@
+// The seats a creator can put at their table. Five seats per table; each seat
+// is one role. Pure data, safe to import from client components.
+
+export type RoleKey = 'designer' | 'copywriter' | 'analyst' | 'breaker' | 'human' | 'developer' | 'marketer' | 'investor';
+
+export interface Role {
+  key: RoleKey;
+  name: string;
+  /** The single question this seat answers. */
+  asks: string;
+  looksAt: string[];
+  deliverable: string;
+  minutes: number;
+  color: string;
+  /** Labels for the structured take form, phrased for this seat. */
+  form: { works: string; fixes: string; suggestion: string; suggestionHint: string };
+}
+
+export const ROLES: Record<RoleKey, Role> = {
+  designer: {
+    key: 'designer',
+    name: 'Designer',
+    asks: 'Is it easy and pleasant to use?',
+    looksAt: ['Visual hierarchy', 'Navigation and usability', 'Accessibility', 'Onboarding', 'Consistency', 'Friction in key flows'],
+    deliverable: 'Prioritized design and usability fixes, each with a concrete example.',
+    minutes: 30,
+    color: '#D6408B',
+    form: {
+      works: 'What already works visually',
+      fixes: 'Design fixes, most important first',
+      suggestion: 'The one screen you would redesign first',
+      suggestionHint: 'Describe the change, or link a sketch.',
+    },
+  },
+  copywriter: {
+    key: 'copywriter',
+    name: 'Copywriter',
+    asks: 'Do the words make me want it?',
+    looksAt: ['Value proposition', 'Headline and calls to action', 'Clarity', 'Persuasive structure', 'Conversion friction', 'Tone'],
+    deliverable: 'Specific copy fixes with rewritten examples and the reason for each.',
+    minutes: 25,
+    color: '#D99300',
+    form: {
+      works: 'Lines that already land',
+      fixes: 'Copy that confuses or stalls, most important first',
+      suggestion: 'Your rewrite of the headline (and why)',
+      suggestionHint: 'Write the actual words you would ship.',
+    },
+  },
+  analyst: {
+    key: 'analyst',
+    name: 'Business analyst',
+    asks: 'Does the business case hold up?',
+    looksAt: ['Positioning', 'Unsupported claims', 'Market assumptions', 'Competitors', 'Pricing logic', 'Risks and missing evidence'],
+    deliverable: 'Assumptions to validate, risks, open questions and recommended research.',
+    minutes: 40,
+    color: '#3B5BDB',
+    form: {
+      works: 'Where the case is strong',
+      fixes: 'Assumptions and risks to validate, biggest first',
+      suggestion: 'The one experiment you would run this week',
+      suggestionHint: 'What to test, how, and what result would change the plan.',
+    },
+  },
+  breaker: {
+    key: 'breaker',
+    name: 'Breaker',
+    asks: 'What breaks?',
+    looksAt: ['Broken links and states', 'Unexpected behaviour', 'Missing error states', 'Edge cases', 'Reliability', 'Accessibility failures'],
+    deliverable: 'Reproducible issues with severity, steps, evidence and a suggested fix.',
+    minutes: 35,
+    color: '#2B2D31',
+    form: {
+      works: 'What held up under pressure',
+      fixes: 'Issues found: steps to reproduce and severity, worst first',
+      suggestion: 'The fix that would prevent the worst issue',
+      suggestionHint: 'Only test what the creator authorized. No destructive or unauthorized testing.',
+    },
+  },
+  human: {
+    key: 'human',
+    name: 'Real human',
+    asks: 'Would I actually use this?',
+    looksAt: ['First impression', 'Is the problem real?', 'Trust', 'Likelihood of use', 'Willingness to pay', 'Why I would leave'],
+    deliverable: 'Honest first impressions, confusion points, objections and what would win you over.',
+    minutes: 15,
+    color: '#1F9D63',
+    form: {
+      works: 'What made me curious',
+      fixes: 'What confused me or made me want to leave',
+      suggestion: 'What would make me pay for it',
+      suggestionHint: 'Say it like you would to a friend.',
+    },
+  },
+  developer: {
+    key: 'developer',
+    name: 'Developer',
+    asks: 'Is it built to last?',
+    looksAt: ['Performance', 'API and integration quality', 'Docs', 'Security basics', 'Developer experience', 'Technical claims'],
+    deliverable: 'Technical observations with evidence, ranked by impact.',
+    minutes: 35,
+    color: '#6E56CF',
+    form: {
+      works: 'What is technically solid',
+      fixes: 'Technical problems, highest impact first',
+      suggestion: 'The engineering change you would make first',
+      suggestionHint: 'Be specific: library, setting, endpoint or pattern.',
+    },
+  },
+  marketer: {
+    key: 'marketer',
+    name: 'Marketer',
+    asks: 'Can this find its people?',
+    looksAt: ['Audience fit', 'Channels', 'Launch readiness', 'Shareability', 'Social proof', 'Retention hooks'],
+    deliverable: 'Where the first users come from and what is missing before launch.',
+    minutes: 25,
+    color: '#0E91C9',
+    form: {
+      works: 'What will spread on its own',
+      fixes: 'Gaps before launch, biggest first',
+      suggestion: 'The first channel you would try, and the first post',
+      suggestionHint: 'Name the channel and draft the opening line.',
+    },
+  },
+  investor: {
+    key: 'investor',
+    name: 'Investor',
+    asks: 'Would I back it?',
+    looksAt: ['Market size', 'Moat', 'Team-product fit', 'Traction signals', 'Business model', 'Why now'],
+    deliverable: 'The investment case for and against, and what evidence would change your mind.',
+    minutes: 30,
+    color: '#0F8F8B',
+    form: {
+      works: 'The strongest part of the case',
+      fixes: 'Reasons I would pass, biggest first',
+      suggestion: 'The milestone that would make me say yes',
+      suggestionHint: 'A number, a customer, or a proof point.',
+    },
+  },
+};
+
+export const ROLE_KEYS = Object.keys(ROLES) as RoleKey[];
+export const DEFAULT_TABLE: RoleKey[] = ['designer', 'copywriter', 'analyst', 'breaker', 'human'];
+export const SEATS_PER_TABLE = 5;
+
+export function isRole(v: unknown): v is RoleKey {
+  return typeof v === 'string' && (ROLE_KEYS as string[]).includes(v);
+}
+
+export const CATEGORIES = [
+  'AI',
+  'Developer tools',
+  'Design tools',
+  'Productivity',
+  'Marketing',
+  'Sales',
+  'Finance',
+  'Health',
+  'Education',
+  'Consumer',
+  'E-commerce',
+  'Games',
+  'Other',
+] as const;
+
+export const STAGES = [
+  { key: 'idea', label: 'Idea' },
+  { key: 'prototype', label: 'Prototype' },
+  { key: 'beta', label: 'Beta' },
+  { key: 'launched', label: 'Launched' },
+] as const;
+export type StageKey = (typeof STAGES)[number]['key'];
+
+// ---------- Moth ranks (XP) ----------
+
+export const RANKS = [
+  { min: 0, name: 'Larva' },
+  { min: 30, name: 'Moth' },
+  { min: 100, name: 'Night flyer' },
+  { min: 250, name: 'Lamplighter' },
+  { min: 600, name: 'Luna moth' },
+] as const;
+
+export function rankFor(xp: number): { name: string; next: { name: string; at: number } | null } {
+  let idx = 0;
+  RANKS.forEach((r, i) => {
+    if (xp >= r.min) idx = i;
+  });
+  const next = RANKS[idx + 1];
+  return { name: RANKS[idx].name, next: next ? { name: next.name, at: next.min } : null };
+}
+
+export const XP = {
+  approvedTake: 10,
+  topTake: 25,
+  spinBonus: 5,
+} as const;
+
+export function money(cents: number): string {
+  const v = cents / 100;
+  return `$${Number.isInteger(v) ? v.toFixed(0) : v.toFixed(2)}`;
+}

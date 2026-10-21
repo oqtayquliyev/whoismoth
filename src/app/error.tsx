@@ -1,14 +1,17 @@
 'use client';
 
-import { MothCompanion } from '@/components/Moth.tsx';
-
-export default function ErrorPage({ reset }: { error: Error; reset: () => void }) {
+export default function Error({ reset }: { error: Error; reset: () => void }) {
   return (
-    <div className="mx-auto max-w-prose px-5 py-24 text-center">
-      <div className="flex justify-center"><MothCompanion size={64} still /></div>
-      <h1 className="display mt-6 text-3xl">This page did not load</h1>
-      <p className="mt-3 text-ivory-muted">Something went wrong on our side. Your reports and observations are not affected.</p>
-      <button onClick={reset} className="btn-quiet mt-8">Try again</button>
+    <div className="wrap section" style={{ textAlign: 'center', maxWidth: 520 }}>
+      <h1 className="h2">Something went wrong</h1>
+      <p className="muted" style={{ marginTop: 8 }}>
+        The page failed to load. Nothing you entered was lost on our side. Try again.
+      </p>
+      <p style={{ marginTop: 20 }}>
+        <button className="btn btn-ember" onClick={reset}>
+          Try again
+        </button>
+      </p>
     </div>
   );
 }

@@ -1,0 +1,87 @@
+import Link from 'next/link';
+import { currentUser, isAdmin } from '@/lib/session.ts';
+import { unreadCount } from '@/lib/notify.ts';
+import { logoutAction } from '@/app/actions/auth.ts';
+import { MothMark, Wordmark } from './Brand.tsx';
+import { Avatar, IconBell, IconSearch } from './ui.tsx';
+
+export async function Header() {
+  const user = await currentUser();
+  const [unread, admin] = user ? await Promise.all([unreadCount(user.id), isAdmin(user)]) : [0, false];
+  return (
+    <header className="header">
+      <div className="wrap header-in">
+        <Link href="/" className="brand" aria-label="WHOISMOTH home">
+          <MothMark size={34} />
+          <Wordmark />
+        </Link>
+        <form className="search" action="/" role="search">
+          <IconSearch />
+          <label className="sr-only" htmlFor="q">
+            Search tables
+          </label>
+          <input id="q" name="q" placeholder="Search tables" autoComplete="off" />
+        </form>
+        <nav className="nav" aria-label="Main">
+          <Link className="navlink hide-sm" href="/">
+            Tables
+          </Link>
+          <Link className="navlink hide-sm" href="/spin">
+            Spin
+          </Link>
+          <Link className="navlink hide-sm" href="/leaderboard">
+            Leaderboard
+          </Link>
+          {user ? (
+            <>
+              <Link className="btn btn-ember btn-sm hide-sm" href="/submit" style={{ margin: '0 6px' }}>
+                Submit
+              </Link>
+              <Link href="/inbox" className="bell" aria-label={unread ? `Inbox, ${unread} unread` : 'Inbox'}>
+                <IconBell />
+                {unread ? <span className="dot">{unread > 9 ? '9+' : unread}</span> : null}
+              </Link>
+              <details className="menu">
+                <summary aria-label="Account menu">
+                  <Avatar name={user.name} seed={user.handle} size={36} />
+                </summary>
+                <div className="menu-panel">
+                  <p className="small" style={{ padding: '8px 12px 4px' }}>
+                    <b>{user.name}</b>
+                    <br />
+                    <span className="muted">@{user.handle}</span>
+                  </p>
+                  <hr />
+                  <Link href="/dashboard">Dashboard</Link>
+                  <Link href="/submit" className="mobile-only">
+                    Submit a product
+                  </Link>
+                  <Link href="/spin" className="mobile-only">
+                    Spin for a seat
+                  </Link>
+                  <Link href={`/u/${user.handle}`}>Profile</Link>
+                  <Link href="/earnings">Earnings</Link>
+                  <Link href="/settings">Settings</Link>
+                  {admin ? <Link href="/admin">Admin</Link> : null}
+                  <hr />
+                  <form action={logoutAction}>
+                    <button type="submit">Sign out</button>
+                  </form>
+                </div>
+              </details>
+            </>
+          ) : (
+            <>
+              <Link className="btn btn-ghost btn-sm" href="/login">
+                Sign in
+              </Link>
+              <Link className="btn btn-ember btn-sm" href="/signup">
+                Sign up
+              </Link>
+            </>
+          )}
+        </nav>
+      </div>
+    </header>
+  );
+}

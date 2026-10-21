@@ -1,0 +1,52 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import type { Metadata } from 'next';
+import { currentUser, safeNext } from '@/lib/session.ts';
+import { env } from '@/lib/env.ts';
+import { signupAction } from '@/app/actions/auth.ts';
+import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
+import { AuthCard, AuthSwitch, GoogleButton } from '@/components/AuthCard.tsx';
+
+export const metadata: Metadata = { title: 'Create your account' };
+export const dynamic = 'force-dynamic';
+
+export default async function Signup({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const next = safeNext((await searchParams).next);
+  if (await currentUser()) redirect(next);
+  const google = Boolean(env().google);
+  return (
+    <AuthCard title="Pull up a chair" sub="One account to put products on the table and to sit at other people’s.">
+      <GoogleButton next={next} enabled={google} />
+      {google ? <div className="divider">or with email</div> : null}
+      <ActionForm action={signupAction}>
+        <label className="field">
+          <span className="label">Name</span>
+          <input className="input" name="name" autoComplete="name" maxLength={60} required />
+        </label>
+        <label className="field">
+          <span className="label">Email</span>
+          <input className="input" type="email" name="email" autoComplete="email" required />
+        </label>
+        <label className="field">
+          <span className="label">Password</span>
+          <input className="input" type="password" name="password" autoComplete="new-password" minLength={10} required />
+          <span className="hint">At least 10 characters.</span>
+        </label>
+        <div style={{ marginTop: 20 }}>
+          <SubmitButton className="btn btn-ember btn-block btn-lg" pendingText="Creating…">
+            Create account
+          </SubmitButton>
+        </div>
+        <p className="tiny muted" style={{ marginTop: 12 }}>
+          By signing up you agree to the <Link className="link" href="/terms">Terms</Link> and <Link className="link" href="/guidelines">reviewer rules</Link>.
+        </p>
+      </ActionForm>
+      <AuthSwitch>
+        Already have an account?{' '}
+        <Link className="link" href="/login">
+          Sign in
+        </Link>
+      </AuthSwitch>
+    </AuthCard>
+  );
+}

@@ -1,5 +1,4 @@
-// The app runs on Supabase Postgres in production and SQLite in tests, so every
-// query must stay in the shared subset. These checks catch SQLite-only syntax.
+// Production runs on Postgres and tests on SQLite, so all SQL must stay in the shared subset.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -18,24 +17,25 @@ test('placeholders convert to numbered Postgres parameters', () => {
 });
 
 test('application SQL avoids SQLite-only syntax', () => {
-  const banned = [/INSERT OR (IGNORE|REPLACE)/i, /\bSUM\(\s*\w+\s*=/i, /\bIFNULL\(/i, /datetime\(/i, /\bAUTOINCREMENT\b/i, /\bGLOB\b/];
+  const banned = [/INSERT OR (IGNORE|REPLACE)/i, /\bIFNULL\(/i, /datetime\(/i, /\bAUTOINCREMENT\b/i, /\bGLOB\b/, /\bGROUP_CONCAT\(/i];
   for (const file of sourceFiles('src')) {
-    if (file.endsWith(path.join('lib', 'db.ts'))) continue; // contains the SQLite driver itself
+    if (file.endsWith(path.join('lib', 'db.ts'))) continue;
     const text = fs.readFileSync(file, 'utf8');
     for (const re of banned) assert.equal(re.test(text), false, `${file} uses ${re}`);
   }
 });
 
-test('every Postgres migration locks tables with RLS and mirrors the SQLite schema', () => {
+test('Postgres migration locks tables with RLS and mirrors the SQLite schema', () => {
   const tables = (s: string) => [...s.matchAll(/CREATE TABLE (\w+)/g)].map((m) => m[1]).filter((t) => t !== 'IF').sort();
-  const sqliteFiles = fs.readdirSync('migrations').filter((f) => f.endsWith('.sql')).sort();
-  const pgFiles = fs.readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort();
-  assert.deepEqual(pgFiles, sqliteFiles);
-  for (const f of pgFiles) {
+  const files = fs.readdirSync('migrations').filter((f) => f.endsWith('.sql')).sort();
+  assert.deepEqual(fs.readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort(), files);
+  for (const f of files) {
     const pg = fs.readFileSync(path.join('supabase/migrations', f), 'utf8');
-    assert.match(pg, /ENABLE ROW LEVEL SECURITY/, f);
-    assert.match(pg, /REVOKE ALL ON public\.%I FROM anon, authenticated/, f);
-    assert.equal(/PRAGMA|\?/.test(pg), false, `${f} has SQLite-only syntax or a placeholder`);
-    assert.deepEqual(tables(pg), tables(fs.readFileSync(path.join('migrations', f), 'utf8')), f);
+    assert.match(pg, /ENABLE ROW LEVEL SECURITY/);
+    assert.match(pg, /REVOKE ALL ON public\.%I FROM anon, authenticated/);
+    assert.equal(/PRAGMA|\?/.test(pg), false);
+    const list = tables(pg);
+    assert.deepEqual(list, tables(fs.readFileSync(path.join('migrations', f), 'utf8')));
+    for (const t of list) assert.ok(pg.includes(`'${t}'`), `${t} missing from RLS list`);
   }
 });

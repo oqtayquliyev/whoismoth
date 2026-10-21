@@ -1,0 +1,159 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
+import { getProfileByHandle } from '@/lib/users.ts';
+import { reputation } from '@/lib/takes.ts';
+import { getDb } from '@/lib/db.ts';
+import { ROLES, rankFor, type RoleKey } from '@/lib/roles.ts';
+import { Avatar, RoleBadge, shortDate } from '@/components/ui.tsx';
+
+export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({ params }: { params: Promise<{ handle: string }> }): Promise<Metadata> {
+  const p = await getProfileByHandle((await params).handle);
+  return { title: p ? `${p.name} (@${p.handle})` : 'Profile not found' };
+}
+
+export default async function ProfilePage({ params }: { params: Promise<{ handle: string }> }) {
+  const p = await getProfileByHandle((await params).handle);
+  if (!p) notFound();
+  const rep = await reputation(p.id);
+  const rank = rankFor(rep.xp);
+  const prevMin = [0, 30, 100, 250, 600].filter((m) => m <= rep.xp).pop() ?? 0;
+  const pct = rank.next ? Math.round(((rep.xp - prevMin) / (rank.next.at - prevMin)) * 100) : 100;
+  const db = await getDb();
+  const recent = await db.all<{ role: RoleKey; is_top: number; decided_at: string; name: string; slug: string }>(
+    `SELECT s.role, s.is_top, s.decided_at, pr.name, pr.slug FROM seats s JOIN products pr ON pr.id = s.product_id
+     WHERE s.judge_id = ? AND s.status = 'approved' AND pr.status <> 'hidden' ORDER BY s.decided_at DESC LIMIT 12`,
+    [p.id],
+  );
+  const tables = await db.all<{ name: string; slug: string }>("SELECT name, slug FROM products WHERE owner_id = ? AND status IN ('open','closed') ORDER BY created_at DESC LIMIT 6", [p.id]);
+
+  return (
+    <div className="wrap section grid-main">
+      <div className="stack" style={{ ['--gap' as string]: '32px' }}>
+        <header className="row row-wrap" style={{ ['--gap' as string]: '18px' }}>
+          <Avatar name={p.name} seed={p.handle} size={84} />
+          <div className="grow">
+            <h1 className="h2">{p.name}</h1>
+            <p className="muted">
+              @{p.handle} · joined {shortDate(p.created_at)}
+            </p>
+            {p.bio ? <p style={{ marginTop: 8, color: 'var(--ink-2)' }}>{p.bio}</p> : null}
+            <div className="row row-wrap" style={{ ['--gap' as string]: '6px', marginTop: 10 }}>
+              {p.skills.map((s) => (
+                <span key={s} className="pill">
+                  <span className="role-dot" style={{ background: ROLES[s].color }} />
+                  {ROLES[s].name}
+                </span>
+              ))}
+              {p.portfolio_url ? (
+                <a className="pill" href={p.portfolio_url} target="_blank" rel="noopener noreferrer nofollow ugc">
+                  Portfolio
+                </a>
+              ) : null}
+            </div>
+          </div>
+        </header>
+
+        <section className="card stack" style={{ ['--gap' as string]: '10px' }}>
+          <div className="row spread">
+            <p className="h3">{rank.name}</p>
+            <p className="num strong">{rep.xp} XP</p>
+          </div>
+          <div className="xpbar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Progress to next rank">
+            <i style={{ width: `${pct}%` }} />
+          </div>
+          <p className="tiny muted">{rank.next ? `${rank.next.at - rep.xp} XP to ${rank.next.name}` : 'Top rank reached'}</p>
+        </section>
+
+        <section>
+          <h2 className="h3" style={{ marginBottom: 12 }}>
+            Reputation by seat
+          </h2>
+          {rep.byRole.length ? (
+            <div className="dt-wrap">
+              <table className="dt">
+                <thead>
+                  <tr>
+                    <th>Seat</th>
+                    <th className="r">XP</th>
+                    <th className="r">Approved</th>
+                    <th className="r">Approval rate</th>
+                    <th className="r">Bottles</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rep.byRole.map((r) => {
+                    const decided = r.approved + r.rejected;
+                    return (
+                      <tr key={r.role}>
+                        <td>
+                          <span className="row" style={{ ['--gap' as string]: '8px' }}>
+                            <RoleBadge role={r.role} size={22} />
+                            {ROLES[r.role].name}
+                          </span>
+                        </td>
+                        <td className="r num">{r.xp}</td>
+                        <td className="r num">{r.approved}</td>
+                        <td className="r num">{decided ? `${Math.round((r.approved / decided) * 100)}%` : '—'}</td>
+                        <td className="r num">{r.top}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="empty small">No takes yet. Reputation is earned seat by seat: a great designer is not automatically a great breaker.</p>
+          )}
+        </section>
+
+        {recent.length ? (
+          <section>
+            <h2 className="h3" style={{ marginBottom: 8 }}>
+              Recent approved takes
+            </h2>
+            {recent.map((r, i) => (
+              <Link key={i} href={`/p/${r.slug}`} className="trow" style={{ gridTemplateColumns: '28px minmax(0,1fr) auto', padding: '10px 12px' }}>
+                <RoleBadge role={r.role} size={28} />
+                <span className="strong">{r.name}</span>
+                <span className="tiny muted">{r.is_top ? 'Got the bottle · ' : ''}{shortDate(r.decided_at)}</span>
+              </Link>
+            ))}
+          </section>
+        ) : null}
+      </div>
+      <aside className="stack" style={{ ['--gap' as string]: '16px' }}>
+        <div className="stats" style={{ gridTemplateColumns: '1fr 1fr' }}>
+          <div className="stat">
+            <b>{rep.completed}</b>
+            <span>Approved takes</span>
+          </div>
+          <div className="stat">
+            <b>{rep.approvalRate === null ? '—' : `${Math.round(rep.approvalRate * 100)}%`}</b>
+            <span>Approval rate</span>
+          </div>
+          <div className="stat">
+            <b>{rep.tops}</b>
+            <span>Bottles won</span>
+          </div>
+          <div className="stat">
+            <b>{tables.length}</b>
+            <span>Tables hosted</span>
+          </div>
+        </div>
+        {tables.length ? (
+          <div className="card small stack" style={{ ['--gap' as string]: '6px' }}>
+            <p className="strong">Tables hosted</p>
+            {tables.map((t) => (
+              <Link key={t.slug} className="link" href={`/p/${t.slug}`}>
+                {t.name}
+              </Link>
+            ))}
+          </div>
+        ) : null}
+      </aside>
+    </div>
+  );
+}
