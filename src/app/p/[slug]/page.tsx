@@ -152,6 +152,9 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
               Visit <IconExternal />
             </a>
           ) : null}
+          <Link className="btn" href={`/city?store=${encodeURIComponent(p.slug)}`}>
+            🏙 Open in city
+          </Link>
           <UpvoteButton productId={p.id} count={p.upvote_count} on={upvoted} back={back} large />
         </div>
       </header>

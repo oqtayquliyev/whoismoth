@@ -1,0 +1,64 @@
+// Character looks. Deterministic from a seed (so the same person always looks the same to everyone), plus the
+// palettes the avatar editor offers. Pure, no browser or server APIs.
+import type { AvatarLook } from './types.ts';
+
+export const SKIN = ['#f6d7bd', '#eab98f', '#d29a6a', '#b07548', '#8a5530', '#5e3a22'];
+export const HAIR = ['#1b1512', '#3d2a1e', '#6b4226', '#a8742f', '#d6b25e', '#b5442e', '#8e8e96', '#2f4b8c', '#7a3fa0'];
+export const TOP = ['#e8553d', '#f2a33a', '#f2d252', '#58b26a', '#3fa6a0', '#4a7bd6', '#7b5fd1', '#d9578f', '#f4f1ea', '#33363f'];
+export const BOTTOM = ['#2d3a55', '#3f4a62', '#6b5a48', '#8a8f99', '#33363f', '#a9a28f', '#4d6b4b', '#7a3f3f'];
+export const SHOES = ['#f4f1ea', '#33363f', '#8a5530', '#e8553d', '#4a7bd6'];
+export const HAIR_STYLES: AvatarLook['hairStyle'][] = ['short', 'long', 'bun', 'curly', 'bald', 'cap'];
+export const ACCESSORIES: AvatarLook['accessory'][] = ['none', 'glasses', 'headphones', 'scarf'];
+
+/** FNV-1a: a small, stable string hash. */
+export function hash(seed: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/** Cheap seeded stream of numbers in [0, 1). */
+export function rng(seed: string): () => number {
+  let a = hash(seed) || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function lookFor(seed: string): AvatarLook {
+  const r = rng(seed);
+  const pick = <T,>(a: readonly T[]) => a[Math.floor(r() * a.length)];
+  const idx = (a: readonly unknown[]) => Math.floor(r() * a.length);
+  return {
+    skin: idx(SKIN),
+    hairStyle: pick(HAIR_STYLES),
+    hair: idx(HAIR),
+    top: idx(TOP),
+    bottom: idx(BOTTOM),
+    shoes: idx(SHOES),
+    accessory: r() < 0.35 ? pick(ACCESSORIES.slice(1)) : 'none',
+  };
+}
+
+const int = (v: unknown, n: number, d: number) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < n ? v : d);
+
+/** Reads a saved look (localStorage can hold anything), falling back to safe values field by field. */
+export function sanitizeLook(raw: unknown, fallback: AvatarLook): AvatarLook {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return {
+    skin: int(o.skin, SKIN.length, fallback.skin),
+    hair: int(o.hair, HAIR.length, fallback.hair),
+    top: int(o.top, TOP.length, fallback.top),
+    bottom: int(o.bottom, BOTTOM.length, fallback.bottom),
+    shoes: int(o.shoes, SHOES.length, fallback.shoes),
+    hairStyle: HAIR_STYLES.includes(o.hairStyle as never) ? (o.hairStyle as AvatarLook['hairStyle']) : fallback.hairStyle,
+    accessory: ACCESSORIES.includes(o.accessory as never) ? (o.accessory as AvatarLook['accessory']) : fallback.accessory,
+  };
+}

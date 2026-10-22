@@ -56,6 +56,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                 <Link href="/spin" className="btn btn-lg">
                   + Sit at a table
                 </Link>
+                <Link href="/city" className="btn btn-lg">
+                  🏙 Open in 3D city
+                </Link>
               </div>
               <p className="small muted" style={{ marginTop: 10 }}>
                 Two ways in: add your product and set a budget, or offer yourself as one of the five seats.

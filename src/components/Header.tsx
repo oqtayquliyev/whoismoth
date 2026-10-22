@@ -31,6 +31,9 @@ export async function Header() {
           <Link className="navlink hide-sm" href="/how-it-works">
             How it works
           </Link>
+          <Link className="navlink hide-sm" href="/city">
+            🏙 City
+          </Link>
           <Link className="navlink hide-sm" href="/leaderboard">
             Leaderboard
           </Link>
@@ -78,6 +81,9 @@ export async function Header() {
                   </Link>
                   <Link href="/how-it-works" className="mobile-only">
                     How it works
+                  </Link>
+                  <Link href="/city" className="mobile-only">
+                    City (3D)
                   </Link>
                   <Link href="/leaderboard" className="mobile-only">
                     Leaderboard
