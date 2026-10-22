@@ -26,6 +26,7 @@ test('contact details are masked in messages', () => {
   }
   assert.equal(maskContacts('Version 2.4.1 shipped in 2026, 3 of 5 tests passed').masked, false);
   assert.equal(maskContacts('The checkout takes 12 seconds on 4G').masked, false);
+  assert.equal(maskContacts('The signal is weak and the line is long').masked, false, 'ordinary words stay');
 });
 
 test('message thread: only the two parties; masking; attachments; needs-info pause stops the clock', async () => {

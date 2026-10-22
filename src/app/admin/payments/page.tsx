@@ -1,14 +1,40 @@
 import Link from 'next/link';
 import { paymentLog } from '@/lib/admin.ts';
-import { confirmSaleAction } from '@/app/actions/admin.ts';
+import { confirmSaleAction, resolveRefundAction } from '@/app/actions/admin.ts';
+import { openRefundRequests } from '@/lib/settlement.ts';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
 import { money } from '@/lib/roles.ts';
 import { ago } from '@/components/ui.tsx';
 
 export default async function AdminPayments() {
   const { orders, events } = await paymentLog();
+  const refunds = await openRefundRequests();
   return (
     <div className="stack" style={{ ['--gap' as string]: '36px' }}>
+      {refunds.length ? (
+        <section className="stack">
+          <h1 className="h2">Credit refund requests</h1>
+          <p className="small muted">Send the money back from Gumroad (or your provider) first, then mark it refunded here. That removes the amount from the creator’s credit.</p>
+          {refunds.map((r) => (
+            <div key={r.id} className="card stack" style={{ ['--gap' as string]: '10px' }}>
+              <p className="strong">
+                {money(r.amount_cents)} to {r.name} <span className="muted small">· {r.email} · {ago(r.created_at)}</span>
+              </p>
+              {r.note ? <p className="small">{r.note}</p> : null}
+              <ActionForm action={resolveRefundAction} className="row row-wrap">
+                <input type="hidden" name="id" value={r.id} />
+                <input className="input" name="resolution" placeholder="Reference or reason" aria-label="Reference or reason" style={{ width: 280, height: 38 }} />
+                <SubmitButton name="approve" value="1" className="btn btn-ember btn-sm">
+                  Mark refunded
+                </SubmitButton>
+                <SubmitButton name="approve" value="0" className="btn btn-sm btn-danger">
+                  Decline
+                </SubmitButton>
+              </ActionForm>
+            </div>
+          ))}
+        </section>
+      ) : null}
       <section className="stack">
         <h1 className="h2">Orders</h1>
         <div className="dt-wrap">

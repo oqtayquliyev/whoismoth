@@ -17,6 +17,7 @@ import { randomId, safeEqual, sha256 } from './crypto.ts';
 import type { AppEnv } from './env.ts';
 import { audit } from './audit.ts';
 import { voidTableRewards } from './settlement.ts';
+import { sendMatchAlerts } from './alerts.ts';
 import { notify } from './notify.ts';
 
 const API = 'https://api.gumroad.com/v2';
@@ -182,6 +183,15 @@ export async function handleGumroadPing(rawBody: string, providedToken: string |
     return { httpStatus: 200, outcome: 'rejected' };
   }
   const outcome = await fulfilOrder(ref, v.sale);
+  if (outcome === 'funded') {
+    // The table just opened: tell reviewers whose skills match. A failure here must never undo a payment.
+    try {
+      const o = await db.get<{ product_id: string }>('SELECT product_id FROM orders WHERE ref = ?', [ref]);
+      if (o) await sendMatchAlerts(o.product_id);
+    } catch {
+      /* alerts are best effort */
+    }
+  }
   const good = outcome === 'funded' || outcome === 'already_funded';
   await finish(good ? outcome : 'rejected', good ? null : outcome);
   return { httpStatus: 200, outcome };

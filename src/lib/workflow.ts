@@ -18,7 +18,7 @@ export const MAX_PAUSE_MS = 5 * 86_400_000;
 
 const HIDDEN = '[contact details hidden: keep the conversation on WhoIsMoth]';
 const PATTERNS: RegExp[] = [
-  /\b(?:whatsapp|telegram|skype|signal|discord|wechat|viber)\b[^\n.]{0,20}[:@]?\s*[\w.+:@-]{3,}/gi, // "telegram: @name"
+  /\b(?:whatsapp|telegram|skype|signal|discord|wechat|viber|line)\b\s*(?:id|handle|number|name|me)?\s*[:@]\s*[\w.+:@-]{3,}/gi, // "telegram: name", "telegram @name"
   /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, // email
   /(?:https?:\/\/)?(?:wa\.me|t\.me|telegram\.me|discord\.gg|discord\.com\/invite|signal\.me|m\.me|join\.skype\.com)\S*/gi, // messenger links
   /(?<![\w.])(?:\+?\d[\d\s().-]{7,}\d)(?![\w])/g, // phone numbers

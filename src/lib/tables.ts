@@ -377,7 +377,18 @@ export interface TableCard {
   seats: SeatView[];
 }
 
-export async function listTables(opts: { status?: ProductStatus[]; ownerId?: string; limit?: number; sort?: 'top' | 'new'; category?: string; q?: string; includePrivate?: boolean } = {}): Promise<TableCard[]> {
+export interface TableFilters {
+  /** Only tables with an open seat in this role. */
+  role?: RoleKey;
+  /** Only tables with an open seat paying at least / at most this many cents. */
+  minCents?: number;
+  maxCents?: number;
+  /** Only tables whose deadline is within this many days. */
+  endsInDays?: number;
+  paidOnly?: boolean;
+}
+
+export async function listTables(opts: { status?: ProductStatus[]; ownerId?: string; limit?: number; sort?: 'top' | 'new'; category?: string; q?: string; includePrivate?: boolean } & TableFilters = {}): Promise<TableCard[]> {
   const db = await getDb();
   const where: string[] = [];
   const params: unknown[] = [];
@@ -398,6 +409,28 @@ export async function listTables(opts: { status?: ProductStatus[]; ownerId?: str
     where.push('(LOWER(p.name) LIKE ? OR LOWER(p.tagline) LIKE ?)');
     const like = `%${opts.q.toLowerCase().replace(/[%_]/g, '')}%`;
     params.push(like, like);
+  }
+  const seatConds: string[] = ["s.product_id = p.id", "(s.status = 'open' OR (s.status = 'taken' AND s.hold_expires_at <= ?))", 's.skipped_at IS NULL'];
+  const seatParams: unknown[] = [nowIso()];
+  if (opts.role) {
+    seatConds.push('s.role = ?');
+    seatParams.push(opts.role);
+  }
+  if (opts.paidOnly || opts.minCents) {
+    seatConds.push('s.reward_cents >= ?');
+    seatParams.push(Math.max(opts.minCents ?? 0, opts.paidOnly ? 1 : 0));
+  }
+  if (opts.maxCents) {
+    seatConds.push('s.reward_cents <= ?');
+    seatParams.push(opts.maxCents);
+  }
+  if (opts.role || opts.paidOnly || opts.minCents || opts.maxCents) {
+    where.push(`EXISTS (SELECT 1 FROM seats s WHERE ${seatConds.join(' AND ')})`);
+    params.push(...seatParams);
+  }
+  if (opts.endsInDays) {
+    where.push('p.deadline_at <= ?');
+    params.push(nowIso(new Date(Date.now() + opts.endsInDays * 86_400_000)));
   }
   const order = opts.sort === 'new' ? 'p.created_at DESC' : 'p.upvote_count DESC, p.created_at DESC';
   params.push(Math.min(opts.limit ?? 30, 100));
@@ -564,6 +597,32 @@ export async function spinCandidates(userId: string | null, role: RoleKey | null
      LIMIT 200`,
     params,
   );
+}
+
+/** A new table prefilled from one of the creator's own, for "duplicate this table" and templates. Rewards and the title are kept so it is a true copy. */
+export async function duplicateInput(ownerId: string, productId: string): Promise<TableInput | null> {
+  const db = await getDb();
+  const p = await getProduct(productId, db);
+  if (!p || p.owner_id !== ownerId) return null;
+  const seats = await db.all<SeatRow>('SELECT * FROM seats WHERE product_id = ? ORDER BY position', [productId]);
+  return {
+    name: `${p.name}`.slice(0, 60),
+    tagline: p.tagline,
+    url: p.url,
+    description: p.description,
+    category: p.category,
+    audience: p.audience,
+    stage: p.stage,
+    question: p.question,
+    instructions: p.instructions,
+    competitors: p.competitors,
+    testScope: p.test_scope,
+    deadlineDays: 7,
+    visibility: p.visibility,
+    anonymous: p.anonymous,
+    workOrder: p.work_order,
+    seats: seats.map((s) => ({ role: s.role, rewardCents: s.reward_cents, mode: s.mode, evidence: s.evidence_req, criteria: s.criteria })),
+  };
 }
 
 // ---------- owner controls ----------
