@@ -12,7 +12,7 @@ export default function Forgot() {
       <ActionForm action={forgotAction}>
         <label className="field">
           <span className="label">Email</span>
-          <input className="input" type="email" name="email" autoComplete="email" required />
+          <input className="input" type="email" name="email" autoComplete="email" maxLength={254} required />
         </label>
         <div style={{ marginTop: 20 }}>
           <SubmitButton className="btn btn-ember btn-block" pendingText="Sending…">

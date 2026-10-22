@@ -88,9 +88,10 @@ export function RoundTableSvg({
     <div className="rt">
       <svg className="rt-svg" viewBox="0 0 460 460" role="group" aria-label={label}>
         <defs>
-          <radialGradient id="rt-top" cx="50%" cy="42%" r="60%">
-            <stop offset="0" stopColor="#ffffff" />
-            <stop offset="1" stopColor="#f1f2f5" />
+          <radialGradient id="rt-top" cx="38%" cy="32%" r="75%">
+            <stop offset="0" stopColor="#e0aa6f" />
+            <stop offset=".5" stopColor="#c98a50" />
+            <stop offset="1" stopColor="#9b6030" />
           </radialGradient>
           <linearGradient id="rt-glass" x1="0" x2="1">
             <stop offset="0" stopColor="#2f9e6a" />
@@ -98,10 +99,14 @@ export function RoundTableSvg({
             <stop offset="1" stopColor="#23845a" />
           </linearGradient>
         </defs>
-        {/* table */}
-        <circle cx={C} cy={C + 6} r="112" fill="#e3e5ea" />
-        <circle cx={C} cy={C} r="112" fill="url(#rt-top)" stroke="#e1e3e8" />
-        <circle cx={C} cy={C} r="84" fill="none" stroke="#e8e9ee" strokeDasharray="2 7" strokeLinecap="round" />
+        {/* wooden table */}
+        <circle cx={C} cy={C + 8} r="116" fill="rgba(60,28,6,.22)" />
+        <circle cx={C} cy={C} r="114" fill="#6b3f1c" />
+        <circle cx={C} cy={C} r="107" fill="url(#rt-top)" />
+        {[20, 34, 48, 62, 76, 90, 102].map((r, k) => (
+          <circle key={r} cx={C + (k % 2 ? 3 : -3)} cy={C + (k % 3 ? 2 : -2)} r={r} fill="none" stroke="#5a3010" strokeOpacity={0.1 + (k % 3) * 0.04} strokeWidth="1.2" />
+        ))}
+        <circle cx={C} cy={C} r="96" fill="none" stroke="rgba(70,34,8,.28)" strokeWidth="2" />
         {/* the bottle */}
         <g className="rt-bottle" style={{ transform: `rotate(${rotation}deg)`, transition: `transform ${SPIN_MS}ms cubic-bezier(.12,.72,.18,1)` }}>
           <ellipse cx={C} cy={C + 6} rx="17" ry="54" fill="rgba(27,26,33,.08)" />
@@ -160,6 +165,12 @@ export function RoundTableSvg({
                   </text>
                 </>
               )}
+              <g transform={`translate(${x + (portraits && s.person ? CARD_W / 2 - 2 : 24)} ${y - (portraits && s.person ? CARD_H / 2 - 2 : 24)})`} aria-hidden="true">
+                <circle r="10.5" fill={role.color} stroke="#fff" strokeWidth="2" />
+                <text y="4" textAnchor="middle" fill="#fff" style={{ fontWeight: 800, fontSize: 12 }}>
+                  {i + 1}
+                </text>
+              </g>
               {s.top ? (
                 <g transform={`translate(${x + 24} ${y + 22})`}>
                   <circle r="11" fill="#FF5A1F" stroke="#fff" strokeWidth="2" />

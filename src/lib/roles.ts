@@ -185,7 +185,34 @@ export const ROLES: Record<RoleKey, Role> = {
 };
 
 export const ROLE_KEYS = Object.keys(ROLES) as RoleKey[];
-export const DEFAULT_TABLE: RoleKey[] = ['designer', 'copywriter', 'analyst', 'breaker', 'human'];
+export const DEFAULT_TABLE: RoleKey[] = ['analyst', 'copywriter', 'designer', 'breaker', 'human'];
+
+/**
+ * The order a table works in, from nothing to a finished, tested product:
+ * plan → position → write → design → build → humanize → break → test → money check → real user.
+ * A lower rank starts earlier. The bottle always points at the earliest step that still needs a person.
+ */
+export const ROLE_ORDER: Record<RoleKey, { rank: number; step: string }> = {
+  analyst: { rank: 10, step: 'Plan' },
+  marketer: { rank: 20, step: 'Position' },
+  copywriter: { rank: 30, step: 'Write' },
+  designer: { rank: 40, step: 'Design' },
+  developer: { rank: 50, step: 'Build' },
+  humanizer: { rank: 55, step: 'Humanize' },
+  breaker: { rank: 60, step: 'Break it' },
+  tester: { rank: 70, step: 'Test (QA)' },
+  investor: { rank: 80, step: 'Money check' },
+  user: { rank: 90, step: 'User review' },
+  human: { rank: 95, step: 'Fresh eyes' },
+};
+
+/** Stable sort of anything with a role into working order. */
+export function inWorkingOrder<T extends { role: RoleKey }>(items: readonly T[]): T[] {
+  return items
+    .map((it, i) => ({ it, i }))
+    .sort((a, b) => ROLE_ORDER[a.it.role].rank - ROLE_ORDER[b.it.role].rank || a.i - b.i)
+    .map((x) => x.it);
+}
 export const SEATS_PER_TABLE = 5;
 
 export function isRole(v: unknown): v is RoleKey {

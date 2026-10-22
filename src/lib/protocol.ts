@@ -225,7 +225,7 @@ export async function askFollowup(ownerId: string, seatId: string, question: str
 
 export async function answerFollowup(judgeId: string, seatId: string, answer: string, now = new Date()): Promise<{ ok: true } | { ok: false; error: string }> {
   const a = answer.trim();
-  if (a.length < 20) return { ok: false, error: 'Answer in your own words (20+ characters).' };
+  if (a.length < 20 || a.length > 1500) return { ok: false, error: 'Answer in your own words (20–1500 characters).' };
   return (await getDb()).tx(async (db) => {
     const seat = await db.get<SeatRow>('SELECT * FROM seats WHERE id = ?', [seatId]);
     if (!seat || seat.judge_id !== judgeId) return { ok: false as const, error: 'Not found.' };

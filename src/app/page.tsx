@@ -2,21 +2,14 @@ import Link from 'next/link';
 import { hasPhoto } from '@/lib/photos.ts';
 import { listTables, upvotedSet } from '@/lib/tables.ts';
 import { currentUser } from '@/lib/session.ts';
-import { CATEGORIES, ROLES, ROLE_KEYS, type RoleKey } from '@/lib/roles.ts';
+import { CATEGORIES, ROLES, ROLE_KEYS } from '@/lib/roles.ts';
+import { HERO_SCENARIOS } from '@/lib/people.ts';
 import { TableRow } from '@/components/TableRow.tsx';
 import { Sidebar } from '@/components/Sidebar.tsx';
 import { HeroStory } from '@/components/HeroStory.tsx';
 import { Showcase } from '@/components/Showcase.tsx';
 
 export const dynamic = 'force-dynamic';
-
-const HERO: { role: RoleKey; name: string }[] = [
-  { role: 'designer', name: 'Mira Okafor' },
-  { role: 'copywriter', name: 'Theo Lind' },
-  { role: 'breaker', name: 'Carmen Ruiz' },
-  { role: 'tester', name: 'Dev Malhotra' },
-  { role: 'human', name: 'Josh Whitaker' },
-];
 
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -41,10 +34,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           <div className="wrap hero-in">
             <div>
               <h1 className="h1">Put your product on the table.</h1>
-              <p className="hero-sub">You pay $25. Five real people tell you the truth.</p>
+              <p className="hero-sub">Set your price. Five specialists, worldwide, work it in order.</p>
               <p className="lead" style={{ marginTop: 14 }}>
-                Add your product and pick the roles you need: a designer, a copywriter, a tester, a security breaker, or just a normal human. Each person
-                earns <b>$5</b> for a take you approve.
+                Add your product and build a small team: someone to plan, write, design, build and test it, and a real user to finish. The bottle points at who
+                starts, and every person is paid the price you set once you approve their take.
               </p>
               <div className="hero-cta">
                 <Link href="/submit" className="btn btn-ember btn-lg">
@@ -55,7 +48,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                 </Link>
               </div>
               <p className="small muted" style={{ marginTop: 10 }}>
-                Two ways in: add your product, or offer yourself as one of the five seats.
+                Two ways in: add your product and set a budget, or offer yourself as one of the five seats.
               </p>
               <div className="seat-legend" aria-label="Seats you can fill">
                 {ROLE_KEYS.map((r) => (
@@ -66,7 +59,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                 ))}
               </div>
             </div>
-            <HeroStory people={HERO.map((h) => ({ ...h, photo: hasPhoto(h.name) }))} />
+            <HeroStory scenarios={HERO_SCENARIOS.map((s) => ({ ...s, photos: s.seats.map((x) => hasPhoto(x.name)) }))} />
           </div>
         </section>
       ) : null}
@@ -77,15 +70,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
             <li>
               <span className="how-n">1</span>
               <div>
-                <b>Add your product, pay $25</b>
-                <p>Describe it and choose five roles. The money waits on the table until the work is done.</p>
+                <b>Add your product, set your price</b>
+                <p>Pick a goal (humanize, optimize or build). We suggest five roles in order, and you set what each seat pays. Any amount.</p>
               </div>
             </li>
             <li>
               <span className="how-n">2</span>
               <div>
-                <b>Five people sit down</b>
-                <p>Designers, testers, copywriters and real humans take a seat and write you one honest take each.</p>
+                <b>The bottle picks who starts</b>
+                <p>The team works in a logical order, from planning to writing, design, building and testing, ending with a real user.</p>
               </div>
             </li>
             <li>
@@ -93,7 +86,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               <div>
                 <b>Approve, then everyone gets paid</b>
                 <p>
-                  You read every take. Approved takes earn <em>$5 each</em>.
+                  You read every take. Each approved take is paid <em>the price you set</em>.
                 </p>
               </div>
             </li>
