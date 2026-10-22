@@ -585,7 +585,10 @@ export async function spinCandidates(userId: string | null, role: RoleKey | null
     extra += ' AND p.id = ?';
     params.push(productId);
   }
-  extra += " AND p.visibility = 'public'";
+  extra += " AND p.visibility = 'public' AND s.skipped_at IS NULL";
+  // Only seats the person could actually claim: Security testers need a verified domain, and ordered tables open one step at a time.
+  extra += " AND (s.role <> 'breaker' OR EXISTS (SELECT 1 FROM domain_proofs d WHERE d.user_id = p.owner_id AND d.verified_at IS NOT NULL))";
+  extra += " AND (p.work_order <> 'sequential' OR NOT EXISTS (SELECT 1 FROM seats b WHERE b.product_id = p.id AND b.position < s.position AND b.skipped_at IS NULL AND b.status <> 'approved'))";
   if (userId) {
     extra += ' AND p.owner_id <> ? AND NOT EXISTS (SELECT 1 FROM seats m WHERE m.product_id = p.id AND m.judge_id = ? AND (m.status <> ? OR m.hold_expires_at > ?))';
     params.push(userId, userId, 'taken', nowIso(now));

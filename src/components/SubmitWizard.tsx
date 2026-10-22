@@ -6,6 +6,8 @@ import { CATEGORIES, DEFAULT_MODE, DEFAULT_TABLE, GOALS, MAIN_ROLES, ROLES, ROLE
 import { createTableAction } from '@/app/actions/tables.ts';
 import { RoundTableSvg } from './RoundTable.tsx';
 import { RolePicker } from './RolePicker.tsx';
+import { shrinkImage } from './ImagePicker.tsx';
+import { floorFor, suggestedFor } from '@/lib/pricing.ts';
 
 const STEP_NAMES = ['Roles', 'Budget', 'Product', 'Review'];
 const SEATS = 5;
@@ -38,28 +40,24 @@ function Publish() {
   );
 }
 
-/** Shrinks big screenshots in the browser so they stay well under the 5 MB limit and the host's request cap. */
-async function shrink(file: File): Promise<Blob> {
-  if (file.size <= 1_500_000 || !/^image\/(png|jpe?g|webp)$/.test(file.type)) return file;
-  try {
-    const bmp = await createImageBitmap(file);
-    const scale = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
-    const c = document.createElement('canvas');
-    c.width = Math.round(bmp.width * scale);
-    c.height = Math.round(bmp.height * scale);
-    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
-    const out = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.85));
-    return out && out.size < file.size ? out : file;
-  } catch {
-    return file;
-  }
+export interface WizardInitial {
+  draft: Partial<Draft>;
+  roles: RoleKey[];
+  cents: number[];
+  workOrder: 'parallel' | 'sequential';
 }
 
-export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { paidAllowed: boolean; minCents: number; maxCents: number; feePercent: number }) {
+export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent, minHourlyCents, newSeatCapCents, initial }: { paidAllowed: boolean; minCents: number; maxCents: number; feePercent: number; minHourlyCents: number; newSeatCapCents: number | null; initial?: WizardInitial }) {
   const [step, setStep] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
-  const [roles, setRoles] = useState<RoleKey[]>([]);
-  const [dollars, setDollars] = useState<Record<string, string>>({});
+  const [roles, setRoles] = useState<RoleKey[]>(initial?.roles ?? []);
+  const [workOrder, setWorkOrder] = useState<'parallel' | 'sequential'>(initial?.workOrder ?? 'parallel');
+  const [idem] = useState(() => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().replace(/-/g, '') : String(Math.random()).slice(2) + Date.now()));
+  const [dollars, setDollars] = useState<Record<string, string>>(() => {
+    if (!initial) return {};
+    const ord = inWorkingOrder(initial.roles.map((role, i) => ({ role, cents: initial.cents[i] ?? 0 })));
+    return Object.fromEntries(ord.map((s, i) => [`${s.role}-${i}`, s.cents ? String(s.cents / 100) : '']));
+  });
   const [how, setHow] = useState<'link' | 'shot'>('link');
   const [shot, setShot] = useState<{ url: string; name: string } | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -67,6 +65,7 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
   const [d, setD] = useState<Draft>({
     name: '', tagline: '', url: '', imageId: null, description: '', category: '', audience: '', stage: '',
     question: '', instructions: '', competitors: '', testScope: '', deadlineDays: 7, visibility: 'public', anonymous: false,
+    ...(initial?.draft ?? {}),
   });
   const [state, action] = useActionState(createTableAction, {});
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
@@ -87,7 +86,7 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
     if (f.size > MAX_BYTES) return setProblem('That file is over 5 MB. Choose a smaller screenshot.');
     setUploading(true);
     try {
-      const blob = await shrink(f);
+      const blob = await shrinkImage(f);
       const fd = new FormData();
       fd.append('file', blob, f.name);
       const res = await fetch('/api/uploads', { method: 'POST', body: fd });
@@ -109,6 +108,10 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
     if (s === 0 && roles.length !== SEATS) return `Pick ${SEATS} roles for your table (${roles.length} so far).`;
     if (s === 1) {
       for (const c of cents) if (c < 0 || (c > 0 && (c < minCents || c > maxCents))) return `Each price is $0 (free) or between ${money(minCents)} and ${money(maxCents)}.`;
+      for (let i = 0; i < cents.length; i++) {
+        if (cents[i] > 0 && minHourlyCents > 0 && cents[i] < floorFor(ordered[i].role, minHourlyCents)) return `A ${ROLES[ordered[i].role].name} seat takes about ${ROLES[ordered[i].role].minutes} minutes, so it has to pay at least ${money(floorFor(ordered[i].role, minHourlyCents))} to be fair.`;
+        if (newSeatCapCents !== null && cents[i] > newSeatCapCents) return `While your account is new a seat can pay up to ${money(newSeatCapCents)}. The limit lifts as you complete work.`;
+      }
       if (pool > 0 && !paidAllowed) return 'Paid seats are not available yet. Set every price to $0.';
     }
     if (s === 2) {
@@ -121,6 +124,7 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
       if (!d.stage) return 'Pick a stage.';
       if (d.audience.trim().length < 2) return 'Say who it is for.';
       if (d.question.trim().length < 8) return 'Ask the table one main question.';
+      if (hasBreaker && how === 'shot') return 'A Security tester needs a link to the product on its own domain, so you can prove you own it. Switch to a link.';
       if (hasBreaker && !d.testScope.trim()) return 'You have a Security tester. Say what they may test (under More details).';
     }
     return null;
@@ -137,6 +141,7 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
     ...d,
     url: how === 'link' ? d.url : '',
     imageId: how === 'shot' ? d.imageId : null,
+    workOrder,
     seats: ordered.map((s, i) => ({ role: s.role, rewardCents: cents[i], mode: DEFAULT_MODE, evidence: defaultEvidence(s.role), criteria: '' })),
   });
 
@@ -179,6 +184,7 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
               <button type="button" className="chip" onClick={() => setAll('5')}>$5 each</button>
               <button type="button" className="chip" onClick={() => setAll('10')}>$10 each</button>
               <button type="button" className="chip" onClick={() => setAll('25')}>$25 each</button>
+              <button type="button" className="chip" onClick={() => setDollars(Object.fromEntries(ordered.map((s, i) => [keyOf(i), String(suggestedFor(s.role, minHourlyCents || 1200) / 100)])))}>Suggested prices</button>
             </div>
           ) : (
             <p className="notice small">Paid seats are not available on this server yet, so every seat is free. Reviewers still build reputation.</p>
@@ -190,6 +196,7 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
                 <span className="bd-t">
                   <b>{ROLES[s.role].name}</b>
                   <i>{ROLE_ORDER[s.role].step}</i>
+                  <i>Fair floor {money(floorFor(s.role, minHourlyCents || 1200))} · suggested {money(suggestedFor(s.role, minHourlyCents || 1200))}</i>
                 </span>
                 <span className="money-input">
                   <span aria-hidden="true">$</span>
@@ -197,6 +204,14 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
                 </span>
               </label>
             ))}
+          </div>
+          <div className="field">
+            <span className="label">How should the table work?</span>
+            <div className="chips" role="radiogroup" aria-label="Working order">
+              <button type="button" className="chip" role="radio" aria-checked={workOrder === 'parallel'} aria-pressed={workOrder === 'parallel'} onClick={() => setWorkOrder('parallel')}>All at once</button>
+              <button type="button" className="chip" role="radio" aria-checked={workOrder === 'sequential'} aria-pressed={workOrder === 'sequential'} onClick={() => setWorkOrder('sequential')}>In order</button>
+            </div>
+            <span className="hint">{workOrder === 'parallel' ? 'Fastest: every role can start straight away.' : 'Each role starts after the one before it is approved, and reads their summary first. Slower, with less repeated work. You can skip a step later.'}</span>
           </div>
           <div className="card card-mist small">
             <div className="summary-row"><span>Rewards</span><b className="num">{money(pool)}</b></div>
@@ -313,7 +328,7 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
             <div className="summary-row"><span>Takes arrive</span><span>within {d.deadlineDays} days{pool ? ', counted from funding' : ''}</span></div>
           </div>
           {pool ? (
-            <p className="notice notice-ember small">Next you will pay {money(pool + fee)} through Gumroad. Paid seats open once the payment is confirmed. You only owe a reward for takes you approve. Unfilled paid seats are refunded after the deadline.</p>
+            <p className="notice notice-ember small">Next you will pay {money(pool + fee)} through Gumroad. Paid seats open once the payment is confirmed. You only owe a reward for takes you approve. Seats nobody fills come back to you as platform credit after the deadline (or as a cash refund on request).</p>
           ) : (
             <p className="notice small">This is a free table. It opens as soon as you publish.</p>
           )}
@@ -335,6 +350,7 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
         ) : (
           <form action={action}>
             <input type="hidden" name="payload" value={payload} />
+            <input type="hidden" name="idem" value={idem} />
             <Publish />
           </form>
         )}

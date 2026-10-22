@@ -20,6 +20,12 @@ export function TakeView({ take, role, showFlags = false }: { take: TakeRow; rol
       </div>
       <div className="row row-wrap" style={{ ['--gap' as string]: '6px', marginTop: 6 }}>
         <span className={`pill ${take.basis === 'opinion' ? '' : 'pill-ok'}`}>{BASIS[take.basis]}</span>
+        {take.evidence_image_id ? (
+          <a className="pill" href={`/api/uploads/${take.evidence_image_id}`} target="_blank" rel="noopener noreferrer">
+            Evidence screenshot
+          </a>
+        ) : null}
+        {take.checklist ? <span className="pill pill-ok">Definition of done: {take.checklist.split(',').filter(Boolean).length} ticked</span> : null}
         {take.evidence_url ? (
           <a className="pill" href={take.evidence_url} target="_blank" rel="noopener noreferrer nofollow ugc">
             Evidence link

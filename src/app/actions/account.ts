@@ -17,6 +17,9 @@ export async function profileAction(_: FormState, fd: FormData): Promise<FormSta
     payoutMethod: fd.get('payoutMethod'),
     payoutDetails: fd.get('payoutDetails'),
     notifyEmail: fd.get('notifyEmail') === 'on',
+    legalName: fd.get('legalName'),
+    country: fd.get('country'),
+    matchAlerts: fd.get('matchAlerts') === 'on',
   });
   if (!r.ok) return { error: r.error };
   revalidatePath('/', 'layout');

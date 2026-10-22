@@ -214,12 +214,12 @@ test('spin only offers open seats at tables you can join', async () => {
   const judge = await makeUser();
   const t = await makeTable(owner, e);
   assert.equal((await spinCandidates(owner, null)).length, 0, 'never your own table');
-  assert.equal((await spinCandidates(judge, null)).length, 5);
+  assert.equal((await spinCandidates(judge, null)).length, 4, 'the Security tester seat stays hidden until the creator proves they own the domain');
   assert.equal((await spinCandidates(judge, 'designer')).length, 1);
   const [s0] = await seatIds(t.id);
   await claimSeat(judge, s0, true, new Date(), true);
   assert.equal((await spinCandidates(judge, null)).length, 0, 'already seated at this table');
-  assert.equal((await spinCandidates(null, null)).length, 4);
+  assert.equal((await spinCandidates(null, null)).length, 3);
 });
 
 test('upvotes toggle and rank the list', async () => {

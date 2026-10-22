@@ -4,6 +4,8 @@ import type { Metadata } from 'next';
 import { currentUser, safeNext } from '@/lib/session.ts';
 import { signupAction } from '@/app/actions/auth.ts';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
+import { Turnstile } from '@/components/Turnstile.tsx';
+import { env } from '@/lib/env.ts';
 import { AuthCard, AuthSwitch, GoogleButton } from '@/components/AuthCard.tsx';
 
 export const metadata: Metadata = { title: 'Create your account' };
@@ -31,6 +33,7 @@ export default async function Signup({ searchParams }: { searchParams: Promise<{
           <input className="input" type="password" name="password" autoComplete="new-password" minLength={10} maxLength={200} required />
           <span className="hint">At least 10 characters.</span>
         </label>
+        <Turnstile siteKey={env().turnstile?.siteKey ?? null} />
         <div style={{ marginTop: 20 }}>
           <SubmitButton className="btn btn-ember btn-block btn-lg" pendingText="Creating…">
             Create account

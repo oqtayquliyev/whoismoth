@@ -167,15 +167,8 @@ export async function myRating(seatId: string): Promise<{ brief_clear: number; f
 
 export const REPORT_KINDS = ['table', 'take', 'user', 'message'] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
-export const REPORT_REASONS = {
-  spam: 'Spam or advertising',
-  scam: 'Scam, phishing or asking for money',
-  abuse: 'Abusive or hateful',
-  unsafe: 'Unsafe or illegal',
-  off_platform: 'Trying to take the deal off WhoIsMoth',
-  fake: 'Fake, copied or AI-generated work',
-  other: 'Something else',
-} as const;
+import { REPORT_REASONS } from './report-reasons.ts';
+export { REPORT_REASONS };
 export type ReportReason = keyof typeof REPORT_REASONS;
 /** Moderators aim to answer within this long. */
 export const REPORT_TARGET_MS = 48 * 3_600_000;

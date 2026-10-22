@@ -489,7 +489,9 @@ test('payout details are encrypted, masked, and fingerprinted; link detection', 
   assert.equal((await updateProfile(u, { ...base, handle: 'tester1', payoutDetails: 'me@pay.example.com', country: 'USA' })).ok, false, 'country is a 2-letter code');
   await updateProfile(v, { ...base, handle: 'tester2', payoutDetails: 'ME@pay.example.com ' });
   assert.equal(await areLinked(u, v), true, 'same payout destination = same person');
-  const tampered = encryptSecret('x').replace(/.$/, 'A');
+  const good = encryptSecret('x');
+  const [iv, tag, ct] = good.slice(5).split('.');
+  const tampered = `enc1:${iv}.${(tag[0] === 'A' ? 'B' : 'A') + tag.slice(1)}.${ct}`;
   assert.equal(decryptSecret(tampered), null);
 });
 

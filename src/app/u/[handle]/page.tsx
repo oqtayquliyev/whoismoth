@@ -6,6 +6,8 @@ import { getProfileByHandle } from '@/lib/users.ts';
 import { reputation } from '@/lib/takes.ts';
 import { getDb } from '@/lib/db.ts';
 import { ROLES, rankFor, type RoleKey } from '@/lib/roles.ts';
+import { reviewerRecord, creatorRecord, creatorWarning } from '@/lib/records.ts';
+import { badgesFor, trustFor } from '@/lib/trust.ts';
 import { Avatar, RoleBadge, shortDate } from '@/components/ui.tsx';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +22,12 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
   if (!p) notFound();
   const rep = await reputation(p.id);
   const stats = await contributionStats(p.id);
+  const rec = await reviewerRecord(p.id);
+  const crec = await creatorRecord(p.id);
+  const warn = creatorWarning(crec);
+  const badges = await badgesFor(p.id);
+  const trust = await trustFor(p.id);
+  const pctOf = (v: number | null) => (v === null ? '—' : `${Math.round(v * 100)}%`);
   const rank = rankFor(rep.xp);
   const prevMin = [0, 30, 100, 250, 600].filter((m) => m <= rep.xp).pop() ?? 0;
   const pct = rank.next ? Math.round(((rep.xp - prevMin) / (rank.next.at - prevMin)) * 100) : 100;
@@ -48,6 +56,11 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
                   <span className="role-dot" style={{ background: ROLES[s].color }} />
                   {ROLES[s].name}
                 </span>
+              ))}
+              <span className="pill">{trust.label}</span>
+              {p.identity_verified_at ? <span className="pill pill-ok">Identity verified</span> : null}
+              {badges.map((b) => (
+                <span key={b} className="pill pill-ok">{ROLES[b as RoleKey]?.name ?? b} badge</span>
               ))}
               {p.portfolio_url ? (
                 <a className="pill" href={p.portfolio_url} target="_blank" rel="noopener noreferrer nofollow ugc">
@@ -87,6 +100,28 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
             </span>
           </div>
         </section>
+
+        <section className="card stack" style={{ ['--gap' as string]: '8px' }}>
+          <h2 className="h3">Reviewer record</h2>
+          <div className="summary-row small"><span>Approval rate</span><b className="num">{pctOf(rec.approvalRate)}</b></div>
+          <div className="summary-row small"><span>Needed a revision</span><b className="num">{pctOf(rec.revisionRate)}</b></div>
+          <div className="summary-row small"><span>Delivered on time</span><b className="num">{pctOf(rec.onTimeRate)}</b></div>
+          <div className="summary-row small"><span>Seats let go after holding</span><b className="num">{rec.lapses}</b></div>
+          <div className="summary-row small"><span>Average quality (of 5)</span><b className="num">{rec.avgQuality === null ? '—' : rec.avgQuality.toFixed(1)}</b></div>
+        </section>
+
+        {crec.tables ? (
+          <section className="card stack" style={{ ['--gap' as string]: '8px' }}>
+            <h2 className="h3">Creator decision record</h2>
+            {warn ? <p className="notice notice-warn small">This creator {warn}.</p> : null}
+            <div className="summary-row small"><span>Takes decided</span><b className="num">{crec.decisions}</b></div>
+            <div className="summary-row small"><span>Rejection rate</span><b className="num">{pctOf(crec.rejectionRate)}</b></div>
+            <div className="summary-row small"><span>Appeals overturned</span><b className="num">{crec.disputes ? `${crec.overturned} of ${crec.disputes}` : '—'}</b></div>
+            <div className="summary-row small"><span>Median time to decide</span><b className="num">{crec.medianDecisionHours === null ? '—' : `${Math.round(crec.medianDecisionHours)} h`}</b></div>
+            <div className="summary-row small"><span>Brief clarity / fairness ({crec.ratings} ratings)</span><b className="num">{crec.ratings ? `${crec.briefClear?.toFixed(1)} / ${crec.fair?.toFixed(1)}` : '—'}</b></div>
+            <div className="summary-row small"><span>Tables funded</span><b className="num">{crec.fundedTables}</b></div>
+          </section>
+        ) : null}
 
         <section>
           <h2 className="h3" style={{ marginBottom: 12 }}>

@@ -44,9 +44,15 @@ export default function Guidelines() {
           <li key={r}>{r}</li>
         ))}
       </ul>
-      <p>Negative feedback is not a reason to reject. A take the creator does not decide within 7 days approves itself.</p>
+      <p>Negative feedback is not a reason to reject. A take the creator does not decide within 5 days approves itself; the creator can extend that once by 3 days.</p>
       <h2>Appeals</h2>
-      <p>A rejected reviewer can appeal once. An admin compares the take with the rejection reason and either upholds it or overturns it, which approves the take and releases any reward.</p>
+      <p>A rejected reviewer can appeal within 7 days. Step 1: the creator has 5 days to reverse the rejection or reply. Step 2: an admin may propose a middle way (a percentage of the reward); both sides have 2 days to accept. Step 3: otherwise an admin compares the take with the rejection reason and either upholds it or overturns it. Overturning approves the take and releases the reward. Every outcome is added to the creator’s public record.</p>
+      <h2>Working in order, holds and badges</h2>
+      <p>Tables can run all at once or in order. In an ordered table each role starts after the one before it is approved and reads their summary first. You hold a seat for up to 48 hours (shorter if you let holds lapse); asking the creator a question pauses the clock for up to 5 days. How many seats you can hold depends on your level: New 2, Established 3, Trusted 5, Pro 8. Seats priced above $50 need a role badge, earned with 3 approved takes in that role. Security tester seats only open once the creator has proved they own the domain, and you may only test what the creator authorized.</p>
+      <h2>Messages</h2>
+      <p>Talk to the creator on the seat’s message thread. Emails, phone numbers and chat handles are hidden automatically so both sides stay protected. Taking the deal off the platform is against the rules.</p>
+      <h2>Free seats and the leaderboard</h2>
+      <p>Free practice seats earn half the XP of paid ones, and at most three XP-earning approvals count per creator per week, so the leaderboard rewards variety and quality, not volume.</p>
       <h2>Rewards and reputation</h2>
       <p>
         Approved takes earn {XP.approvedTake} XP. A seat chosen by spinning the bottle earns {XP.spinBonus} more. The creator can pass the bottle to the single best take at their table for {XP.topTake} XP.

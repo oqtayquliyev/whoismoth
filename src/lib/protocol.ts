@@ -9,6 +9,8 @@ import { getDb, nowIso, type Db } from './db.ts';
 import { randomId, sha256 } from './crypto.ts';
 import { notify } from './notify.ts';
 import { audit } from './audit.ts';
+import { checklistItems, checklistComplete, normalizeChecklist } from './checklist.ts';
+export { checklistItems, checklistComplete, normalizeChecklist };
 import { MODES, EVIDENCE, type AiUse, type ModeKey, type EvidenceKey } from './roles.ts';
 import type { ProductRow, SeatRow } from './tables.ts';
 import type { TakeRow } from './takes.ts';
@@ -117,36 +119,6 @@ export function protocolError(seat: Pick<SeatRow, 'mode' | 'evidence_req'>, i: P
 
 function words(s: string): string[] {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter((w) => w.length >= 4);
-}
-
-/** The definition of done: one line per requirement from the seat's acceptance criteria (newlines, semicolons or bullets). */
-export function checklistItems(criteria: string): string[] {
-  return criteria
-    .split(/\n|;/)
-    .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
-    .filter((l) => l.length >= 3)
-    .slice(0, 10);
-}
-
-/** Parses the ticked indexes ("0,2,3") and reports whether every item is ticked. */
-export function checklistComplete(criteria: string, ticked: unknown): boolean {
-  const items = checklistItems(criteria);
-  if (!items.length) return true;
-  const set = new Set(
-    (Array.isArray(ticked) ? ticked : typeof ticked === 'string' ? ticked.split(',') : [])
-      .map((v) => Number(v))
-      .filter((n) => Number.isInteger(n) && n >= 0 && n < items.length),
-  );
-  return set.size === items.length;
-}
-
-export function normalizeChecklist(ticked: unknown, max: number): string {
-  const set = new Set(
-    (Array.isArray(ticked) ? ticked : typeof ticked === 'string' ? ticked.split(',') : [])
-      .map((v) => Number(v))
-      .filter((n) => Number.isInteger(n) && n >= 0 && n < max),
-  );
-  return [...set].sort((a, b) => a - b).join(',');
 }
 
 /** Word-set overlap (Jaccard) between two texts, 0 to 1. */

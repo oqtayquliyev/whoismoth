@@ -23,7 +23,7 @@ export function DecisionPanel({ seatId, canRevise }: { seatId: string; canRevise
     <ActionForm action={decideAction} className="card card-mist card-tight stack" id={`decide-${seatId}`}>
       <input type="hidden" name="seatId" value={seatId} />
       <p className="small strong">Your decision</p>
-      <p className="tiny muted">Judge the take against the seat’s brief, not whether you agree. Negative feedback is not a reason to reject. Undecided takes approve themselves after 7 days.</p>
+      <p className="tiny muted">Judge the take against the seat’s brief, not whether you agree. Negative feedback is not a reason to reject. Undecided takes approve themselves after 5 days (you can extend once by 3).</p>
       <label className="field">
         <span className="label small">Note to the reviewer (needed for revision or rejection)</span>
         <textarea className="textarea" name="note" rows={2} maxLength={600} style={{ minHeight: 64 }} placeholder="What is missing, specifically?" />

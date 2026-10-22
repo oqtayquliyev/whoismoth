@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { hasPhoto } from '@/lib/photos.ts';
 import { listTables, upvotedSet } from '@/lib/tables.ts';
 import { currentUser } from '@/lib/session.ts';
-import { CATEGORIES, ROLES, ROLE_KEYS } from '@/lib/roles.ts';
+import { CATEGORIES, ROLES, ROLE_KEYS, isRole } from '@/lib/roles.ts';
 import { HERO_SCENARIOS } from '@/lib/people.ts';
 import { TableRow } from '@/components/TableRow.tsx';
 import { Sidebar } from '@/components/Sidebar.tsx';
@@ -17,10 +17,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const category = CATEGORIES.includes(sp.cat as never) ? sp.cat : undefined;
   const q = sp.q?.trim().slice(0, 60) || undefined;
   const user = await currentUser();
-  const [tables, votes] = await Promise.all([listTables({ sort, category, q, limit: 40 }), upvotedSet(user?.id ?? null)]);
+  const role = isRole(sp.role) ? sp.role : undefined;
+  const minCents = sp.min && /^\d{1,5}$/.test(sp.min) ? Number(sp.min) * 100 : undefined;
+  const endsInDays = sp.ends && /^\d{1,3}$/.test(sp.ends) ? Number(sp.ends) : undefined;
+  const paidOnly = sp.paid === '1';
+  const filtered = Boolean(role || minCents || endsInDays || paidOnly);
+  const [tables, votes] = await Promise.all([listTables({ sort, category, q, limit: 40, role, minCents, endsInDays, paidOnly }), upvotedSet(user?.id ?? null)]);
   const href = (over: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
-    const merged = { sort: sort === 'new' ? 'new' : undefined, cat: category, q, ...over };
+    const merged = { sort: sort === 'new' ? 'new' : undefined, cat: category, q, role, min: minCents ? String(minCents / 100) : undefined, ends: endsInDays ? String(endsInDays) : undefined, paid: paidOnly ? '1' : undefined, ...over };
     for (const [k, v] of Object.entries(merged)) if (v) p.set(k, v);
     const s = p.toString();
     return s ? `/?${s}` : '/';
@@ -29,7 +34,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
   return (
     <>
-      {!q && !category ? (
+      {!q && !category && !filtered ? (
         <section className="hero">
           <div className="wrap hero-in">
             <div>
@@ -64,7 +69,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         </section>
       ) : null}
 
-      {!q && !category ? (
+      {!q && !category && !filtered ? (
         <div className="wrap">
           <ol className="how" style={{ margin: 0 }}>
             <li>
@@ -120,13 +125,35 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               </Link>
             ))}
           </nav>
+          <nav className="chips" style={{ marginBottom: 12 }} aria-label="Filters">
+            <span className="tiny muted" style={{ alignSelf: 'center' }}>Open seat:</span>
+            {ROLE_KEYS.map((r) => (
+              <Link key={r} className="chip" aria-current={role === r ? 'page' : undefined} href={href({ role: role === r ? undefined : r })}>
+                {ROLES[r].name}
+              </Link>
+            ))}
+            <Link className="chip" aria-current={paidOnly ? 'page' : undefined} href={href({ paid: paidOnly ? undefined : '1' })}>
+              Paid only
+            </Link>
+            <Link className="chip" aria-current={minCents === 2500 ? 'page' : undefined} href={href({ min: minCents === 2500 ? undefined : '25' })}>
+              $25+
+            </Link>
+            <Link className="chip" aria-current={endsInDays === 3 ? 'page' : undefined} href={href({ ends: endsInDays === 3 ? undefined : '3' })}>
+              Ends within 3 days
+            </Link>
+            {filtered ? (
+              <Link className="chip" href={href({ role: undefined, min: undefined, ends: undefined, paid: undefined })}>
+                Clear filters
+              </Link>
+            ) : null}
+          </nav>
           {tables.length ? (
             <div>
               {tables.map((t, i) => (
                 <TableRow key={t.product.id} card={t} rank={sort === 'top' && !q ? i + 1 : undefined} upvoted={votes.has(t.product.id)} back={back} />
               ))}
             </div>
-          ) : q || category ? (
+          ) : q || category || filtered ? (
             <div className="empty" style={{ marginTop: 16 }}>
               <h3 className="h3">No open tables match</h3>
               <p className="small">Try another search or category.</p>

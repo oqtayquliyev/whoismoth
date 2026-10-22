@@ -8,6 +8,13 @@ import { hitRateLimit } from '@/lib/ratelimit.ts';
 import { clientKey, startSession, endSession, safeNext } from '@/lib/session.ts';
 import { afterAuthPath } from '@/lib/onboarding.ts';
 import { getDb } from '@/lib/db.ts';
+import { headers } from 'next/headers';
+import { verifyTurnstile, recordSignupSignals, networkId } from '@/lib/antiabuse.ts';
+
+async function ip(): Promise<string | null> {
+  const h = await headers();
+  return (h.get('x-forwarded-for') || '').split(',')[0].trim() || h.get('x-real-ip') || null;
+}
 
 const SLOW = 'Too many attempts. Wait a few minutes and try again.';
 const NO_EMAIL = 'Email sign-up is not set up on this server yet. Continue with Google instead.';
@@ -15,10 +22,17 @@ const NO_EMAIL = 'Email sign-up is not set up on this server yet. Continue with 
 export async function signupAction(_: FormState, fd: FormData): Promise<FormState> {
   if (!(await hitRateLimit(await clientKey('signup'), 6, 3600)).allowed) return { error: SLOW };
   if (!emailConfigured()) return { error: NO_EMAIL };
+  const human = await verifyTurnstile(fd.get('cf-turnstile-response'), await ip(), env());
+  if (!human.ok) return { error: human.error };
   const r = await registerWithEmail({ name: fd.get('name'), email: fd.get('email'), password: fd.get('password') });
   if (!r.ok) return { error: r.error };
   const e = env();
   const email = normalizeEmail(fd.get('email'))!;
+  if (r.kind === 'created') {
+    // Flags for a human to look at, never a silent block.
+    const addr = await ip();
+    await recordSignupSignals(r.userId, email, addr ? networkId(addr) : null).catch(() => undefined);
+  }
   const msg = r.kind === 'created' ? emails.verify(e, r.verifyToken, safeNext(fd.get('next'))) : emails.exists(e);
   const sent = await sendEmail(e, email, msg.subject, msg.text);
   if (!sent.ok) return { error: 'We could not send the confirmation email. Try again in a minute.' };
@@ -49,6 +63,8 @@ export async function loginAction(_: FormState, fd: FormData): Promise<FormState
 export async function forgotAction(_: FormState, fd: FormData): Promise<FormState> {
   if (!(await hitRateLimit(await clientKey('forgot'), 5, 3600)).allowed) return { error: SLOW };
   if (!emailConfigured()) return { error: 'Password reset email is not set up on this server yet.' };
+  const human = await verifyTurnstile(fd.get('cf-turnstile-response'), await ip(), env());
+  if (!human.ok) return { error: human.error };
   const r = await requestPasswordReset(fd.get('email'));
   if (r) {
     const db = await getDb();

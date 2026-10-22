@@ -1,6 +1,6 @@
 // POST a screenshot (multipart, field "file"). Signed-in people only, 5 MB at most, images only.
 import { currentUser } from '@/lib/session.ts';
-import { saveUpload, MAX_UPLOAD_BYTES } from '@/lib/uploads.ts';
+import { saveUpload, MAX_UPLOAD_BYTES, type UploadPurpose } from '@/lib/uploads.ts';
 
 export const runtime = 'nodejs';
 
@@ -16,7 +16,9 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Could not read that upload.' }, { status: 400 });
   }
   if (!file || typeof file === 'string') return Response.json({ error: 'Choose an image to upload.' }, { status: 400 });
-  const r = await saveUpload(user.id, new Uint8Array(await file.arrayBuffer()));
+  const asked = new URL(req.url).searchParams.get('purpose');
+  const purpose: UploadPurpose = asked === 'evidence' || asked === 'message' ? asked : 'table';
+  const r = await saveUpload(user.id, new Uint8Array(await file.arrayBuffer()), new Date(), purpose);
   if (!r.ok) return Response.json({ error: r.error }, { status: r.status });
   return Response.json({ id: r.id, url: `/api/uploads/${r.id}` });
 }
