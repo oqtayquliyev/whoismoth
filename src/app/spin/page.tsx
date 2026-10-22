@@ -35,7 +35,7 @@ export default async function SpinPage({ searchParams }: { searchParams: Promise
   }
 
   return (
-    <div className="wrap section" style={{ maxWidth: 620 }}>
+    <div className="wrap section" >
       <div style={{ textAlign: 'center', marginBottom: 20 }}>
         <h1 className="h1" style={{ fontSize: 'clamp(2rem, 5vw, 2.8rem)' }}>
           Spin the bottle

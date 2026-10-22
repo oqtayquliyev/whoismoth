@@ -14,13 +14,15 @@ export interface TrustLimits {
   clearingDays: number;
   tablesPerDay: number;
   uploadsPerDay: number;
+  /** Most that can be paid out to one person in a rolling 7 days. null = no cap. New accounts are capped lowest, to limit fraud losses. */
+  weeklyPayoutCents: number | null;
 }
 
 export const LEVELS: Record<TrustLevel, { label: string; blurb: string; limits: TrustLimits }> = {
-  new: { label: 'New', blurb: 'Everyone starts here.', limits: { maxHolds: 2, maxSeatCents: 5000, clearingDays: 7, tablesPerDay: 2, uploadsPerDay: 5 } },
-  established: { label: 'Established', blurb: '3 approved takes, or 1 funded table.', limits: { maxHolds: 3, maxSeatCents: null, clearingDays: 5, tablesPerDay: 5, uploadsPerDay: 10 } },
-  trusted: { label: 'Trusted', blurb: '10 approved takes at 80%+, 30 days on the platform.', limits: { maxHolds: 5, maxSeatCents: null, clearingDays: 3, tablesPerDay: 10, uploadsPerDay: 15 } },
-  pro: { label: 'Pro', blurb: '25 approved takes at 90%+ and a verified identity.', limits: { maxHolds: 8, maxSeatCents: null, clearingDays: 2, tablesPerDay: 20, uploadsPerDay: 30 } },
+  new: { label: 'New', blurb: 'Everyone starts here.', limits: { maxHolds: 2, maxSeatCents: 5000, clearingDays: 7, tablesPerDay: 2, uploadsPerDay: 5, weeklyPayoutCents: 10_000 } },
+  established: { label: 'Established', blurb: '3 approved takes, or 1 funded table.', limits: { maxHolds: 3, maxSeatCents: null, clearingDays: 5, tablesPerDay: 5, uploadsPerDay: 10, weeklyPayoutCents: 50_000 } },
+  trusted: { label: 'Trusted', blurb: '10 approved takes at 80%+, 30 days on the platform.', limits: { maxHolds: 5, maxSeatCents: null, clearingDays: 3, tablesPerDay: 10, uploadsPerDay: 15, weeklyPayoutCents: 200_000 } },
+  pro: { label: 'Pro', blurb: '25 approved takes at 90%+ and a verified identity.', limits: { maxHolds: 8, maxSeatCents: null, clearingDays: 2, tablesPerDay: 20, uploadsPerDay: 30, weeklyPayoutCents: null } },
 };
 
 /** A seat priced above this needs a role badge (3 approved takes in that role). */

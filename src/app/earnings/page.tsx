@@ -9,6 +9,8 @@ import { shortDate } from '@/components/ui.tsx';
 import { creditBalance, creditHistory } from '@/lib/settlement.ts';
 import { nextPayoutDate } from '@/lib/payouts.ts';
 import { env } from '@/lib/env.ts';
+import { payoutRoom } from '@/lib/payouts.ts';
+import { trustFor } from '@/lib/trust.ts';
 import { RefundRequestForm } from '@/components/AccountForms.tsx';
 
 export const metadata: Metadata = { title: 'Earnings' };
@@ -20,6 +22,8 @@ export default async function Earnings() {
   const user = await requireUser('/earnings');
   const [b, ledger, profile, payouts, credit, creditRows] = await Promise.all([balances(user.id), ledgerFor(user.id), getProfile(user.id), payoutHistory(user.id), creditBalance(user.id), creditHistory(user.id, 20)]);
   const minPayout = env().payoutMinCents;
+  const trust = await trustFor(user.id);
+  const room = await payoutRoom(user.id);
   return (
     <div className="wrap section stack" style={{ ['--gap' as string]: '28px' }}>
       <h1 className="h2">Earnings</h1>
@@ -54,6 +58,7 @@ export default async function Earnings() {
         ) : (
           <>You have not added a payout method yet.</>
         )}{' '}
+        {trust.limits.weeklyPayoutCents !== null ? <> Your {trust.label} level allows up to {money(trust.limits.weeklyPayoutCents)} in payouts per 7 days ({money(room ?? 0)} left now); anything above stays payable for the next Friday. The cap lifts as you level up.{' '}</> : null}
         <Link className="link" href="/settings#payout">
           {profile?.payout_method ? 'Change it' : 'Add one'}
         </Link>

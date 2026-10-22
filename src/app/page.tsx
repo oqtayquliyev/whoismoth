@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { hasPhoto } from '@/lib/photos.ts';
-import { listTables, upvotedSet, popularCategories } from '@/lib/tables.ts';
+import { listTables, upvotedSet } from '@/lib/tables.ts';
 import { currentUser } from '@/lib/session.ts';
 import { CATEGORIES, ROLES, ROLE_KEYS, isRole } from '@/lib/roles.ts';
 import { HERO_SCENARIOS } from '@/lib/people.ts';
@@ -26,7 +26,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const paidOnly = sp.paid === '1';
   const filtered = Boolean(role || minCents || endsInDays || paidOnly);
   const activeFilters = [role, minCents, endsInDays, paidOnly, category, q].filter(Boolean).length;
-  const topCats = await popularCategories(4);
+  const anyTables = (await listTables({ limit: 1 })).length > 0;
   const [tables, votes] = await Promise.all([listTables({ sort, category, q, limit: 40, role, minCents, endsInDays, paidOnly }), upvotedSet(user?.id ?? null)]);
   const href = (over: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
@@ -60,56 +60,18 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               <p className="small muted" style={{ marginTop: 10 }}>
                 Two ways in: add your product and set a budget, or offer yourself as one of the five seats.
               </p>
-              <div className="seat-legend" aria-label="Seats you can fill">
-                {ROLE_KEYS.map((r) => (
-                  <span key={r}>
-                    <span className="role-dot" style={{ background: ROLES[r].color }} />
-                    {ROLES[r].name}
-                  </span>
-                ))}
-              </div>
             </div>
             <HeroStory scenarios={HERO_SCENARIOS.map((s) => ({ ...s, photos: s.seats.map((x) => hasPhoto(x.name)) }))} />
           </div>
         </section>
       ) : null}
 
-      {!q && !category && !filtered ? (
-        <div className="wrap">
-          <ol className="how" style={{ margin: 0 }}>
-            <li>
-              <span className="how-n">1</span>
-              <div>
-                <b>Add your product, set your price</b>
-                <p>Pick a goal (humanize, optimize or build). We suggest five roles in order, and you set what each seat pays. Any amount.</p>
-              </div>
-            </li>
-            <li>
-              <span className="how-n">2</span>
-              <div>
-                <b>The bottle picks who starts</b>
-                <p>The team works in a logical order, from planning to writing, design, building and testing, ending with a real user.</p>
-              </div>
-            </li>
-            <li>
-              <span className="how-n">3</span>
-              <div>
-                <b>Approve, then everyone gets paid</b>
-                <p>
-                  You read every take. Each approved take is paid <em>the price you set</em>.
-                </p>
-              </div>
-            </li>
-          </ol>
-        </div>
-      ) : null}
 
       <div className="wrap section grid-main">
         <section aria-labelledby="list-title">
-          {!q && !category ? <Showcase /> : null}
-          <div className="row spread row-wrap" style={{ marginBottom: 12 }}>
+          <div className="row spread row-wrap" style={{ marginBottom: 10 }}>
             <h2 id="list-title" className="list-title">
-              {q ? `Tables matching “${q}”` : category ? `${category} tables` : 'Fresh from the community'}
+              {q ? `Tables matching “${q}”` : category ? `${category} tables` : 'On the table today'}
             </h2>
             <nav className="row" style={{ ['--gap' as string]: '4px' }} aria-label="Sort">
               <Link className="chip" aria-current={sort === 'top' ? 'page' : undefined} href={href({ sort: undefined })}>
@@ -120,99 +82,67 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               </Link>
             </nav>
           </div>
-          <section className="card card-mist stack" style={{ ['--gap' as string]: '12px', marginBottom: 16 }} aria-label="Find a table">
-            <div className="row row-wrap" style={{ ['--gap' as string]: '6px' }}>
-              <span className="tiny muted">Popular:</span>
-              {POPULAR.map((t) => (
-                <Link key={t} className="chip" aria-current={q?.toLowerCase() === t.toLowerCase() ? 'page' : undefined} href={href({ q: q?.toLowerCase() === t.toLowerCase() ? undefined : t })}>
-                  {t}
-                </Link>
-              ))}
-              {topCats.map((c) => (
-                <Link key={c} className="chip" aria-current={category === c ? 'page' : undefined} href={href({ cat: category === c ? undefined : c })}>
-                  {c}
-                </Link>
-              ))}
-            </div>
-            <details open={filtered || Boolean(category)}>
-              <summary className="small strong" style={{ cursor: 'pointer' }}>
-                Filters{activeFilters ? ` (${activeFilters})` : ''}
-              </summary>
-              <form action="/" method="get" className="stack" style={{ ['--gap' as string]: '10px', marginTop: 10 }}>
-                {sort === 'new' ? <input type="hidden" name="sort" value="new" /> : null}
-                <div className="row row-wrap" style={{ ['--gap' as string]: '10px', alignItems: 'flex-end' }}>
-                  <label className="field grow" style={{ margin: 0, minWidth: 180 }}>
-                    <span className="label tiny">Search</span>
-                    <input className="input" name="q" defaultValue={q ?? ''} maxLength={60} placeholder="Product, tagline or tag" />
-                  </label>
-                  <label className="field" style={{ margin: 0 }}>
-                    <span className="label tiny">Category</span>
-                    <select className="select" name="cat" defaultValue={category ?? ''}>
-                      <option value="">All</option>
-                      {CATEGORIES.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field" style={{ margin: 0 }}>
-                    <span className="label tiny">Open seat</span>
-                    <select className="select" name="role" defaultValue={role ?? ''}>
-                      <option value="">Any</option>
-                      {ROLE_KEYS.map((r) => (
-                        <option key={r} value={r}>
-                          {ROLES[r].name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field" style={{ margin: 0 }}>
-                    <span className="label tiny">Pays at least</span>
-                    <select className="select" name="min" defaultValue={minCents ? String(minCents / 100) : ''}>
-                      <option value="">Any</option>
-                      {[10, 25, 50, 100].map((v) => (
-                        <option key={v} value={v}>
-                          ${v}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field" style={{ margin: 0 }}>
-                    <span className="label tiny">Ends within</span>
-                    <select className="select" name="ends" defaultValue={endsInDays ? String(endsInDays) : ''}>
-                      <option value="">Any time</option>
-                      {[1, 3, 7].map((v) => (
-                        <option key={v} value={v}>
-                          {v} day{v > 1 ? 's' : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                <div className="row row-wrap" style={{ ['--gap' as string]: '12px' }}>
-                  <label className="check">
-                    <input type="checkbox" name="paid" value="1" defaultChecked={paidOnly} />
-                    <span>Paid seats only</span>
-                  </label>
-                  <button className="btn btn-sm btn-ember" type="submit">
-                    Apply filters
-                  </button>
-                  {q || category || filtered ? (
-                    <Link className="btn btn-sm btn-ghost" href="/">
-                      Clear all
-                    </Link>
-                  ) : null}
-                </div>
-              </form>
-            </details>
-          </section>
+          <form action="/" method="get" className="row" style={{ ['--gap' as string]: '8px', marginBottom: 10 }} role="search">
+            {sort === 'new' ? <input type="hidden" name="sort" value="new" /> : null}
+            {category ? <input type="hidden" name="cat" value={category} /> : null}
+            {role ? <input type="hidden" name="role" value={role} /> : null}
+            {minCents ? <input type="hidden" name="min" value={minCents / 100} /> : null}
+            {endsInDays ? <input type="hidden" name="ends" value={endsInDays} /> : null}
+            {paidOnly ? <input type="hidden" name="paid" value="1" /> : null}
+            <input className="input grow" name="q" defaultValue={q ?? ''} maxLength={60} placeholder="Search products, tags, roles…" aria-label="Search tables" />
+            <button className="btn btn-sm" type="submit">
+              Search
+            </button>
+            {q || category || filtered ? (
+              <Link className="btn btn-sm btn-ghost" href="/">
+                Clear all
+              </Link>
+            ) : null}
+          </form>
+          <div className="chips chips-scroll" aria-label="Popular searches">
+            <span className="tiny muted chip-label">Popular</span>
+            {POPULAR.map((t) => (
+              <Link key={t} className="chip" aria-current={q?.toLowerCase() === t.toLowerCase() ? 'page' : undefined} href={href({ q: q?.toLowerCase() === t.toLowerCase() ? undefined : t })}>
+                {t}
+              </Link>
+            ))}
+          </div>
+          <nav className="chips chips-scroll" aria-label="Categories">
+            <Link className="chip" aria-current={!category ? 'page' : undefined} href={href({ cat: undefined })}>
+              All
+            </Link>
+            {CATEGORIES.map((c) => (
+              <Link key={c} className="chip" aria-current={category === c ? 'page' : undefined} href={href({ cat: category === c ? undefined : c })}>
+                {c}
+              </Link>
+            ))}
+          </nav>
+          <nav className="chips chips-scroll" style={{ marginBottom: 14 }} aria-label="Filters">
+            <span className="tiny muted chip-label">Open seat</span>
+            {ROLE_KEYS.map((r) => (
+              <Link key={r} className="chip" aria-current={role === r ? 'page' : undefined} href={href({ role: role === r ? undefined : r })}>
+                {ROLES[r].name}
+              </Link>
+            ))}
+            <span className="chip-sep" aria-hidden="true" />
+            <Link className="chip" aria-current={paidOnly ? 'page' : undefined} href={href({ paid: paidOnly ? undefined : '1' })}>
+              Paid only
+            </Link>
+            <Link className="chip" aria-current={minCents === 2500 ? 'page' : undefined} href={href({ min: minCents === 2500 ? undefined : '25' })}>
+              $25+
+            </Link>
+            <Link className="chip" aria-current={endsInDays === 3 ? 'page' : undefined} href={href({ ends: endsInDays === 3 ? undefined : '3' })}>
+              Ends within 3 days
+            </Link>
+          </nav>
           {tables.length ? (
             <div>
               {tables.map((t, i) => (
                 <TableRow key={t.product.id} card={t} rank={sort === 'top' && !q ? i + 1 : undefined} upvoted={votes.has(t.product.id)} back={back} />
               ))}
             </div>
+          ) : !anyTables ? (
+            <Showcase filter={{ role, minCents, q, paidOnly }} />
           ) : q || category || filtered ? (
             <div className="empty" style={{ marginTop: 16 }}>
               <h3 className="h3">No open tables match</h3>

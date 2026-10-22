@@ -37,3 +37,14 @@ export async function markReadAction(): Promise<void> {
   await markAllRead(user.id);
   revalidatePath('/', 'layout');
 }
+
+export async function setModeAction(fd: FormData): Promise<void> {
+  const { cookies } = await import('next/headers');
+  const { redirect } = await import('next/navigation');
+  const { safeNext } = await import('@/lib/session.ts');
+  const mode = fd.get('mode') === 'contributor' ? 'contributor' : 'creator';
+  (await cookies()).set('wm_mode', mode, { path: '/', maxAge: 31_536_000, sameSite: 'lax', httpOnly: true, secure: process.env.NODE_ENV === 'production' });
+  const back = safeNext(fd.get('back'));
+  // Land somewhere that matches the mode when switching from the dashboard.
+  redirect(back.startsWith('/dashboard') ? (mode === 'contributor' ? '/dashboard?tab=seats' : '/dashboard') : back);
+}

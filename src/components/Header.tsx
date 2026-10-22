@@ -2,12 +2,15 @@ import Link from 'next/link';
 import { currentUser, isAdmin } from '@/lib/session.ts';
 import { unreadCount } from '@/lib/notify.ts';
 import { logoutAction } from '@/app/actions/auth.ts';
+import { setModeAction } from '@/app/actions/account.ts';
+import { getMode } from '@/lib/mode.ts';
 import { MothMark, Wordmark } from './Brand.tsx';
 import { MenuCloser } from './MenuCloser.tsx';
 import { Avatar, IconBell, IconSearch } from './ui.tsx';
 
 export async function Header() {
   const user = await currentUser();
+  const mode = await getMode();
   const [unread, admin] = user ? await Promise.all([unreadCount(user.id), isAdmin(user)]) : [0, false];
   return (
     <header className="header">
@@ -33,9 +36,15 @@ export async function Header() {
           </Link>
           {user ? (
             <>
-              <Link className="btn btn-ember btn-sm hide-sm" href="/submit" style={{ margin: '0 6px' }}>
-                Submit
-              </Link>
+              {mode === 'creator' ? (
+                <Link className="btn btn-ember btn-sm hide-sm" href="/submit" style={{ margin: '0 6px' }}>
+                  New table
+                </Link>
+              ) : (
+                <Link className="btn btn-ember btn-sm hide-sm" href="/spin" style={{ margin: '0 6px' }}>
+                  Find a seat
+                </Link>
+              )}
               <Link href="/inbox" className="bell" aria-label={unread ? `Inbox, ${unread} unread` : 'Inbox'}>
                 <IconBell />
                 {unread ? <span className="dot">{unread > 9 ? '9+' : unread}</span> : null}
@@ -51,6 +60,15 @@ export async function Header() {
                     <span className="muted">@{user.handle}</span>
                   </p>
                   <hr />
+                  <form action={setModeAction} className="mode-switch" aria-label="Switch mode">
+                    <input type="hidden" name="back" value="/dashboard" />
+                    <button type="submit" name="mode" value="creator" aria-pressed={mode === 'creator'}>
+                      Creator
+                    </button>
+                    <button type="submit" name="mode" value="contributor" aria-pressed={mode === 'contributor'}>
+                      Contributor
+                    </button>
+                  </form>
                   <Link href="/dashboard">Dashboard</Link>
                   <Link href="/submit" className="mobile-only">
                     Submit a product

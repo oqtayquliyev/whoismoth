@@ -35,7 +35,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   const quality = r.take && r.take.q_relevance !== null ? r.take : null;
 
   return (
-    <div className="wrap section" style={{ maxWidth: 820 }}>
+    <div className="wrap section" >
       <Link href={`/p/${p.slug}`} className="small muted">
         {p.name}
       </Link>

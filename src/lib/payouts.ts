@@ -1,6 +1,7 @@
 // Payout workflow. Rewards are paid by hand, once a week, from a CSV an admin exports.
 // Rules enforced here: a minimum amount, a payout method on file, a legal name and country before the
 // first payout, no payouts to sanctioned countries, and a second admin for large amounts.
+import { trustFor } from './trust.ts';
 import { getDb, nowIso } from './db.ts';
 import { randomId, readSecret } from './crypto.ts';
 import { env } from './env.ts';
@@ -47,6 +48,16 @@ export async function payables(now = new Date()): Promise<PayableRow[]> {
   return out;
 }
 
+/** How much more can be paid to this person in the rolling 7 days, by trust level. null = no cap. */
+export async function payoutRoom(userId: string, now = new Date()): Promise<number | null> {
+  const cap = (await trustFor(userId, now)).limits.weeklyPayoutCents;
+  if (cap === null) return null;
+  const db = await getDb();
+  const r = await db.get<{ total: number }>("SELECT SUM(amount_cents) AS total FROM payouts WHERE user_id = ? AND status = 'sent' AND created_at >= ?", [userId, nowIso(new Date(now.getTime() - 7 * 86_400_000))]);
+  const pending = await db.get<{ total: number }>("SELECT SUM(amount_cents) AS total FROM payout_requests WHERE user_id = ? AND status = 'pending'", [userId]);
+  return Math.max(0, cap - Number(r?.total ?? 0) - Number(pending?.total ?? 0));
+}
+
 /** Why this person cannot be paid right now, or null. */
 export async function blockReason(userId: string, _now = new Date()): Promise<string | null> {
   const db = await getDb();
@@ -69,6 +80,8 @@ export async function submitPayout(adminId: string, userId: string, amountCents:
   if (why) return { ok: false, error: why };
   const b = await balances(userId, now);
   if (amountCents > b.availableCents) return { ok: false, error: `The payable balance is only ${(b.availableCents / 100).toFixed(2)} USD.` };
+  const room = await payoutRoom(userId, now);
+  if (room !== null && amountCents > room) return { ok: false, error: `This person's level allows ${(room / 100).toFixed(2)} USD more in the next 7 days. The rest stays payable and goes out later.` };
   if (amountCents >= e.payoutApprovalCents) {
     const id = randomId();
     const db = await getDb();
@@ -113,10 +126,16 @@ export async function pendingPayoutRequests() {
 /** CSV for the weekly batch: everyone payable above the minimum who has no block. Details are decrypted, so the export is audit-logged. */
 export async function weeklyCsv(adminId: string, now = new Date()): Promise<string> {
   const e = env();
-  const rows = (await payables(now)).filter((r) => r.availableCents >= e.payoutMinCents && !r.blocked);
+  const rows: (PayableRow & { payCents: number })[] = [];
+  for (const r of await payables(now)) {
+    if (r.blocked) continue;
+    const room = await payoutRoom(r.id, now);
+    const payCents = room === null ? r.availableCents : Math.min(r.availableCents, room);
+    if (payCents >= e.payoutMinCents) rows.push({ ...r, payCents });
+  }
   const q = (v: string | number | null) => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
   const lines = ['user_id,handle,legal_name,country,method,details,amount_usd'];
-  for (const r of rows) lines.push([r.id, r.handle, r.legal_name, r.country, r.payout_method, r.payout_details, (r.availableCents / 100).toFixed(2)].map(q).join(','));
+  for (const r of rows) lines.push([r.id, r.handle, r.legal_name, r.country, r.payout_method, r.payout_details, (r.payCents / 100).toFixed(2)].map(q).join(','));
   await audit('payout.csv_exported', adminId, { rows: rows.length }, await getDb());
   return lines.join('\n');
 }

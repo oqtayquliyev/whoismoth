@@ -20,9 +20,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const badges = await badgesFor(user.id);
   const admin = await isAdmin(user);
   return (
-    <div className="wrap wrap-narrow section stack" style={{ ['--gap' as string]: '28px' }}>
-      <h1 className="h2">Settings</h1>
-      {welcome ? <p className="notice notice-ember">Welcome to WHOISMOTH. Tell people which seats you are good at, then spin for your first one.</p> : null}
+    <div className="wrap wrap-narrow section page-cols">
+      <h1 className="h2 span-all">Settings</h1>
+      {welcome ? <p className="notice notice-ember span-all">Welcome to WHOISMOTH. Tell people which seats you are good at, then spin for your first one.</p> : null}
 
       <ActionForm action={profileAction} className="card stack">
         <h2 className="h3">Profile</h2>

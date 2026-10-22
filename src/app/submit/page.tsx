@@ -45,7 +45,7 @@ export default async function SubmitPage({ searchParams }: { searchParams: Promi
     }
   }
   return (
-    <div className="wrap section" style={{ maxWidth: 860 }}>
+    <div className="wrap section" >
       {initial ? <p className="notice small" style={{ marginBottom: 18 }}>Started from your earlier table. Change anything you like; nothing is published until the last step.</p> : null}
       <SubmitWizard paidAllowed={paymentsConfigured(e)} minCents={e.rewards.minCents} maxCents={e.rewards.maxCents} feePercent={e.rewards.feePercent} minHourlyCents={e.rewards.minHourlyCents} newSeatCapCents={trust.limits.maxSeatCents} initial={initial} />
     </div>

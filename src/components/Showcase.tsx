@@ -130,17 +130,29 @@ export const STATE_CLASS: Record<State, string> = {
 
 export const usd = (c: number) => `$${Math.round(c / 100)}`;
 
-export function Showcase() {
+export interface ShowFilter {
+  role?: RoleKey;
+  minCents?: number;
+  q?: string;
+  paidOnly?: boolean;
+}
+
+export function Showcase({ filter }: { filter?: ShowFilter } = {}) {
+  const q = filter?.q?.toLowerCase();
+  const jobs = JOBS.filter((j) => {
+    if (filter?.role && !j.rows.some((r) => r.role === filter.role && r.state === 'Open')) return false;
+    if (filter?.minCents && !j.rows.some((r) => r.state === 'Open' && r.cents >= filter.minCents!)) return false;
+    if (q && !`${j.name} ${j.brief} ${j.kind} ${j.rows.map((r) => ROLES[r.role].name).join(' ')}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  if (!jobs.length) return <div className="empty"><h3 className="h3">No open tables match</h3><p className="small">Try another search or filter.</p></div>;
   return (
-    <section aria-labelledby="show-title" style={{ marginBottom: 40 }}>
-      <h2 id="show-title" className="list-title" style={{ marginBottom: 4 }}>
-        On the table today
-      </h2>
+    <section aria-label="Example tables" style={{ marginBottom: 40 }}>
       <p className="small muted" style={{ marginBottom: 14 }}>
-        Each card is one product and the five people it needs, in working order from plan to final review. Open a card for its table page, or use the arrow to peek at the seats.
+        Example tables: each card is one product and the five people it needs, in working order from plan to final review. Open a card to peek at the seats.
       </p>
       <div className="pj-list">
-        {JOBS.map((j) => {
+        {jobs.map((j) => {
           const job = { ...j, rows: inWorkingOrder(j.rows) };
           const pool = job.rows.reduce((a, r) => a + r.cents, 0);
           const stepOf = (r: Row) => job.rows.indexOf(r) + 1;

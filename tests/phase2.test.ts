@@ -395,3 +395,17 @@ test('images: real dimensions, metadata stripped, size limits, object storage', 
   testEnv();
   void e;
 });
+
+test('payout cap per 7 days follows the trust level and counts sent payouts and pending requests', async () => {
+  const { payoutRoom } = await import('../src/lib/payouts.ts');
+  const db = freshDb();
+  testEnv();
+  const u = await makeUser();
+  const now = new Date();
+  assert.equal(await payoutRoom(u, now), 10_000, 'New accounts: $100 per 7 days');
+  await db.run("INSERT INTO payouts (id, user_id, amount_cents, method, reference, status, note, created_by, created_at) VALUES ('p1', ?, 6000, 'wise', '', 'sent', '', ?, ?)", [u, u, now.toISOString()]);
+  assert.equal(await payoutRoom(u, now), 4_000);
+  await db.run("INSERT INTO payout_requests (id, user_id, amount_cents, method, reference, note, status, requested_by, created_at) VALUES ('r1', ?, 3000, 'wise', '', '', 'pending', ?, ?)", [u, u, now.toISOString()]);
+  assert.equal(await payoutRoom(u, now), 1_000, 'a pending large payout reserves room');
+  assert.equal(await payoutRoom(u, new Date(now.getTime() + 8 * 86_400_000)), 7_000, 'sent payouts age out after 7 days, pending ones still count');
+});

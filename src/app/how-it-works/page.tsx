@@ -23,8 +23,8 @@ const Step = ({ n, title, children }: { n: number; title: string; children: Reac
 export default function HowItWorks() {
   const fee = env().rewards.feePercent;
   return (
-    <div className="wrap wrap-narrow section stack" style={{ ['--gap' as string]: '40px' }}>
-      <header className="stack" style={{ ['--gap' as string]: '10px' }}>
+    <div className="wrap wrap-narrow section page-cols" style={{ gap: 44 }}>
+      <header className="stack span-all" style={{ ['--gap' as string]: '10px' }}>
         <h1 className="h1">How WhoIsMoth works</h1>
         <p className="lead">
           A creator puts a product on a table and sets a price for each seat. Specialists take a seat, write one structured take, and get paid when the creator approves it. Every step has a clock and a written rule, so neither side is left waiting or guessing.
@@ -35,7 +35,7 @@ export default function HowItWorks() {
         </div>
       </header>
 
-      <section className="stack" style={{ ['--gap' as string]: '14px' }} aria-labelledby="creators">
+      <section className="stack span-all" style={{ ['--gap' as string]: '14px' }} aria-labelledby="creators">
         <h2 id="creators" className="h2">If you have a product</h2>
         <ol className="how" style={{ margin: 0 }}>
           <Step n={1} title="Set up the table">
@@ -56,7 +56,7 @@ export default function HowItWorks() {
         </ol>
       </section>
 
-      <section className="stack" style={{ ['--gap' as string]: '14px' }} aria-labelledby="reviewers">
+      <section className="stack span-all" style={{ ['--gap' as string]: '14px' }} aria-labelledby="reviewers">
         <h2 id="reviewers" className="h2">If you are the specialist</h2>
         <ol className="how" style={{ margin: 0 }}>
           <Step n={1} title="Pick your seats">
@@ -74,7 +74,7 @@ export default function HowItWorks() {
         </ol>
       </section>
 
-      <section className="stack" style={{ ['--gap' as string]: '14px' }} aria-labelledby="roles">
+      <section className="stack span-all" style={{ ['--gap' as string]: '14px' }} aria-labelledby="roles">
         <h2 id="roles" className="h2">The seats</h2>
         <div className="seat-grid">
           {ROLE_KEYS.map((r) => (
@@ -100,6 +100,7 @@ export default function HowItWorks() {
                 <th>How you get there</th>
                 <th className="r">Seats held</th>
                 <th className="r">Money clears</th>
+                <th className="r">Payout cap / 7 days</th>
               </tr>
             </thead>
             <tbody>
@@ -109,6 +110,7 @@ export default function HowItWorks() {
                   <td>{l.blurb}</td>
                   <td className="r num">{l.limits.maxHolds}</td>
                   <td className="r num">{l.limits.clearingDays} days</td>
+                  <td className="r num">{l.limits.weeklyPayoutCents === null ? 'No cap' : `$${l.limits.weeklyPayoutCents / 100}`}</td>
                 </tr>
               ))}
             </tbody>

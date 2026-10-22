@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { requireUser } from '@/lib/session.ts';
+import { getMode } from '@/lib/mode.ts';
+import { setModeAction } from '@/app/actions/account.ts';
 import { listTables } from '@/lib/tables.ts';
 import { seatsOf } from '@/lib/users.ts';
 import { ROLES, money } from '@/lib/roles.ts';
@@ -14,7 +16,8 @@ export const dynamic = 'force-dynamic';
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ tab?: string; welcome?: string }> }) {
   const sp = await searchParams;
   const user = await requireUser('/dashboard');
-  const tab = sp.tab === 'seats' ? 'seats' : 'tables';
+  const mode = await getMode();
+  const tab = sp.tab === 'seats' ? 'seats' : sp.tab === 'tables' ? 'tables' : mode === 'contributor' ? 'seats' : 'tables';
   const [tables, seats] = await Promise.all([listTables({ ownerId: user.id, status: ['awaiting_funding', 'open', 'closed', 'hidden'], sort: 'new', limit: 100 }), seatsOf(user.id)]);
   const waiting = tables.reduce((a, t) => a + t.seats.filter((s) => s.status === 'submitted').length, 0);
   const active = seats.filter((s) => ['taken', 'revision'].includes(s.status));
@@ -23,14 +26,38 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     <div className="wrap section stack" style={{ ['--gap' as string]: '24px' }}>
       {sp.welcome ? <p className="notice notice-ok">Password updated. You are signed in.</p> : null}
       <div className="row spread row-wrap">
-        <h1 className="h2">Hi, {user.name.split(' ')[0]}</h1>
+        <div className="stack" style={{ ['--gap' as string]: '8px' }}>
+          <h1 className="h2">Hi, {user.name.split(' ')[0]}</h1>
+          <form action={setModeAction} className="mode-switch mode-switch-wide" aria-label="Switch mode">
+            <input type="hidden" name="back" value="/dashboard" />
+            <button type="submit" name="mode" value="creator" aria-pressed={mode === 'creator'}>
+              I am a creator
+            </button>
+            <button type="submit" name="mode" value="contributor" aria-pressed={mode === 'contributor'}>
+              I am a contributor
+            </button>
+          </form>
+        </div>
         <div className="row" style={{ ['--gap' as string]: '8px' }}>
-          <Link className="btn" href="/spin">
-            Spin for a seat
-          </Link>
-          <Link className="btn btn-ember" href="/submit">
-            New table
-          </Link>
+          {mode === 'creator' ? (
+            <>
+              <Link className="btn" href="/spin">
+                Spin for a seat
+              </Link>
+              <Link className="btn btn-ember" href="/submit">
+                New table
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link className="btn" href="/submit">
+                New table
+              </Link>
+              <Link className="btn btn-ember" href="/spin">
+                Find a seat
+              </Link>
+            </>
+          )}
         </div>
       </div>
       <div className="stats">
@@ -52,7 +79,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       </div>
       <nav className="tabs" aria-label="Dashboard">
-        <Link className="tab" href="/dashboard" aria-current={tab === 'tables' ? 'page' : undefined}>
+        <Link className="tab" href="/dashboard?tab=tables" aria-current={tab === 'tables' ? 'page' : undefined}>
           My tables
         </Link>
         <Link className="tab" href="/dashboard?tab=seats" aria-current={tab === 'seats' ? 'page' : undefined}>
