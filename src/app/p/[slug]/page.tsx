@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getProductBySlug, seatsFor, hasUpvoted, type SeatView } from '@/lib/tables.ts';
 import { takesForProduct, MAX_REVISIONS } from '@/lib/takes.ts';
+import { followupsForProduct } from '@/lib/protocol.ts';
 import { currentUser, isAdmin } from '@/lib/session.ts';
 import { getDb } from '@/lib/db.ts';
 import { ROLES, STAGES, money } from '@/lib/roles.ts';
@@ -11,7 +12,7 @@ import { claimSeatAction, closeTableAction, fundAction } from '@/app/actions/tab
 import { ProductTable } from '@/components/TableSpinners.tsx';
 import { UpvoteButton } from '@/components/TableRow.tsx';
 import { TakeView } from '@/components/TakeView.tsx';
-import { DecisionPanel, PassBottle } from '@/components/DecisionPanel.tsx';
+import { AskFollowup, DecisionPanel, PassBottle } from '@/components/DecisionPanel.tsx';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
 import { Avatar, IconExternal, RewardPill, RoleBadge, SeatStatusPill, Tile, shortDate, timeLeft } from '@/components/ui.tsx';
 
@@ -43,6 +44,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   const owner = (await db.get<{ name: string; handle: string }>('SELECT name, handle FROM users WHERE id = ?', [p.owner_id]))!;
   const seats = (await seatsFor([p.id])).get(p.id) ?? [];
   const takes = isOwner || admin ? await takesForProduct(p.id) : new Map();
+  const followups = isOwner || admin ? await followupsForProduct(p.id) : new Map();
   const upvoted = await hasUpvoted(p.id, user?.id ?? null);
   const mySeat = user ? seats.find((s) => s.judge_id === user.id) : undefined;
   const funded = Boolean(p.funded_at);
@@ -70,6 +72,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     rewardCents: s.reward_cents,
     mine: Boolean(user && s.judge_id === user.id),
     top: Boolean(s.is_top),
+    terms: { mode: s.mode, evidence: s.evidence_req, criteria: s.criteria, deadline: p.deadline_at },
   }));
 
   const toDecide = seats.filter((s) => s.status === 'submitted').length;
@@ -133,7 +136,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             </div>
             <div className={isOwner || admin ? 'stack' : 'seat-grid'} style={{ ['--gap' as string]: '12px' }}>
               {seats.map((s) => (
-                <SeatCard key={s.id} seat={s} funded={funded} take={takes.get(s.id)} ownerView={isOwner || admin} canDecide={isOwner} canPass={isOwner && !top} mine={Boolean(user && s.judge_id === user.id)} />
+                <SeatCard key={s.id} seat={s} funded={funded} take={takes.get(s.id)} followup={followups.get(s.id)} ownerView={isOwner || admin} canDecide={isOwner} canPass={isOwner && !top} mine={Boolean(user && s.judge_id === user.id)} />
               ))}
             </div>
           </section>
@@ -161,7 +164,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
               </Link>
             </Fact>
             <Fact k="Deadline">{shortDate(p.deadline_at)}</Fact>
-            <Fact k="Rewards">{p.reward_pool_cents ? `${money(p.reward_pool_cents)} ${funded ? 'funded' : 'pledged'}` : 'Free table · XP only'}</Fact>
+            <Fact k="Rewards">{p.reward_pool_cents ? `${money(p.reward_pool_cents)} ${funded ? 'funded' : 'pledged'}` : 'Free practice table'}</Fact>
             <Fact k="Opened">{shortDate(p.created_at)}</Fact>
           </div>
 
@@ -251,7 +254,7 @@ function Brief({ label, value, strong = false }: { label: string; value: string;
   );
 }
 
-function SeatCard({ seat, funded, take, ownerView, canDecide, canPass, mine }: { seat: SeatView; funded: boolean; take?: import('@/lib/takes.ts').TakeRow; ownerView: boolean; canDecide: boolean; canPass: boolean; mine: boolean }) {
+function SeatCard({ seat, funded, take, followup, ownerView, canDecide, canPass, mine }: { seat: SeatView; funded: boolean; take?: import('@/lib/takes.ts').TakeRow; followup?: import('@/lib/protocol.ts').FollowupRow; ownerView: boolean; canDecide: boolean; canPass: boolean; mine: boolean }) {
   const r = ROLES[seat.role];
   return (
     <article className="seat" id={`seat-${seat.position}`}>
@@ -277,6 +280,32 @@ function SeatCard({ seat, funded, take, ownerView, canDecide, canPass, mine }: {
       {ownerView && seat.status === 'taken' ? <p className="tiny muted" style={{ marginTop: 10 }}>Writing their take · {seat.hold_expires_at ? timeLeft(seat.hold_expires_at) : ''}</p> : null}
       {ownerView && seat.status === 'revision' ? <p className="notice notice-warn small" style={{ marginTop: 12 }}>You asked for a revision: {seat.decision_reason}</p> : null}
       {ownerView && seat.status === 'rejected' ? <p className="notice notice-bad small" style={{ marginTop: 12 }}>Rejected: {seat.decision_reason}</p> : null}
+      {ownerView && followup ? (
+        <div className="card card-tight small stack" style={{ marginTop: 12, ['--gap' as string]: '6px' }}>
+          <p className="strong">Follow-up question</p>
+          <p className="pre" style={{ color: 'var(--ink-2)' }}>
+            {followup.question}
+          </p>
+          <p className="pre">{followup.answer ? `“${followup.answer}”` : <span className="muted">Waiting for the reviewer’s answer.</span>}</p>
+        </div>
+      ) : null}
+      {ownerView && seat.judge_id && seat.status !== 'taken' ? (
+        <p className="small" style={{ marginTop: 10 }}>
+          <Link className="link" href={`/seat/${seat.id}/receipt`}>
+            Contribution Receipt
+          </Link>
+        </p>
+      ) : null}
+      {canDecide && seat.status === 'submitted' && !followup ? (
+        <details style={{ marginTop: 12 }}>
+          <summary className="small strong" style={{ cursor: 'pointer' }}>
+            Ask a follow-up question
+          </summary>
+          <div style={{ marginTop: 8 }}>
+            <AskFollowup seatId={seat.id} />
+          </div>
+        </details>
+      ) : null}
       {canDecide && seat.status === 'submitted' ? (
         <div style={{ marginTop: 14 }}>
           <DecisionPanel seatId={seat.id} canRevise={(take?.version ?? 1) <= MAX_REVISIONS} />

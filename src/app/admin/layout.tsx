@@ -10,6 +10,7 @@ const LINKS = [
   ['/admin/tables', 'Tables'],
   ['/admin/users', 'Users'],
   ['/admin/disputes', 'Disputes & flags'],
+  ['/admin/signals', 'Integrity signals'],
   ['/admin/payouts', 'Payouts'],
   ['/admin/payments', 'Payments'],
   ['/admin/audit', 'Audit log'],

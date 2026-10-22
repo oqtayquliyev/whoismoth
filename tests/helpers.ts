@@ -79,4 +79,7 @@ export const goodTake = {
   basis: 'tested',
   evidenceUrl: 'https://loom.com/share/abc123',
   coi: 'on',
+  observations: 'I opened Lamp Notes and clicked Sign up first. I expected a short form; it asked for a phone number. Then I created two notes and waited for a resurfacing prompt that never came.',
+  aiUse: 'none',
+  aiNote: '',
 };

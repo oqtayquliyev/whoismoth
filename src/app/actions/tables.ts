@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import type { FormState } from './types.ts';
 import { createTable, claimSeat, leaveSeat, toggleUpvote, closeTable, getProduct, CLAIM_MESSAGES, type TableInput } from '@/lib/tables.ts';
 import { saveTake, decideTake, passBottle, appeal, REJECT_REASONS, type RejectReason } from '@/lib/takes.ts';
+import { askFollowup, answerFollowup, parseRating } from '@/lib/protocol.ts';
 import { startFunding } from '@/lib/payments.ts';
 import { env, paymentsConfigured } from '@/lib/env.ts';
 import { hitRateLimit } from '@/lib/ratelimit.ts';
@@ -43,7 +44,7 @@ export async function claimSeatAction(_: FormState, fd: FormData): Promise<FormS
   const user = await currentUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(back)}`);
   if (!(await hitRateLimit(`claim:${user.id}`, 20, 3600)).allowed) return { error: 'You are claiming seats very quickly. Finish a take first.' };
-  const r = await claimSeat(user.id, str(fd, 'seatId'), str(fd, 'viaSpin') === '1');
+  const r = await claimSeat(user.id, str(fd, 'seatId'), str(fd, 'viaSpin') === '1', new Date(), str(fd, 'terms') === 'on');
   if (!r.ok) return { error: CLAIM_MESSAGES[r.error] };
   redirect(`/seat/${r.seatId}?new=1`);
 }
@@ -70,6 +71,9 @@ export async function saveTakeAction(_: FormState, fd: FormData): Promise<FormSt
       basis: fd.get('basis'),
       evidenceUrl: fd.get('evidenceUrl'),
       coi: fd.get('coi'),
+      observations: fd.get('observations'),
+      aiUse: fd.get('aiUse'),
+      aiNote: fd.get('aiNote'),
     },
     submit,
   );
@@ -90,11 +94,13 @@ export async function decideAction(_: FormState, fd: FormData): Promise<FormStat
   const kind = str(fd, 'kind');
   const note = str(fd, 'note');
   const reason = str(fd, 'reason');
+  const ratings = { relevance: parseRating(fd.get('q_relevance')), specific: parseRating(fd.get('q_specific')), actionable: parseRating(fd.get('q_actionable')), evidence: parseRating(fd.get('q_evidence')) };
+  if (kind === 'approve' && Object.values(ratings).some((v) => v === undefined)) return { error: 'Ratings are whole numbers from 1 to 5.' };
   const r = await decideTake(
     user.id,
     seatId,
     kind === 'approve'
-      ? { kind: 'approve' }
+      ? { kind: 'approve', ratings: ratings as { relevance: number | null; specific: number | null; actionable: number | null; evidence: number | null } }
       : kind === 'revision'
         ? { kind: 'revision', note }
         : { kind: 'reject', reason: (reason in REJECT_REASONS ? reason : 'off_topic') as RejectReason, note },
@@ -143,4 +149,22 @@ export async function closeTableAction(fd: FormData): Promise<void> {
   await closeTable(user.id, id, await isAdmin(user));
   const p = await getProduct(id);
   revalidatePath(p ? `/p/${p.slug}` : '/');
+}
+
+export async function askFollowupAction(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const seatId = str(fd, 'seatId');
+  const r = await askFollowup(user.id, seatId, str(fd, 'question'));
+  if (!r.ok) return { error: r.error };
+  revalidatePath(await productPathForSeat(seatId));
+  return { ok: 'Question sent. The reviewer answers on their seat page.' };
+}
+
+export async function answerFollowupAction(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const seatId = str(fd, 'seatId');
+  const r = await answerFollowup(user.id, seatId, str(fd, 'answer'));
+  if (!r.ok) return { error: r.error };
+  revalidatePath(`/seat/${seatId}`);
+  return { ok: 'Thanks. Your answer is on the receipt.' };
 }

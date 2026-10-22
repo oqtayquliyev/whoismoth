@@ -1232,3 +1232,10 @@ p {
     min-width: 0;
   }
 }
+
+.terms {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  padding: 12px 14px;
+}

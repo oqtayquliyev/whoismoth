@@ -29,7 +29,7 @@ test('free table opens immediately with five seats; paid table waits for funding
 
   const viewer = await makeUser();
   const [s0] = await seatIds(paid.id);
-  assert.deepEqual(await claimSeat(viewer, s0, false), { ok: false, error: 'not_open' }, 'unfunded paid seats cannot be claimed');
+  assert.deepEqual(await claimSeat(viewer, s0, false, new Date(), true), { ok: false, error: 'not_open' }, 'unfunded paid seats cannot be claimed');
 });
 
 test('table validation', async () => {
@@ -56,17 +56,17 @@ test('seat claiming: no self-review, one seat per person, no double booking', as
   const b = await makeUser();
   const t = await makeTable(owner, e);
   const [s0, s1] = await seatIds(t.id);
-  assert.deepEqual(await claimSeat(owner, s0, false), { ok: false, error: 'own_table' });
-  assert.equal((await claimSeat(a, s0, true)).ok, true);
-  assert.deepEqual(await claimSeat(b, s0, false), { ok: false, error: 'seat_taken' });
-  assert.deepEqual(await claimSeat(a, s1, false), { ok: false, error: 'already_seated' });
+  assert.deepEqual(await claimSeat(owner, s0, false, new Date(), true), { ok: false, error: 'own_table' });
+  assert.equal((await claimSeat(a, s0, true, new Date(), true)).ok, true);
+  assert.deepEqual(await claimSeat(b, s0, false, new Date(), true), { ok: false, error: 'seat_taken' });
+  assert.deepEqual(await claimSeat(a, s1, false, new Date(), true), { ok: false, error: 'already_seated' });
   // Concurrent claims on one seat: exactly one wins.
   const c = await makeUser();
   const d = await makeUser();
-  const results = await Promise.all([claimSeat(c, s1, false), claimSeat(d, s1, false)]);
+  const results = await Promise.all([claimSeat(c, s1, false, new Date(), true), claimSeat(d, s1, false, new Date(), true)]);
   assert.equal(results.filter((r) => r.ok).length, 1);
   assert.equal(await leaveSeat(a, s0), true);
-  assert.equal((await claimSeat(b, s0, false)).ok, true);
+  assert.equal((await claimSeat(b, s0, false, new Date(), true)).ok, true);
 });
 
 test('lapsed holds reopen the seat and drop the old draft', async () => {
@@ -77,13 +77,13 @@ test('lapsed holds reopen the seat and drop the old draft', async () => {
   const b = await makeUser();
   const t = await makeTable(owner, e);
   const [s0] = await seatIds(t.id);
-  await claimSeat(a, s0, false);
+  await claimSeat(a, s0, false, new Date(), true);
   await saveTake(a, s0, { ...goodTake, coi: '' }, false);
   const later = new Date(Date.now() + HOLD_MS + 1000);
   const seat = (await seatsFor([t.id], later)).get(t.id)![0];
   assert.equal(seat.status, 'open');
   assert.equal(effectiveStatus({ status: 'taken', hold_expires_at: new Date(Date.now() - 1).toISOString() }), 'open');
-  assert.equal((await claimSeat(b, s0, false, later)).ok, true);
+  assert.equal((await claimSeat(b, s0, false, later, true)).ok, true);
   assert.equal(await db.get('SELECT 1 AS x FROM takes WHERE seat_id = ?', [s0]), undefined);
 });
 
@@ -95,7 +95,7 @@ test('full review flow on a funded table: submit, revise, approve, bottle, ledge
   const t = await makeTable(owner, e, [1000, 0, 0, 0, 0]);
   await db.run("UPDATE products SET status = 'open', funded_at = ? WHERE id = ?", [new Date().toISOString(), t.id]);
   const [s0] = await seatIds(t.id);
-  assert.equal((await claimSeat(judge, s0, true)).ok, true);
+  assert.equal((await claimSeat(judge, s0, true, new Date(), true)).ok, true);
 
   assert.equal((await saveTake(judge, s0, { ...goodTake, coi: '' }, true)).ok, false, 'conflict-of-interest confirmation required');
   assert.equal((await saveTake(judge, s0, { ...goodTake, fixes: 'meh' }, true)).ok, false, 'needs specific fixes');
@@ -141,7 +141,7 @@ test('free tables give XP but never money', async () => {
   const judge = await makeUser();
   const t = await makeTable(owner, e);
   const [s0] = await seatIds(t.id);
-  await claimSeat(judge, s0, false);
+  await claimSeat(judge, s0, false, new Date(), true);
   await saveTake(judge, s0, goodTake, true);
   await decideTake(owner, s0, { kind: 'approve' });
   assert.equal((await balances(judge)).availableCents, 0);
@@ -157,7 +157,7 @@ test('rejection needs a published reason; appeal overturned by admin pays out', 
   const t = await makeTable(owner, e, [500, 0, 0, 0, 0]);
   await db.run("UPDATE products SET status = 'open', funded_at = ? WHERE id = ?", [new Date().toISOString(), t.id]);
   const [s0] = await seatIds(t.id);
-  await claimSeat(judge, s0, false);
+  await claimSeat(judge, s0, false, new Date(), true);
   await saveTake(judge, s0, goodTake, true);
   assert.equal((await decideTake(owner, s0, { kind: 'reject', reason: 'too_negative' as never, note: 'I do not like the criticism here' })).ok, false);
   assert.equal((await decideTake(owner, s0, { kind: 'reject', reason: 'off_topic', note: 'This reviews a different app entirely.' })).ok, true);
@@ -177,7 +177,7 @@ test('stale submissions auto-approve after 7 days', async () => {
   const judge = await makeUser();
   const t = await makeTable(owner, e);
   const [s0] = await seatIds(t.id);
-  await claimSeat(judge, s0, false);
+  await claimSeat(judge, s0, false, new Date(), true);
   await saveTake(judge, s0, goodTake, true);
   assert.equal(await autoApproveStale(), 0);
   assert.equal(await autoApproveStale(new Date(Date.now() + 8 * 86_400_000)), 1);
@@ -192,12 +192,12 @@ test('duplicate and low-effort takes are flagged', async () => {
   const j2 = await makeUser();
   const t = await makeTable(owner, e);
   const [s0, s1, s2] = await seatIds(t.id);
-  await claimSeat(j1, s0, false);
-  await claimSeat(j2, s1, false);
+  await claimSeat(j1, s0, false, new Date(), true);
+  await claimSeat(j2, s1, false, new Date(), true);
   assert.deepEqual((await saveTake(j1, s0, goodTake, true) as { flags: string[] }).flags, []);
   assert.deepEqual((await saveTake(j2, s1, goodTake, true) as { flags: string[] }).flags, ['duplicate']);
   const j3 = await makeUser();
-  await claimSeat(j3, s2, false);
+  await claimSeat(j3, s2, false, new Date(), true);
   const lazy = await saveTake(j3, s2, { ...goodTake, works: '', suggestion: '', fixes: 'The signup button does not work on Safari at all.' }, true);
   assert.ok(lazy.ok && lazy.flags.includes('low_effort'));
 });
@@ -212,7 +212,7 @@ test('spin only offers open seats at tables you can join', async () => {
   assert.equal((await spinCandidates(judge, null)).length, 5);
   assert.equal((await spinCandidates(judge, 'designer')).length, 1);
   const [s0] = await seatIds(t.id);
-  await claimSeat(judge, s0, true);
+  await claimSeat(judge, s0, true, new Date(), true);
   assert.equal((await spinCandidates(judge, null)).length, 0, 'already seated at this table');
   assert.equal((await spinCandidates(null, null)).length, 4);
 });
@@ -239,7 +239,7 @@ test('report merges takes, top fixes and conflicts', async () => {
   const scores = ['9', '3'];
   for (let i = 0; i < 2; i++) {
     const j = await makeUser();
-    await claimSeat(j, ids[i], false);
+    await claimSeat(j, ids[i], false, new Date(), true);
     await saveTake(j, ids[i], { ...goodTake, score: scores[i], fixes: `1. Seat ${i} first point, specific and actionable.\n2. Shared point: the pricing page is confusing.\n3. Seat ${i} third point with detail.` }, true);
   }
   await decideTake(owner, ids[0], { kind: 'approve' });

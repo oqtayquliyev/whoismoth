@@ -4,9 +4,10 @@ import crypto from 'node:crypto';
 import { getDb, nowIso, type Db } from './db.ts';
 import { randomId } from './crypto.ts';
 import type { AppEnv } from './env.ts';
-import { CATEGORIES, SEATS_PER_TABLE, STAGES, isRole, type RoleKey } from './roles.ts';
+import { CATEGORIES, DEFAULT_MODE, SEATS_PER_TABLE, STAGES, defaultEvidence, isEvidence, isMode, isRole, type EvidenceKey, type ModeKey, type RoleKey } from './roles.ts';
 import { notify } from './notify.ts';
 import { audit } from './audit.ts';
+import { logEvent, resetSeatRecord, termsSnapshot, termsSummary } from './protocol.ts';
 
 export const HOLD_MS = 48 * 60 * 60_000;
 export const AUTO_APPROVE_MS = 7 * 24 * 60 * 60_000;
@@ -54,6 +55,11 @@ export interface SeatRow {
   decided_at: string | null;
   decision_reason: string | null;
   is_top: number;
+  mode: ModeKey;
+  evidence_req: EvidenceKey;
+  criteria: string;
+  terms_accepted_at: string | null;
+  terms_snapshot: string;
 }
 
 export interface SeatView extends SeatRow {
@@ -72,6 +78,9 @@ export function effectiveStatus(seat: Pick<SeatRow, 'status' | 'hold_expires_at'
 export interface SeatInput {
   role: unknown;
   rewardCents: unknown;
+  mode?: unknown;
+  evidence?: unknown;
+  criteria?: unknown;
 }
 
 export interface TableInput {
@@ -119,7 +128,7 @@ export function feeFor(poolCents: number, e: AppEnv): number {
 export type CreateResult = { ok: true; id: string; slug: string; needsFunding: boolean } | { ok: false; error: string; field?: string };
 
 export function validateTable(input: TableInput, e: AppEnv, paidAllowed: boolean):
-  | { ok: true; value: Omit<ProductRow, 'id' | 'slug' | 'owner_id' | 'status' | 'funded_at' | 'deadline_at' | 'report_token' | 'upvote_count' | 'created_at'> & { deadlineDays: number; seats: { role: RoleKey; rewardCents: number }[] } }
+  | { ok: true; value: Omit<ProductRow, 'id' | 'slug' | 'owner_id' | 'status' | 'funded_at' | 'deadline_at' | 'report_token' | 'upvote_count' | 'created_at'> & { deadlineDays: number; seats: { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string }[] } }
   | { ok: false; error: string; field?: string } {
   const name = text(input.name, 1, 60);
   if (!name) return { ok: false, field: 'name', error: 'Give the product a name (up to 60 characters).' };
@@ -145,7 +154,7 @@ export function validateTable(input: TableInput, e: AppEnv, paidAllowed: boolean
   if (!Number.isInteger(deadlineDays) || deadlineDays < 3 || deadlineDays > 30) return { ok: false, field: 'deadlineDays', error: 'Pick a deadline between 3 and 30 days.' };
 
   if (!Array.isArray(input.seats) || input.seats.length !== SEATS_PER_TABLE) return { ok: false, field: 'seats', error: 'A table has exactly five seats.' };
-  const seats: { role: RoleKey; rewardCents: number }[] = [];
+  const seats: { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string }[] = [];
   for (const s of input.seats) {
     if (!isRole(s.role)) return { ok: false, field: 'seats', error: 'Pick a role for every seat.' };
     const r = Number(s.rewardCents ?? 0);
@@ -153,7 +162,13 @@ export function validateTable(input: TableInput, e: AppEnv, paidAllowed: boolean
     if (r > 0 && (r < e.rewards.minCents || r > e.rewards.maxCents)) {
       return { ok: false, field: 'seats', error: `Paid seats must be between $${e.rewards.minCents / 100} and $${e.rewards.maxCents / 100}.` };
     }
-    seats.push({ role: s.role, rewardCents: r });
+    const mode = s.mode === undefined || s.mode === '' ? DEFAULT_MODE : s.mode;
+    if (!isMode(mode)) return { ok: false, field: 'seats', error: 'Pick a contribution mode for every seat.' };
+    const evidence = s.evidence === undefined || s.evidence === '' ? defaultEvidence(s.role) : s.evidence;
+    if (!isEvidence(evidence)) return { ok: false, field: 'seats', error: 'Pick an evidence requirement for every seat.' };
+    const criteria = text(s.criteria, 0, 600);
+    if (criteria === null) return { ok: false, field: 'seats', error: 'Acceptance criteria can be up to 600 characters per seat.' };
+    seats.push({ role: s.role, rewardCents: r, mode, evidence, criteria });
   }
   const pool = seats.reduce((a, s) => a + s.rewardCents, 0);
   if (pool > 0 && !paidAllowed) return { ok: false, field: 'seats', error: 'Paid seats are not available yet. Set every reward to $0 to open a free table.' };
@@ -233,12 +248,15 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
       ],
     );
     for (let i = 0; i < t.seats.length; i++) {
-      await db.run("INSERT INTO seats (id, product_id, position, role, reward_cents, status) VALUES (?, ?, ?, ?, ?, 'open')", [
+      await db.run("INSERT INTO seats (id, product_id, position, role, reward_cents, status, mode, evidence_req, criteria) VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?)", [
         randomId(),
         id,
         i,
         t.seats[i].role,
         t.seats[i].rewardCents,
+        t.seats[i].mode,
+        t.seats[i].evidence,
+        t.seats[i].criteria,
       ]);
     }
     await audit('table.created', ownerId, { productId: id, poolCents: t.reward_pool_cents }, db);
@@ -344,7 +362,7 @@ export async function toggleUpvote(productId: string, userId: string, now = new 
 
 // ---------- claiming seats ----------
 
-export type ClaimError = 'not_found' | 'not_open' | 'own_table' | 'already_seated' | 'seat_taken' | 'deadline_passed';
+export type ClaimError = 'not_found' | 'not_open' | 'own_table' | 'already_seated' | 'seat_taken' | 'deadline_passed' | 'terms_required';
 export type ClaimResult = { ok: true; seatId: string } | { ok: false; error: ClaimError };
 
 export const CLAIM_MESSAGES: Record<ClaimError, string> = {
@@ -354,9 +372,11 @@ export const CLAIM_MESSAGES: Record<ClaimError, string> = {
   already_seated: 'You already have a seat at this table.',
   seat_taken: 'Someone just took that seat. Spin again or pick another.',
   deadline_passed: 'This table has passed its deadline.',
+  terms_required: 'Read and accept the seat terms (contribution mode, evidence, reward and deadline) before taking the seat.',
 };
 
-export async function claimSeat(userId: string, seatId: string, viaSpin: boolean, now = new Date()): Promise<ClaimResult> {
+export async function claimSeat(userId: string, seatId: string, viaSpin: boolean, now = new Date(), acceptedTerms = false): Promise<ClaimResult> {
+  if (!acceptedTerms) return { ok: false, error: 'terms_required' };
   return (await getDb()).tx(async (db) => {
     const seat = await db.get<SeatRow>('SELECT * FROM seats WHERE id = ?', [seatId]);
     if (!seat) return { ok: false as const, error: 'not_found' as const };
@@ -372,19 +392,22 @@ export async function claimSeat(userId: string, seatId: string, viaSpin: boolean
     if (mine && effectiveStatus(mine as SeatRow, now) !== 'open') return { ok: false as const, error: 'already_seated' as const };
     if (mine) {
       // The viewer's own lapsed hold elsewhere at this table: release it first.
-      await db.run("UPDATE seats SET status = 'open', judge_id = NULL, via_spin = 0, claimed_at = NULL, hold_expires_at = NULL WHERE id = ?", [mine.id]);
+      await db.run("UPDATE seats SET status = 'open', judge_id = NULL, via_spin = 0, claimed_at = NULL, hold_expires_at = NULL, terms_accepted_at = NULL, terms_snapshot = '' WHERE id = ?", [mine.id]);
       await db.run('DELETE FROM takes WHERE seat_id = ?', [mine.id]);
     }
     const holdEnds = new Date(Math.min(now.getTime() + HOLD_MS, new Date(p.deadline_at).getTime()));
     // Single conditional UPDATE: at most one claimer can win an open (or lapsed) seat.
     const changed = await db.run(
-      `UPDATE seats SET status = 'taken', judge_id = ?, via_spin = ?, claimed_at = ?, hold_expires_at = ?
+      `UPDATE seats SET status = 'taken', judge_id = ?, via_spin = ?, claimed_at = ?, hold_expires_at = ?, terms_accepted_at = ?, terms_snapshot = ?
        WHERE id = ? AND (status = 'open' OR (status = 'taken' AND hold_expires_at <= ?))`,
-      [userId, viaSpin ? 1 : 0, nowIso(now), nowIso(holdEnds), seatId, nowIso(now)],
+      [userId, viaSpin ? 1 : 0, nowIso(now), nowIso(holdEnds), nowIso(now), termsSnapshot(seat, p), seatId, nowIso(now)],
     );
     if (!changed) return { ok: false as const, error: 'seat_taken' as const };
     // A previous holder's abandoned draft never carries over to the new judge.
     await db.run('DELETE FROM takes WHERE seat_id = ? AND judge_id <> ?', [seatId, userId]);
+    await resetSeatRecord(db, seatId);
+    await logEvent(db, seatId, 'claimed', viaSpin ? 'Taken by spinning the bottle' : 'Chosen by the reviewer', userId, now);
+    await logEvent(db, seatId, 'terms_accepted', termsSummary(seat, p), userId, now);
     await notify(p.owner_id, `Someone pulled up a chair at ${p.name}.`, `/p/${p.slug}`, db);
     return { ok: true as const, seatId };
   });
@@ -393,10 +416,13 @@ export async function claimSeat(userId: string, seatId: string, viaSpin: boolean
 export async function leaveSeat(userId: string, seatId: string): Promise<boolean> {
   return (await getDb()).tx(async (db) => {
     const n = await db.run(
-      "UPDATE seats SET status = 'open', judge_id = NULL, via_spin = 0, claimed_at = NULL, hold_expires_at = NULL WHERE id = ? AND judge_id = ? AND status = 'taken'",
+      "UPDATE seats SET status = 'open', judge_id = NULL, via_spin = 0, claimed_at = NULL, hold_expires_at = NULL, terms_accepted_at = NULL, terms_snapshot = '' WHERE id = ? AND judge_id = ? AND status = 'taken'",
       [seatId, userId],
     );
-    if (n) await db.run('DELETE FROM takes WHERE seat_id = ?', [seatId]);
+    if (n) {
+      await db.run('DELETE FROM takes WHERE seat_id = ?', [seatId]);
+      await resetSeatRecord(db, seatId);
+    }
     return n > 0;
   });
 }

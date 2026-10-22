@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { LegalPage } from '@/components/Legal.tsx';
 import { REJECT_REASONS, MAX_REVISIONS } from '@/lib/takes.ts';
-import { XP } from '@/lib/roles.ts';
+import { MODES, MODE_KEYS, XP } from '@/lib/roles.ts';
 
 export const metadata: Metadata = { title: 'Reviewer rules' };
 
@@ -9,6 +9,26 @@ export default function Guidelines() {
   return (
     <LegalPage title="Reviewer rules">
       <p>WHOISMOTH works when takes are honest and specific. These rules apply to every seat and every table.</p>
+      <h2>Contribution modes</h2>
+      <p>Every seat declares one mode before you accept it. The rules cannot change after you accept.</p>
+      <ul>
+        {MODE_KEYS.map((m) => (
+          <li key={m}>
+            <b>{MODES[m].name}.</b> {MODES[m].rule} {MODES[m].useWhen}
+          </li>
+        ))}
+      </ul>
+      <h2>The Human Contribution Protocol</h2>
+      <p>WHOISMOTH rewards what you genuinely contribute, not how polished your words are. A short, honest take beats a long, polished one. We do not use AI-text detectors, and we do not penalize non-native English, an unusual writing style, or AI help that your seat’s mode allows.</p>
+      <ul>
+        <li>You accept the seat’s terms (mode, evidence, criteria, reward, deadline) before you start.</li>
+        <li>Where the seat needs it, you write your first observations before your assessment: what you did, what you expected, what happened.</li>
+        <li>You attach the evidence the seat asks for, and nothing more. Evidence is proportional to the task.</li>
+        <li>You declare how you used AI. An honest declaration is never held against you when your mode allows it.</li>
+        <li>On about one in four takes, and whenever a creator asks, you answer one short question about your own finding.</li>
+        <li>Objective checks can raise a signal: missing evidence, identical text across accounts, a submission within minutes of taking the seat, or a take that never mentions the product. A signal is a reason for a person to look. It is not proof, and only a moderator can confirm a violation, with a written reason.</li>
+      </ul>
+      <p>Each seat has a Contribution Receipt that shows only what actually happened. Contribution (did you do the work) and review quality (how useful it was) are recorded separately. Quality is rated against the published criteria, never on whether the creator agreed with you.</p>
       <h2>Writing a take</h2>
       <ul>
         <li>Answer your seat’s question and the creator’s main question.</li>
@@ -27,13 +47,13 @@ export default function Guidelines() {
       <p>Negative feedback is not a reason to reject. A take the creator does not decide within 7 days approves itself.</p>
       <h2>Appeals</h2>
       <p>A rejected reviewer can appeal once. An admin compares the take with the rejection reason and either upholds it or overturns it, which approves the take and releases any reward.</p>
-      <h2>Rewards and XP</h2>
+      <h2>Rewards and reputation</h2>
       <p>
         Approved takes earn {XP.approvedTake} XP. A seat chosen by spinning the bottle earns {XP.spinBonus} more. The creator can pass the bottle to the single best take at their table for {XP.topTake} XP.
         On funded tables, the seat’s reward is credited to your balance on approval and paid out by the team to your payout method.
       </p>
       <h2>Quality checks</h2>
-      <p>Takes that match another take word-for-word, or that are very short, are flagged for moderators. Repeated low-effort or copied takes lead to suspension.</p>
+      <p>Takes that match another take word-for-word, that are very short, or that were submitted within minutes of taking the seat are sent to moderators as signals. Confirmed, repeated copying or misrepresentation leads to suspension.</p>
     </LegalPage>
   );
 }

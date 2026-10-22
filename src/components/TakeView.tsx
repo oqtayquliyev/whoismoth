@@ -1,6 +1,6 @@
 import type { TakeRow } from '@/lib/takes.ts';
 import { fixItems } from '@/lib/takes.ts';
-import { ROLES, type RoleKey } from '@/lib/roles.ts';
+import { AI_USE, ROLES, type RoleKey } from '@/lib/roles.ts';
 
 const BASIS = { tested: 'Tested hands-on', mixed: 'Partly tested', opinion: 'Opinion' } as const;
 
@@ -25,9 +25,22 @@ export function TakeView({ take, role, showFlags = false }: { take: TakeRow; rol
             Evidence link
           </a>
         ) : null}
+        <span className="pill">{take.ai_use === 'none' ? 'No AI used' : take.ai_use === 'editing' ? 'AI for editing only' : 'Human and AI'}</span>
         {showFlags && take.flags.includes('duplicate') ? <span className="pill pill-bad">Matches another take</span> : null}
         {showFlags && take.flags.includes('low_effort') ? <span className="pill pill-warn">Short take</span> : null}
       </div>
+      {take.observations ? (
+        <>
+          <h4>First observations</h4>
+          <p className="pre small">{take.observations}</p>
+        </>
+      ) : null}
+      {take.ai_use === 'collab' && take.ai_note ? (
+        <>
+          <h4>{AI_USE.collab}</h4>
+          <p className="pre small">{take.ai_note}</p>
+        </>
+      ) : null}
       {take.works ? (
         <>
           <h4>{r.form.works}</h4>

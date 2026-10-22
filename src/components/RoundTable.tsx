@@ -3,7 +3,7 @@
 // Spinning the bottle picks an open seat. Pure presentation plus a small hook;
 // claiming is done by the server action passed in by the page.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ROLES, money, type RoleKey } from '@/lib/roles.ts';
+import { ROLES, money, type EvidenceKey, type ModeKey, type RoleKey } from '@/lib/roles.ts';
 import { colorFor, initials } from './ui.tsx';
 import { PortraitArt, photoFor } from './Portrait.tsx';
 
@@ -19,6 +19,8 @@ export interface TableSeat {
   person?: string;
   /** True when public/people has a photo for this person (checked on the server). */
   photo?: boolean;
+  /** The terms a reviewer accepts when taking this seat. */
+  terms?: { mode: ModeKey; evidence: EvidenceKey; criteria: string; deadline: string };
 }
 
 const C = 230; // centre of the 460×460 view box

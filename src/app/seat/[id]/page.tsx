@@ -5,9 +5,10 @@ import { getDb } from '@/lib/db.ts';
 import { requireUser, isAdmin } from '@/lib/session.ts';
 import { getProduct, effectiveStatus, type SeatRow } from '@/lib/tables.ts';
 import { getTake } from '@/lib/takes.ts';
-import { ROLES, XP, money } from '@/lib/roles.ts';
+import { EVIDENCE, MODES, ROLES, XP, money } from '@/lib/roles.ts';
 import { leaveSeatAction } from '@/app/actions/tables.ts';
-import { TakeForm, AppealForm } from '@/components/TakeForm.tsx';
+import { TakeForm, AppealForm, FollowupForm } from '@/components/TakeForm.tsx';
+import { getFollowup, parseTerms } from '@/lib/protocol.ts';
 import { TakeView } from '@/components/TakeView.tsx';
 import { IconExternal, RewardPill, RoleBadge, SeatStatusPill, timeLeft } from '@/components/ui.tsx';
 
@@ -29,6 +30,8 @@ export default async function SeatPage({ params, searchParams }: { params: Promi
   }
   const role = ROLES[seat.role];
   const take = await getTake(seat.id);
+  const followup = await getFollowup(seat.id);
+  const terms = parseTerms(seat.terms_snapshot) ?? { mode: seat.mode, evidence: seat.evidence_req, criteria: seat.criteria, rewardCents: seat.reward_cents, funded: Boolean(p.funded_at), deadline: p.deadline_at };
   const status = effectiveStatus(seat);
   const editable = (seat.status === 'taken' || seat.status === 'revision') && (p.status === 'open' || p.status === 'closed');
   const dispute = seat.status === 'rejected' ? await db.get<{ status: string; resolution_note: string }>('SELECT status, resolution_note FROM disputes WHERE seat_id = ?', [seat.id]) : undefined;
@@ -83,9 +86,11 @@ export default async function SeatPage({ params, searchParams }: { params: Promi
             </div>
           ) : null}
 
+          {followup && !followup.answered_at && seat.status !== 'taken' ? <FollowupForm seatId={seat.id} question={followup.question} /> : null}
+          {followup?.answered_at ? <p className="notice notice-ok small">You answered the follow-up question. It is on your receipt.</p> : null}
           {editable ? (
             <div className="card">
-              <TakeForm seatId={seat.id} role={role} draft={take} />
+              <TakeForm seatId={seat.id} role={role} draft={take} mode={terms.mode} evidence={terms.evidence} />
             </div>
           ) : take ? (
             <div className="card">
@@ -124,6 +129,22 @@ export default async function SeatPage({ params, searchParams }: { params: Promi
                 </p>
               </div>
             ) : null}
+          </div>
+          <div className="card small stack" style={{ ['--gap' as string]: '6px' }}>
+            <p className="strong">Your terms</p>
+            <p>
+              <b>{MODES[terms.mode].name}.</b> {MODES[terms.mode].rule}
+            </p>
+            <p>
+              <b>Evidence:</b> {EVIDENCE[terms.evidence].name}
+            </p>
+            <p>
+              <b>Approved when:</b> {terms.criteria || `you deliver this: ${role.deliverable}`}
+            </p>
+            <p className="muted tiny">Accepted {seat.terms_accepted_at ? seat.terms_accepted_at.slice(0, 10) : ''}. These terms are fixed for this assignment.</p>
+            <Link className="link" href={`/seat/${seat.id}/receipt`}>
+              Your Contribution Receipt
+            </Link>
           </div>
           <div className="card card-mist small stack" style={{ ['--gap' as string]: '8px' }}>
             <p className="strong">What this seat looks at</p>

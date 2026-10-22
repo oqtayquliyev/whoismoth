@@ -27,6 +27,21 @@ admin records payouts → judge ledger
 
 Seat states: `open → taken → submitted → approved | revision → submitted… | rejected → (appeal) → approved`.
 
+## Human Contribution Protocol (migration 011)
+
+WHOISMOTH rewards verified contribution, not polished text, and never uses AI-text detectors.
+
+- **Perspectives and roles.** Five perspectives (Experience, Clarity, Function, Business, Human reality) map to 11 roles (`PERSPECTIVE_OF` in `roles.ts`). The submit wizard asks what the creator wants to find out and suggests seats (`GOALS`); every seat stays editable.
+- **Contribution modes per seat.** Human-only, human-led (recommended default), human and AI collaboration. Each seat also sets an evidence requirement (none, link, steps, both) and optional acceptance criteria.
+- **Terms before work.** `claimSeat` refuses without accepting the terms and freezes them in `seats.terms_snapshot`; later edits never change an accepted assignment.
+- **Observe, then explain.** Submission requires first observations (not in collaboration mode), the evidence the seat asks for, and an AI-use declaration that matches the mode (`protocolError`).
+- **Checks are signals.** On submit: identical findings, low effort, submission within 3 minutes of claiming, take never mentions the product. Each is logged as an event; a flagged one opens an `integrity_signals` row. Only an admin can confirm or dismiss one, with a written reason (`/admin/signals`). Nothing auto-rejects.
+- **Follow-ups.** About one in four takes gets an automatic question quoting the reviewer's first finding; creators can ask one on any submitted take.
+- **Contribution Receipt** at `/seat/[id]/receipt` (reviewer, creator, admin only), built from the append-only `contribution_events` log plus the data: terms, checks, evidence, AI declaration, follow-up, revisions, decision, payment status. A check shows only after it has run.
+- **Two separate scores.** Contribution checks (did the work happen) and the creator's 1-5 quality rubric (relevance, specific, actionable, evidence; never agreement). Both appear on the receipt and the profile.
+
+Not yet built from the product brief: onboarding and privacy settings, file uploads, task marketplace filters and waitlists, cancellation and refund workflow, per-seat count configuration, admin screens for seats/refunds/abuse reports, and the fuller lifecycle statuses (Funded, Under review, Payable are currently derived, not stored).
+
 ## Pages
 
 | Route | What |
@@ -87,7 +102,7 @@ Then fix the database (see Database above) and check `https://<your-domain>/api/
 npm install
 cp .env.example .env.local   # set APP_SECRET; AUTH_DEV_PRINT_EMAILS=true for local email links
 npm run dev
-npm test                     # 34 node:test cases, no extra deps
+npm test                     # 44 node:test cases, no extra deps
 ```
 
 ### Google sign-in
@@ -113,7 +128,7 @@ The checkout link carries `?whoismoth_ref=…&price=…`. Gumroad echoes URL par
 Server-side validation and authorization on every action; parameterized SQL; scrypt passwords; hashed session ids and email tokens; Google ID token checked for issuer/audience/expiry, PKCE + state cookie; email linking only for Google-verified emails; email confirmation by POST (link scanners cannot burn tokens); same reply for existing/missing accounts on reset and sign-up; rate limits on sign-up, login, reset, claims, upvotes, table creation and the webhook; Next server actions' built-in Origin check (CSRF); CSP/HSTS/frame headers; reports private (owner, admin, or secret link; 404 otherwise); audit log for money and moderation events.
 
 ## Status and limitations
-- **Not built or run under Next.js here.** The workspace this was written in could not reach the npm registry, so `npm install`, `next build` and `tsc` were not run. What was verified: all 34 domain tests pass on Node 22 + SQLite, every page and server action was rendered/executed against a seeded database with React 19 through a stub harness, and layouts were checked at desktop and 390px. Run `npm install && npm run typecheck && npm run build` first and fix anything it reports.
+- **Update:** `npm install`, `tsc`, `npm test` (44 pass) and `next build` were run for the Contribution Protocol work, and the full seat flow was exercised in a browser. Earlier note: **not built or run under Next.js originally.** The workspace this was written in could not reach the npm registry, so `npm install`, `next build` and `tsc` were not run. What was verified: all 34 domain tests pass on Node 22 + SQLite, every page and server action was rendered/executed against a seeded database with React 19 through a stub harness, and layouts were checked at desktop and 390px. Run `npm install && npm run typecheck && npm run build` first and fix anything it reports.
 - No file uploads yet (logos are generated monograms; evidence is a link).
 - Notification emails are not sent; the in-app inbox is the channel.
 - Payouts are manual; no automated payout provider is integrated.

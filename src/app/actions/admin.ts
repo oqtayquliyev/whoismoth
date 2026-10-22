@@ -6,6 +6,7 @@ import { setBanned, confirmSaleManually } from '@/lib/admin.ts';
 import { setHidden, closeTable } from '@/lib/tables.ts';
 import { resolveDispute, recordPayout, markPayoutFailed } from '@/lib/takes.ts';
 import { env } from '@/lib/env.ts';
+import { reviewSignal } from '@/lib/protocol.ts';
 
 const str = (fd: FormData, k: string) => (typeof fd.get(k) === 'string' ? (fd.get(k) as string) : '');
 
@@ -55,4 +56,12 @@ export async function confirmSaleAction(_: FormState, fd: FormData): Promise<For
   const r = await confirmSaleManually(admin.id, str(fd, 'ref'), str(fd, 'saleId').trim(), env());
   revalidatePath('/admin/payments');
   return r.ok ? { ok: `Done: ${r.message}.` } : { error: r.message };
+}
+
+export async function reviewSignalAction(_: FormState, fd: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const outcome = str(fd, 'outcome') === 'confirm' ? 'confirm' : 'dismiss';
+  const r = await reviewSignal(admin.id, str(fd, 'signalId'), outcome, str(fd, 'note'));
+  revalidatePath('/admin/signals');
+  return r.ok ? { ok: outcome === 'confirm' ? 'Violation confirmed and recorded.' : 'Signal dismissed.' } : { error: r.error };
 }
