@@ -8,6 +8,7 @@ import { shortDate } from '@/components/ui.tsx';
 const KIND: Record<string, string> = {
   duplicate_content: 'Identical findings in another submission',
   low_effort: 'Very short or not specific',
+  similar_in_table: 'Wording overlaps with another reviewer at the same table',
   fast_submission: 'Submitted within minutes of taking the seat',
   unrelated_to_product: 'Does not mention the product',
 };

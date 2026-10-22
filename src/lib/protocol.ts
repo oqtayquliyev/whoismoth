@@ -119,6 +119,48 @@ function words(s: string): string[] {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter((w) => w.length >= 4);
 }
 
+/** The definition of done: one line per requirement from the seat's acceptance criteria (newlines, semicolons or bullets). */
+export function checklistItems(criteria: string): string[] {
+  return criteria
+    .split(/\n|;/)
+    .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
+    .filter((l) => l.length >= 3)
+    .slice(0, 10);
+}
+
+/** Parses the ticked indexes ("0,2,3") and reports whether every item is ticked. */
+export function checklistComplete(criteria: string, ticked: unknown): boolean {
+  const items = checklistItems(criteria);
+  if (!items.length) return true;
+  const set = new Set(
+    (Array.isArray(ticked) ? ticked : typeof ticked === 'string' ? ticked.split(',') : [])
+      .map((v) => Number(v))
+      .filter((n) => Number.isInteger(n) && n >= 0 && n < items.length),
+  );
+  return set.size === items.length;
+}
+
+export function normalizeChecklist(ticked: unknown, max: number): string {
+  const set = new Set(
+    (Array.isArray(ticked) ? ticked : typeof ticked === 'string' ? ticked.split(',') : [])
+      .map((v) => Number(v))
+      .filter((n) => Number.isInteger(n) && n >= 0 && n < max),
+  );
+  return [...set].sort((a, b) => a - b).join(',');
+}
+
+/** Word-set overlap (Jaccard) between two texts, 0 to 1. */
+export function similarity(a: string, b: string): number {
+  const x = new Set(words(a));
+  const y = new Set(words(b));
+  if (x.size < 8 || y.size < 8) return 0;
+  let both = 0;
+  for (const w of x) if (y.has(w)) both++;
+  return both / (x.size + y.size - both);
+}
+
+export const SIMILAR_THRESHOLD = 0.6;
+
 export interface CheckOutcome {
   kind: string;
   label: string;
@@ -146,6 +188,14 @@ export async function runChecks(
     const took = now.getTime() - new Date(seat.claimed_at).getTime();
     out.push({ kind: 'fast_submission', label: 'Time spent on the seat is plausible', flagged: took < FAST_SUBMIT_MS, detail: took < FAST_SUBMIT_MS ? `Submitted ${Math.max(1, Math.round(took / 1000))} seconds after taking the seat.` : 'More than three minutes between taking the seat and submitting.' });
   }
+  // Two reviewers at the same table who wrote nearly the same thing are a stronger signal than a repeat elsewhere.
+  const mine = `${take.works} ${take.fixes} ${take.suggestion}`;
+  const peers = await db.all<{ works: string; fixes: string; suggestion: string }>(
+    'SELECT t.works, t.fixes, t.suggestion FROM takes t JOIN seats s ON s.id = t.seat_id WHERE s.product_id = ? AND t.seat_id <> ? AND LENGTH(t.fixes) > 0',
+    [p.id, seat.id],
+  );
+  const peerHit = peers.some((o) => similarity(mine, `${o.works} ${o.fixes} ${o.suggestion}`) >= SIMILAR_THRESHOLD);
+  out.push({ kind: 'similar_in_table', label: 'Findings differ from the other reviewers at this table', flagged: peerHit, detail: peerHit ? 'The wording overlaps heavily with another reviewer at this table.' : 'No heavy overlap with the other reviewers here.' });
   const host = (() => {
     try {
       return new URL(p.url).hostname.replace(/^www\./, '').split('.')[0];

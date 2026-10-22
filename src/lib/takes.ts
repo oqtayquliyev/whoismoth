@@ -9,7 +9,7 @@ import { notify } from './notify.ts';
 import { audit } from './audit.ts';
 import { cleanUrl, getProduct, AUTO_APPROVE_MS, AUTO_APPROVE_EXT_MS, type SeatRow } from './tables.ts';
 import { clearingDaysFor, maybeAwardBadge } from './trust.ts';
-import { logEvent, protocolError, queueFollowup, runChecks, saveRatings, type Ratings } from './protocol.ts';
+import { checklistComplete, checklistItems, logEvent, normalizeChecklist, protocolError, queueFollowup, runChecks, saveRatings, type Ratings } from './protocol.ts';
 
 export const MAX_REVISIONS = 2;
 /** A rejected reviewer has this long to appeal. After that the seat's reward returns to the creator as credit. */
@@ -30,6 +30,8 @@ export interface TakeRow {
   score: number | null;
   basis: 'tested' | 'opinion' | 'mixed';
   evidence_url: string;
+  evidence_image_id: string | null;
+  checklist: string;
   coi_declared: number;
   content_hash: string | null;
   flags: string;
@@ -46,6 +48,8 @@ export interface TakeRow {
 }
 
 export interface TakeInput {
+  checklist?: unknown;
+  evidenceImageId?: unknown;
   headline: unknown;
   works: unknown;
   fixes: unknown;
@@ -114,9 +118,19 @@ export async function saveTake(userId: string, seatId: string, input: TakeInput,
     if (seat.status !== 'taken' && seat.status !== 'revision') return { ok: false as const, error: 'This take can no longer be edited.' };
     const p = await getProduct(seat.product_id, db);
     if (!p || (p.status !== 'open' && p.status !== 'closed')) return { ok: false as const, error: 'This table is not accepting takes.' };
+    let imageId: string | null = null;
+    if (typeof input.evidenceImageId === 'string' && input.evidenceImageId) {
+      const up = await db.get<{ id: string; attached: number }>('SELECT id, attached FROM uploads WHERE id = ? AND owner_id = ?', [input.evidenceImageId, userId]);
+      const already = await db.get('SELECT 1 AS x FROM takes WHERE evidence_image_id = ? AND seat_id <> ?', [input.evidenceImageId, seatId]);
+      if (!up || already) return { ok: false as const, error: 'That screenshot is no longer available. Upload it again.' };
+      imageId = up.id;
+    }
+    const items = checklistItems(seat.criteria);
+    const checklist = normalizeChecklist(input.checklist, items.length);
     if (submit) {
-      const rule = protocolError(seat, { observations, aiUse, aiNote, evidenceUrl: evidence ?? '' });
+      const rule = protocolError(seat, { observations, aiUse, aiNote, evidenceUrl: evidence || (imageId ? 'uploaded-image' : '') });
       if (rule) return { ok: false as const, error: rule };
+      if (!checklistComplete(seat.criteria, checklist)) return { ok: false as const, error: 'Tick every item in the definition of done before submitting, or message the creator if one cannot be met.' };
     }
 
     const hash = sha256(normalizeForHash(t));
@@ -132,16 +146,17 @@ export async function saveTake(userId: string, seatId: string, input: TakeInput,
     if (existing) {
       await db.run(
         `UPDATE takes SET headline = ?, works = ?, fixes = ?, suggestion = ?, score = ?, basis = ?, evidence_url = ?, coi_declared = ?,
-         content_hash = ?, flags = ?, version = ?, observations = ?, ai_use = ?, ai_note = ?, updated_at = ? WHERE id = ?`,
-        [t.headline, t.works, t.fixes, t.suggestion, score, basis, evidence, coi ? 1 : 0, hash, flags.join(','), version, observations, aiUse, aiNote, nowIso(now), existing.id],
+         content_hash = ?, flags = ?, version = ?, observations = ?, ai_use = ?, ai_note = ?, evidence_image_id = ?, checklist = ?, updated_at = ? WHERE id = ?`,
+        [t.headline, t.works, t.fixes, t.suggestion, score, basis, evidence, coi ? 1 : 0, hash, flags.join(','), version, observations, aiUse, aiNote, imageId, checklist, nowIso(now), existing.id],
       );
     } else {
       await db.run(
-        `INSERT INTO takes (id, seat_id, judge_id, headline, works, fixes, suggestion, score, basis, evidence_url, coi_declared, content_hash, flags, version, observations, ai_use, ai_note, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [randomId(), seatId, userId, t.headline, t.works, t.fixes, t.suggestion, score, basis, evidence, coi ? 1 : 0, hash, flags.join(','), version, observations, aiUse, aiNote, nowIso(now), nowIso(now)],
+        `INSERT INTO takes (id, seat_id, judge_id, headline, works, fixes, suggestion, score, basis, evidence_url, coi_declared, content_hash, flags, version, observations, ai_use, ai_note, evidence_image_id, checklist, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [randomId(), seatId, userId, t.headline, t.works, t.fixes, t.suggestion, score, basis, evidence, coi ? 1 : 0, hash, flags.join(','), version, observations, aiUse, aiNote, imageId, checklist, nowIso(now), nowIso(now)],
       );
     }
+    if (imageId) await db.run('UPDATE uploads SET attached = 1 WHERE id = ?', [imageId]);
     if (!submit) {
       await logEvent(db, seatId, 'draft_saved', observations.length >= 40 ? (t.fixes ? 'Draft with observations and findings' : 'Draft with observations only') : 'Draft saved', userId, now);
     }
@@ -181,6 +196,19 @@ async function awardXp(db: Db, userId: string, role: RoleKey, kind: string, poin
   );
 }
 
+/** A free seat is worth half the XP of a paid one, and one creator can only hand out XP to the same reviewer three times a week. */
+export const FREE_SEAT_XP = Math.floor(XP.approvedTake / 2);
+export const WEEKLY_XP_CAP_PER_CREATOR = 3;
+async function xpForApproval(db: Db, seat: SeatRow, ownerId: string, now: Date): Promise<number> {
+  const recent = await db.get<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM xp_events x JOIN seats s ON s.id = x.ref_id JOIN products p ON p.id = s.product_id
+     WHERE x.user_id = ? AND x.kind = 'approved' AND p.owner_id = ? AND x.created_at >= ?`,
+    [seat.judge_id, ownerId, nowIso(new Date(now.getTime() - 7 * 86_400_000))],
+  );
+  if (Number(recent?.n ?? 0) >= WEEKLY_XP_CAP_PER_CREATOR) return 0;
+  return seat.reward_cents > 0 ? XP.approvedTake : FREE_SEAT_XP;
+}
+
 /**
  * Approves a seat: XP for the judge and, on funded tables, a reward that enters clearing.
  * `percent` < 100 is used for mediated partial payments. Idempotent via unique keys.
@@ -190,8 +218,9 @@ export async function approveSeat(db: Db, seat: SeatRow, actorId: string | null,
   await db.run("UPDATE seats SET status = 'approved', decided_at = ?, decision_reason = ? WHERE id = ?", [nowIso(now), reason, seat.id]);
   if (!seat.judge_id || !p) return;
   await logEvent(db, seat.id, 'approved', reason ?? 'Approved by the creator', actorId, now);
-  await awardXp(db, seat.judge_id, seat.role, 'approved', XP.approvedTake, seat.id, now);
-  if (seat.via_spin) await awardXp(db, seat.judge_id, seat.role, 'spin', XP.spinBonus, seat.id, now);
+  const xp = await xpForApproval(db, seat, p.owner_id, now);
+  if (xp > 0) await awardXp(db, seat.judge_id, seat.role, 'approved', xp, seat.id, now);
+  if (seat.via_spin && xp > 0) await awardXp(db, seat.judge_id, seat.role, 'spin', XP.spinBonus, seat.id, now);
   const pay = Math.round((seat.reward_cents * Math.min(100, Math.max(0, percent))) / 100);
   let clearsOn: string | null = null;
   if (pay > 0 && p.funded_at) {

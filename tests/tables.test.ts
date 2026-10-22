@@ -150,7 +150,7 @@ test('free tables give XP but never money', async () => {
   await saveTake(judge, s0, goodTake, true);
   await decideTake(owner, s0, { kind: 'approve' });
   assert.equal((await balances(judge)).availableCents, 0);
-  assert.equal((await reputation(judge)).xp, 10);
+  assert.equal((await reputation(judge)).xp, 5, 'free seats are worth half the XP');
 });
 
 test('rejection needs a published reason; appeal overturned by admin pays out', async () => {

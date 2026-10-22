@@ -36,6 +36,7 @@ ALTER TABLE seats ADD COLUMN IF NOT EXISTS first_seen_at TEXT;
 
 -- ---- takes: evidence image ----
 ALTER TABLE takes ADD COLUMN IF NOT EXISTS evidence_image_id TEXT;
+ALTER TABLE takes ADD COLUMN IF NOT EXISTS checklist TEXT NOT NULL DEFAULT '';
 
 -- ---- ledger: clearing window ----
 ALTER TABLE ledger_entries ADD COLUMN IF NOT EXISTS available_at TEXT;

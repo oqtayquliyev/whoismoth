@@ -35,6 +35,7 @@ ALTER TABLE seats ADD COLUMN first_seen_at TEXT;
 
 -- ---- takes: evidence image ----
 ALTER TABLE takes ADD COLUMN evidence_image_id TEXT;
+ALTER TABLE takes ADD COLUMN checklist TEXT NOT NULL DEFAULT '';
 
 -- ---- ledger: clearing window ----
 ALTER TABLE ledger_entries ADD COLUMN available_at TEXT;
