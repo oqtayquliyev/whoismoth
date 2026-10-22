@@ -7,6 +7,7 @@
 // Only SHA-256 hashes of session ids and email tokens are stored. Passwords are
 // hashed with scrypt and a per-user salt.
 import crypto from 'node:crypto';
+import { mirrorUser } from './supabaseMirror.ts';
 import { getDb, nowIso, type Db } from './db.ts';
 import { randomId, sha256, safeEqual } from './crypto.ts';
 import type { AppEnv } from './env.ts';
@@ -97,6 +98,7 @@ async function insertUser(db: Db, u: { email: string; name: string; passwordHash
     'INSERT INTO users (id, email, email_verified_at, password_hash, name, handle, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     [id, u.email, u.verified ? nowIso(now) : null, u.passwordHash, u.name, handle, nowIso(now)],
   );
+  await mirrorUser({ id, email: u.email, name: u.name, verified: u.verified });
   return id;
 }
 

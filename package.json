@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test --disable-warning=ExperimentalWarning tests/*.test.ts",
     "db:migrate": "node --env-file-if-exists=.env.local --disable-warning=ExperimentalWarning scripts/migrate.ts",
+    "db:sync-auth": "node --env-file-if-exists=.env.local --disable-warning=ExperimentalWarning scripts/sync-supabase-users.ts",
     "audit:deps": "npm audit --omit=dev"
   },
   "dependencies": {
