@@ -1,6 +1,7 @@
 'use client';
 // Role boxes: pick the roles you contribute as. The first eight are shown, the rest sit behind "Show more roles".
 import { useState } from 'react';
+import { RoleIcon } from './RoleIcon.tsx';
 import { ROLES, ROLE_KEYS, ROLE_ORDER, type RoleKey } from '@/lib/roles.ts';
 
 export function RolePicker({ name = 'roles', main, initial = [], max = 8, value, onChange }: { name?: string; main: RoleKey[]; initial?: RoleKey[]; max?: number; value?: RoleKey[]; onChange?: (v: RoleKey[]) => void }) {
@@ -25,7 +26,7 @@ export function RolePicker({ name = 'roles', main, initial = [], max = 8, value,
             <label key={r} className={`rp-box${on ? ' on' : ''}${full ? ' off' : ''}`} style={{ ['--c' as string]: ROLES[r].color }}>
               <input type="checkbox" name={onChange ? undefined : name} value={r} checked={on} disabled={full} onChange={() => toggle(r)} />
               <span className="rp-dot" aria-hidden="true">
-                {on ? '✓' : ROLES[r].name[0]}
+                <RoleIcon role={r} size={22} />
               </span>
               <span className="rp-t">
                 <b>{ROLES[r].name}</b>
