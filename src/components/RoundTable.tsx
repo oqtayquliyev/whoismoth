@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ROLES, money, type RoleKey } from '@/lib/roles.ts';
 import { colorFor, initials } from './ui.tsx';
-import { PortraitArt } from './Portrait.tsx';
+import { PortraitArt, photoFor } from './Portrait.tsx';
 
 export interface TableSeat {
   id: string;
@@ -17,6 +17,8 @@ export interface TableSeat {
   top?: boolean;
   /** Name of the person sitting here; shown as a portrait card when the table uses portraits. */
   person?: string;
+  /** True when public/people has a photo for this person (checked on the server). */
+  photo?: boolean;
 }
 
 const C = 230; // centre of the 460×460 view box
@@ -137,6 +139,7 @@ export function RoundTableSvg({
                     <g transform={`translate(${x - CARD_W / 2} ${y - CARD_H / 2}) scale(${CARD_W / 100})`}>
                       <PortraitArt seed={s.person} />
                     </g>
+                    {s.photo ? <image href={photoFor(s.person)} x={x - CARD_W / 2} y={y - CARD_H / 2} width={CARD_W} height={CARD_H} preserveAspectRatio="xMidYMin slice" /> : null}
                   </g>
                   <rect className="ring" x={x - CARD_W / 2} y={y - CARD_H / 2} width={CARD_W} height={CARD_H} rx="12" fill="none" stroke={role.color} strokeWidth="3.5" />
                 </>

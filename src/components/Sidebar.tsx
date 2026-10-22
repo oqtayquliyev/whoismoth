@@ -58,13 +58,17 @@ export async function Sidebar() {
         </h2>
         <ol className="stack small" style={{ ['--gap' as string]: '10px', paddingLeft: 18, margin: 0, color: 'var(--ink-2)' }}>
           <li>
-            <b style={{ color: 'var(--ink)' }}>Creators</b> put a product on the table and pick five seats: any mix of designer, copywriter, analyst, breaker, real human, user, tester, humanizer and more.
+            <b style={{ color: 'var(--ink)' }}>Put it on the table.</b> Share your site, app, deck or idea and say what you want to learn.
           </li>
           <li>
-            <b style={{ color: 'var(--ink)' }}>Reviewers</b> take a seat (or spin for one) and get 48 hours to write a structured take.
+            <b style={{ color: 'var(--ink)' }}>Pick who sits down.</b> Designer, tester, copywriter, a regular person. Whoever you need.
           </li>
-          <li>The creator approves each take, or asks for a revision with a reason.</li>
-          <li>Every approved take pays ${XP.approvedTake} USD, more on funded tables. The best one gets the bottle: +${XP.topTake} USD.</li>
+          <li>
+            <b style={{ color: 'var(--ink)' }}>Set the pay.</b> Every seat has a USD price you can see before anyone starts.
+          </li>
+          <li>
+            <b style={{ color: 'var(--ink)' }}>Approve the work, not the opinion.</b> Tough feedback is never a reason to reject. Every approved take pays ${XP.approvedTake} USD or more, and the best one gets the bottle: +${XP.topTake} USD.
+          </li>
         </ol>
       </section>
     </aside>

@@ -1,8 +1,9 @@
-// Landing page: four tables in progress, each with its five seats around the
-// round table and the takes coming back. Static content, rendered on the server.
+// Landing page: tables that are on the table today, laid out like a launch list
+// (logo, name, tagline, tags, counters). Open a row to see the five seats and the takes.
 import { ROLES, money, type RoleKey } from '@/lib/roles.ts';
-import { RoundTableSvg, type TableSeat } from './RoundTable.tsx';
+import { IconChair, Tile } from './ui.tsx';
 import { Portrait } from './Portrait.tsx';
+import { hasPhoto } from '@/lib/photos.ts';
 
 type State = 'Approved' | 'Take submitted' | 'Writing' | 'Open';
 
@@ -27,8 +28,8 @@ const JOBS: Job[] = [
   {
     id: 'deck',
     kind: 'Presentation',
-    name: 'Fernlight: Series A pitch deck',
-    brief: '16 slides for a solar-leasing startup raising $4M. The question: would you wire money after slide 9?',
+    name: 'Fernlight pitch deck',
+    brief: '16 slides, a $4M ask. Would you wire money after slide 9?',
     owner: 'Priya Nair',
     rows: [
       { role: 'investor', person: 'Daniel Brooks', cents: 4000, state: 'Approved', take: 'Slide 6 says 38% margin, slide 11 says 31%. Pick one. I would pass until the pipeline slide names real customers.' },
@@ -41,8 +42,8 @@ const JOBS: Job[] = [
   {
     id: 'checkout',
     kind: 'Feature',
-    name: 'Brewhaus: subscription checkout',
-    brief: 'New three-step checkout for a coffee subscription. Test it on phone and desktop with a real card form in sandbox mode.',
+    name: 'Brewhaus checkout',
+    brief: 'A new three-step checkout for coffee subscriptions. Does it survive a phone and an impatient customer?',
     owner: 'Marcus Lee',
     rows: [
       { role: 'tester', person: 'Anika Sharma', cents: 3500, state: 'Approved', take: 'Safari iOS 17: the postcode field loses focus after autofill, so the Pay button stays disabled. 5 of 5 repros.' },
@@ -55,8 +56,8 @@ const JOBS: Job[] = [
   {
     id: 'emails',
     kind: 'AI-written copy',
-    name: 'Pocketledger: onboarding emails',
-    brief: 'A 5-email welcome sequence for a bookkeeping app, drafted with AI. It needs to sound like a person who has done your books before.',
+    name: 'Pocketledger welcome emails',
+    brief: 'Five onboarding emails, first drafted with AI. Do they sound like a person wrote them?',
     owner: 'Elena Petrova',
     rows: [
       { role: 'humanizer', person: 'Nora Lindqvist', cents: 2500, state: 'Approved', take: '“We are thrilled to help you streamline your finances” becomes “Let’s get last month’s receipts sorted.” Rewrote all 5 subject lines too.' },
@@ -69,8 +70,8 @@ const JOBS: Job[] = [
   {
     id: 'app',
     kind: 'Product',
-    name: 'Stackbloom: habit tracker for teams',
-    brief: 'Mobile app where a team keeps a shared streak. Beta is live on TestFlight; we want to know if people come back on day 8.',
+    name: 'Stackbloom',
+    brief: 'A shared habit streak for teams. Beta is live. Does anyone come back on day 8?',
     owner: 'Jonas Berg',
     rows: [
       { role: 'developer', person: 'Ibrahim Yusuf', cents: 3500, state: 'Approved', take: 'Home screen fires 14 requests on launch. Batch them and cold start drops from 3.1s to about 1.2s.' },
@@ -82,17 +83,6 @@ const JOBS: Job[] = [
   },
 ];
 
-function toSeats(job: Job): TableSeat[] {
-  return job.rows.map((r, i) => ({
-    id: `${job.id}-${i}`,
-    role: r.role,
-    open: r.state === 'Open',
-    judgeName: r.person,
-    person: r.person,
-    rewardCents: r.cents,
-  }));
-}
-
 const STATE_CLASS: Record<State, string> = {
   Approved: 'pill pill-ok',
   'Take submitted': 'pill pill-ember',
@@ -102,66 +92,88 @@ const STATE_CLASS: Record<State, string> = {
 
 export function Showcase() {
   return (
-    <section className="showcase" aria-labelledby="show-title">
-      <div className="wrap">
-        <h2 id="show-title" className="h2">
-          Tables running right now
-        </h2>
-        <p className="lead showcase-lead">
-          Every table has five seats. Creators pay each seat in USD when they approve the take, so people answer the way they would for a client.
-        </p>
-        <div className="showcase-grid">
-          {JOBS.map((job) => {
-            const pool = job.rows.reduce((a, r) => a + r.cents, 0);
-            const done = job.rows.filter((r) => r.state === 'Approved').length;
-            return (
-              <article className="card showcase-card" key={job.id}>
-                <header className="showcase-head">
-                  <span className="pill pill-ember">{job.kind}</span>
-                  <h3 className="h3">{job.name}</h3>
-                  <p className="small muted">{job.brief}</p>
-                  <p className="tiny muted">
-                    Put on the table by {job.owner} · {money(pool)} USD in seats · {done} of 5 approved
-                  </p>
-                </header>
-                <RoundTableSvg seats={toSeats(job)} rotation={(360 / 5) * (done % 5)} lit={null} label={`${job.name}: review table`} portraits idPrefix={`sc-${job.id}`} />
-                <div className="dt-wrap">
-                  <table className="dt showcase-tbl">
-                    <thead>
-                      <tr>
-                        <th>Seat</th>
-                        <th className="r">Pays</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+    <section aria-labelledby="show-title" style={{ marginBottom: 40 }}>
+      <h2 id="show-title" className="list-title" style={{ marginBottom: 4 }}>
+        On the table today
+      </h2>
+      <p className="small muted" style={{ marginBottom: 8 }}>
+        Open a row to see who is sitting where and what they said.
+      </p>
+      <div>
+        {JOBS.map((job, n) => {
+          const pool = job.rows.reduce((a, r) => a + r.cents, 0);
+          const taken = job.rows.filter((r) => r.state !== 'Open').length;
+          const openSeats = 5 - taken;
+          return (
+            <details className="sc-item" key={job.id}>
+              <summary className="trow sc-sum">
+                <Tile name={job.name} seed={job.id} />
+                <div style={{ minWidth: 0 }}>
+                  <span className="trow-title">
+                    {n + 1}. {job.name}
+                  </span>
+                  <p className="trow-tag">{job.brief}</p>
+                  <div className="tags">
+                    <span className="sc-stack" aria-hidden="true">
                       {job.rows.map((r) => (
-                        <tr key={r.role + r.person}>
-                          <td>
-                            <div className="row" style={{ ['--gap' as string]: '10px', alignItems: 'flex-start' }}>
-                              <Portrait name={r.person} size={34} />
-                              <div style={{ minWidth: 0 }}>
-                                <p className="strong small">
-                                  <span className="role-dot" style={{ background: ROLES[r.role].color, marginRight: 6 }} />
-                                  {ROLES[r.role].name} · {r.person}
-                                </p>
-                                {r.take ? <p className="tiny muted showcase-take">“{r.take}”</p> : <p className="tiny muted">{r.state === 'Open' ? ROLES[r.role].asks : 'Take due in 48 hours'}</p>}
-                              </div>
-                            </div>
-                          </td>
-                          <td className="r num strong">{money(r.cents)} USD</td>
-                          <td>
-                            <span className={STATE_CLASS[r.state]}>{r.state}</span>
-                          </td>
-                        </tr>
+                        <Portrait key={r.person} name={r.person} size={22} photo={hasPhoto(r.person)} />
                       ))}
-                    </tbody>
-                  </table>
+                    </span>
+                    <span className="sep" />
+                    <span>{openSeats ? `${openSeats} open seat${openSeats === 1 ? '' : 's'}` : 'Table full'}</span>
+                    <span className="sep" />
+                    <span>{job.kind}</span>
+                    <span className="sep" />
+                    <span>by {job.owner}</span>
+                  </div>
                 </div>
-              </article>
-            );
-          })}
-        </div>
+                <div className="counters">
+                  <span className="counter counter-static hide-xs" aria-label={`${taken} of 5 seats taken`}>
+                    <IconChair />
+                    <span className="num">{taken}/5</span>
+                  </span>
+                  <span className="counter counter-static" aria-label={`${money(pool)} USD in seats`}>
+                    <span className="sc-usd">USD</span>
+                    <span className="num">{money(pool)}</span>
+                  </span>
+                </div>
+              </summary>
+              <div className="dt-wrap sc-detail">
+                <table className="dt">
+                  <thead>
+                    <tr>
+                      <th>Seat</th>
+                      <th className="r">Pays</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {job.rows.map((r) => (
+                      <tr key={r.role + r.person}>
+                        <td>
+                          <div className="row" style={{ ['--gap' as string]: '10px', alignItems: 'flex-start' }}>
+                            <Portrait name={r.person} size={34} photo={hasPhoto(r.person)} />
+                            <div style={{ minWidth: 0 }}>
+                              <p className="strong small">
+                                <span className="role-dot" style={{ background: ROLES[r.role].color, marginRight: 6 }} />
+                                {ROLES[r.role].name} · {r.person}
+                              </p>
+                              {r.take ? <p className="tiny muted showcase-take">“{r.take}”</p> : <p className="tiny muted">{r.state === 'Open' ? ROLES[r.role].asks : 'Take due in 48 hours'}</p>}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="r num strong">{money(r.cents)} USD</td>
+                        <td>
+                          <span className={STATE_CLASS[r.state]}>{r.state}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          );
+        })}
       </div>
     </section>
   );

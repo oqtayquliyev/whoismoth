@@ -1,10 +1,22 @@
-// Illustrated portraits: a friendly face for every seat. Deterministic from a
-// name, so the same person always looks the same. Pure SVG, no image files.
+// Portraits for every seat. Each person gets a deterministic illustrated face
+// (same name, same face). If public/people/<first-last>.jpg exists, that photo
+// is drawn over the illustration, so dropping photos in is all it takes.
 
 const SKIN = ['#F6D5BC', '#EBB994', '#D39A6E', '#A8693F', '#7A4A2B'];
 const HAIR = ['#25190F', '#4A2F1B', '#7B5B35', '#C8A95E', '#A9A9AE', '#101010', '#8A3B1F'];
 const SHIRT = ['#3B5BDB', '#D6408B', '#2F9E6A', '#E8590C', '#2B2D31', '#7048E8', '#0E91C9', '#D99300', '#6B7A8F'];
 const BG = ['#FDE8E0', '#E3ECFF', '#E1F5EA', '#FFF1CC', '#EEE6FB', '#DDF1F8', '#F1F2F5'];
+
+/** Where a person's photo lives: public/people/<first-last>.jpg (accents and punctuation stripped). */
+export function photoFor(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return `/people/${slug}.jpg`;
+}
 
 function hash(seed: string): number {
   let h = 2166136261;
@@ -37,9 +49,7 @@ export function PortraitArt({ seed }: { seed: string }) {
       <ellipse cx="50" cy="52" rx="22" ry="26" fill={skin} />
       {style === 0 ? <path d="M27 50c-2-22 10-32 23-32s26 10 23 32c-4-10-10-16-23-16S31 40 27 50z" fill={hair} /> : null}
       {style === 1 ? <path d="M27 52c-2-22 10-34 23-34s26 12 23 34c-3-12-10-20-23-20S30 40 27 52z" fill={hair} /> : null}
-      {style === 3
-        ? [30, 40, 50, 60, 70].map((cx, i) => <circle key={cx} cx={cx} cy={i % 2 ? 26 : 30} r="11" fill={hair} />)
-        : null}
+      {style === 3 ? [30, 40, 50, 60, 70].map((cx, i) => <circle key={cx} cx={cx} cy={i % 2 ? 26 : 30} r="11" fill={hair} />) : null}
       {style === 4 ? <path d="M28 48c0-18 10-28 22-28s22 10 22 28c-4-9-10-13-22-13S32 39 28 48z" fill={hair} /> : null}
       {style === 2 ? <path d="M30 40c4-14 36-14 40 0" fill="none" stroke={hair} strokeWidth="3" opacity=".35" strokeLinecap="round" /> : null}
       {beard ? <path d="M29 56c0 22 9 30 21 30s21-8 21-30c-3 10-10 14-21 14S32 66 29 56z" fill={hair} opacity=".9" /> : null}
@@ -57,11 +67,18 @@ export function PortraitArt({ seed }: { seed: string }) {
   );
 }
 
-/** Round portrait for use in HTML (tables, lists). */
-export function Portrait({ name, size = 32, rounded = true }: { name: string; size?: number; rounded?: boolean }) {
+/** Round portrait for HTML: the illustration, with the photo on top when public/people has one. */
+export function Portrait({ name, size = 32, rounded = true, photo = false }: { name: string; size?: number; rounded?: boolean; photo?: boolean }) {
   return (
-    <svg width={size} height={size} viewBox="0 6 100 100" role="img" aria-label={name} style={{ borderRadius: rounded ? '50%' : 10, flexShrink: 0, display: 'block' }}>
-      <PortraitArt seed={name} />
-    </svg>
+    <span
+      role="img"
+      aria-label={name}
+      style={{ width: size, height: size, borderRadius: rounded ? '50%' : 10, flexShrink: 0, display: 'block', overflow: 'hidden', position: 'relative' }}
+    >
+      <svg width={size} height={size} viewBox="0 6 100 100" style={{ display: 'block' }} aria-hidden="true">
+        <PortraitArt seed={name} />
+      </svg>
+      {photo ? <span style={{ position: 'absolute', inset: 0, backgroundImage: `url(${photoFor(name)})`, backgroundSize: 'cover', backgroundPosition: 'center 20%' }} /> : null}
+    </span>
   );
 }
