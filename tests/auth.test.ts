@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { freshDb, testEnv, stubFetch } from './helpers.ts';
 import {
   registerWithEmail, verifyEmail, loginWithPassword, requestPasswordReset, resetPassword, createSession, getSessionUser,
-  destroySession, signInWithGoogle, exchangeGoogleCode, hashPassword, verifyPassword, googleAuthUrl, pkcePair,
+  destroySession, signInWithGoogle, exchangeGoogleCode, hashPassword, verifyPassword, googleAuthUrl, pkcePair, passwordProblem, cleanName,
 } from '../src/lib/auth.ts';
 import { readEnv, EnvError } from '../src/lib/env.ts';
 
@@ -117,4 +117,11 @@ test('env validation refuses unsafe settings', () => {
   assert.throws(() => readEnv({ APP_SECRET: 'short' } as unknown as NodeJS.ProcessEnv), EnvError);
   assert.throws(() => readEnv({ APP_SECRET: 'x'.repeat(40), NODE_ENV: 'production', APP_URL: 'https://x.com', AUTH_DEV_PRINT_EMAILS: 'true' } as unknown as NodeJS.ProcessEnv), EnvError);
   assert.throws(() => readEnv({ APP_SECRET: 'x'.repeat(40), REWARD_MIN_CENTS: '50' } as unknown as NodeJS.ProcessEnv), EnvError);
+});
+
+test('password and name limits are enforced on the server', () => {
+  assert.ok(passwordProblem('x'.repeat(201)));
+  assert.ok(passwordProblem('short'));
+  assert.equal(passwordProblem('x'.repeat(200)), null);
+  assert.equal(cleanName('a'.repeat(61)), null);
 });

@@ -13,7 +13,7 @@ export default async function Reset({ searchParams }: { searchParams: Promise<{ 
         <input type="hidden" name="token" value={token ?? ''} />
         <label className="field">
           <span className="label">New password</span>
-          <input className="input" type="password" name="password" autoComplete="new-password" minLength={10} required />
+          <input className="input" type="password" name="password" autoComplete="new-password" minLength={10} maxLength={200} required />
           <span className="hint">At least 10 characters.</span>
         </label>
         <div style={{ marginTop: 20 }}>

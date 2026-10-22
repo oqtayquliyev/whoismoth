@@ -120,7 +120,7 @@ export function ProductTable({
   const spin = () => {
     if (!open.length) return;
     setPicked(null);
-    const pick = open[Math.floor(Math.random() * open.length)];
+    const pick = open[0]; // seats are in working order; the bottle points at the earliest step still open
     spinTo(pick, seats.length, () => setPicked({ i: pick, spun: true }));
   };
   const seat = picked ? seats[picked.i] : null;
@@ -136,7 +136,7 @@ export function ProductTable({
         {seat ? (
           <div className="card card-tight stack" style={{ ['--gap' as string]: '12px' }}>
             <SeatBrief seat={seat} funded={funded} />
-            {picked?.spun ? <p className="tiny muted">The bottle chose this seat. Take it and finish the take for a spin bonus.</p> : null}
+            {picked?.spun ? <p className="tiny muted">The bottle points at the next step that needs someone. Take it and write your take.</p> : null}
             {blocked ? (
               <p className="small">
                 {blocked.text}{' '}

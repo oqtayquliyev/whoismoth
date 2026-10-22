@@ -15,7 +15,8 @@ export default async function SpinPage({ searchParams }: { searchParams: Promise
   const user = await currentUser();
   const candidates = await spinCandidates(user?.id ?? null, role);
   const byProduct = new Map<string, number[]>();
-  for (const c of candidates) byProduct.set(c.productId, [...(byProduct.get(c.productId) ?? []), c.position]);
+  // Seats are in working order (position 0 starts first). The bottle only points at the earliest step still open.
+  for (const c of candidates) byProduct.set(c.productId, [Math.min(c.position, byProduct.get(c.productId)?.[0] ?? c.position)]);
   const ids = [...byProduct.keys()].sort(() => Math.random() - 0.5).slice(0, 30);
   const seats = await seatsFor(ids);
   const tables: SpinTable[] = [];
@@ -40,7 +41,7 @@ export default async function SpinPage({ searchParams }: { searchParams: Promise
           Spin the bottle
         </h1>
         <p className="lead" style={{ margin: '12px auto 0' }}>
-          The bottle picks an open seat at a random table. Take it, write your take, and earn a spin bonus on approval.
+          The bottle picks a table and points at the step that needs a person next, in working order from plan to final user review. Take it and write your take.
         </p>
       </div>
       <nav className="chips" style={{ justifyContent: 'center', marginBottom: 18 }} aria-label="Only seats for">

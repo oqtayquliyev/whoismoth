@@ -2,6 +2,8 @@
 // (same name, same face). If public/people/<first-last>.jpg exists, that photo
 // is drawn over the illustration, so dropping photos in is all it takes.
 
+import { Flag, type Country } from './Flag.tsx';
+
 const SKIN = ['#F6D5BC', '#EBB994', '#D39A6E', '#A8693F', '#7A4A2B'];
 const HAIR = ['#25190F', '#4A2F1B', '#7B5B35', '#C8A95E', '#A9A9AE', '#101010', '#8A3B1F'];
 const SHIRT = ['#3B5BDB', '#D6408B', '#2F9E6A', '#E8590C', '#2B2D31', '#7048E8', '#0E91C9', '#D99300', '#6B7A8F'];
@@ -68,8 +70,8 @@ export function PortraitArt({ seed }: { seed: string }) {
 }
 
 /** Round portrait for HTML: the illustration, with the photo on top when public/people has one. */
-export function Portrait({ name, size = 32, rounded = true, photo = false }: { name: string; size?: number; rounded?: boolean; photo?: boolean }) {
-  return (
+export function Portrait({ name, size = 32, rounded = true, photo = false, flag }: { name: string; size?: number; rounded?: boolean; photo?: boolean; flag?: Country }) {
+  const avatar = (
     <span
       role="img"
       aria-label={name}
@@ -79,6 +81,16 @@ export function Portrait({ name, size = 32, rounded = true, photo = false }: { n
         <PortraitArt seed={name} />
       </svg>
       {photo ? <span style={{ position: 'absolute', inset: 0, backgroundImage: `url(${photoFor(name)})`, backgroundSize: 'cover', backgroundPosition: 'center 20%' }} /> : null}
+    </span>
+  );
+  if (!flag) return avatar;
+  const fs = Math.max(12, Math.round(size * 0.36));
+  return (
+    <span style={{ position: 'relative', display: 'inline-block', width: size, height: size, flexShrink: 0 }}>
+      {avatar}
+      <span style={{ position: 'absolute', top: -Math.round(fs * 0.25), left: -Math.round(fs * 0.25), borderRadius: '50%', boxShadow: '0 0 0 2px #fff', lineHeight: 0 }}>
+        <Flag country={flag} size={fs} />
+      </span>
     </span>
   );
 }

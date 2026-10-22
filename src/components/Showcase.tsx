@@ -1,6 +1,7 @@
 // Landing page: tables that are on the table today, laid out like a launch list
 // (logo, name, tagline, tags, counters). Open a row to see the five seats and the takes.
-import { ROLES, money, type RoleKey } from '@/lib/roles.ts';
+import { ROLES, ROLE_ORDER, inWorkingOrder, money, type RoleKey } from '@/lib/roles.ts';
+import { COUNTRY_OF } from '@/lib/people.ts';
 import Link from 'next/link';
 import { IconRoom } from './ui.tsx';
 import { ProductArt, type ArtKind } from './ProductArt.tsx';
@@ -136,11 +137,13 @@ export function Showcase() {
         On the table today
       </h2>
       <p className="small muted" style={{ marginBottom: 14 }}>
-        Each card is one product and the five roles it needs. Tap a card to see who is sitting where, and which roles are still open.
+        Each card is one product and the five people it needs, in working order from plan to final review. Tap a card to see who is sitting where and which steps are still open.
       </p>
       <div className="pj-list">
-        {JOBS.map((job) => {
+        {JOBS.map((j) => {
+          const job = { ...j, rows: inWorkingOrder(j.rows) };
           const pool = job.rows.reduce((a, r) => a + r.cents, 0);
+          const stepOf = (r: Row) => job.rows.indexOf(r) + 1;
           const openRows = job.rows.filter((r) => r.state === 'Open');
           const taken = 5 - openRows.length;
           return (
@@ -154,7 +157,7 @@ export function Showcase() {
                   <p className="pj-by">
                     <span className="sc-stack" aria-hidden="true">
                       {job.rows.map((r) => (
-                        <Portrait key={r.person} name={r.person} size={22} photo={hasPhoto(r.person)} />
+                        <Portrait key={r.person} name={r.person} size={24} photo={hasPhoto(r.person)} flag={COUNTRY_OF[r.person]} />
                       ))}
                     </span>
                     by {job.owner}
@@ -172,6 +175,7 @@ export function Showcase() {
                   {openRows.map((r) => (
                     <span className="pj-need" key={r.role} style={{ ['--c' as string]: ROLES[r.role].color }}>
                       <span className="pj-plus">+</span>
+                      <span className="pj-stepn">Step {stepOf(r)}</span>
                       {ROLES[r.role].name}
                       <b>{usd(r.cents)}</b>
                     </span>
@@ -193,13 +197,14 @@ export function Showcase() {
                         +
                       </span>
                     ) : (
-                      <Portrait name={r.person} size={42} photo={hasPhoto(r.person)} />
+                      <Portrait name={r.person} size={42} photo={hasPhoto(r.person)} flag={COUNTRY_OF[r.person]} />
                     )}
                     <div className="pj-seat-t">
                       <p className="strong">
                         <span className="role-dot" style={{ background: ROLES[r.role].color, marginRight: 6 }} />
-                        {ROLES[r.role].name}
+                        <span className="pj-stepn">Step {stepOf(r)}</span> {ROLES[r.role].name}
                         {r.state === 'Open' ? <span className="muted"> · empty seat</span> : <span className="muted"> · {r.person}</span>}
+                        <span className="muted tiny"> · {ROLE_ORDER[r.role].step}</span>
                       </p>
                       {r.take ? (
                         <p className="small muted showcase-take">“{r.take}”</p>

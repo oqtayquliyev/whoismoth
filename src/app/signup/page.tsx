@@ -24,11 +24,11 @@ export default async function Signup({ searchParams }: { searchParams: Promise<{
         </label>
         <label className="field">
           <span className="label">Email</span>
-          <input className="input" type="email" name="email" autoComplete="email" required />
+          <input className="input" type="email" name="email" autoComplete="email" maxLength={254} required />
         </label>
         <label className="field">
           <span className="label">Password</span>
-          <input className="input" type="password" name="password" autoComplete="new-password" minLength={10} required />
+          <input className="input" type="password" name="password" autoComplete="new-password" minLength={10} maxLength={200} required />
           <span className="hint">At least 10 characters.</span>
         </label>
         <div style={{ marginTop: 20 }}>

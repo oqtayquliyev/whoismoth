@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { getDb, nowIso, type Db } from './db.ts';
 import { randomId } from './crypto.ts';
 import type { AppEnv } from './env.ts';
-import { CATEGORIES, DEFAULT_MODE, SEATS_PER_TABLE, STAGES, defaultEvidence, isEvidence, isMode, isRole, type EvidenceKey, type ModeKey, type RoleKey } from './roles.ts';
+import { CATEGORIES, DEFAULT_MODE, SEATS_PER_TABLE, STAGES, defaultEvidence, inWorkingOrder, isEvidence, isMode, isRole, type EvidenceKey, type ModeKey, type RoleKey } from './roles.ts';
 import { notify } from './notify.ts';
 import { audit } from './audit.ts';
 import { logEvent, resetSeatRecord, termsSnapshot, termsSummary } from './protocol.ts';
@@ -170,6 +170,8 @@ export function validateTable(input: TableInput, e: AppEnv, paidAllowed: boolean
     if (criteria === null) return { ok: false, field: 'seats', error: 'Acceptance criteria can be up to 600 characters per seat.' };
     seats.push({ role: s.role, rewardCents: r, mode, evidence, criteria });
   }
+  const ordered = inWorkingOrder(seats);
+  seats.splice(0, seats.length, ...ordered);
   const pool = seats.reduce((a, s) => a + s.rewardCents, 0);
   if (pool > 0 && !paidAllowed) return { ok: false, field: 'seats', error: 'Paid seats are not available yet. Set every reward to $0 to open a free table.' };
   if (testScope === '' && seats.some((s) => s.role === 'breaker')) {

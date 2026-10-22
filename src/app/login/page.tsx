@@ -40,7 +40,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <input type="hidden" name="next" value={next} />
         <label className="field">
           <span className="label">Email</span>
-          <input className="input" type="email" name="email" autoComplete="email" required />
+          <input className="input" type="email" name="email" autoComplete="email" maxLength={254} required />
         </label>
         <label className="field">
           <span className="label" style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -49,7 +49,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
               Forgot it?
             </Link>
           </span>
-          <input className="input" type="password" name="password" autoComplete="current-password" required />
+          <input className="input" type="password" name="password" autoComplete="current-password" maxLength={200} required />
         </label>
         <div style={{ marginTop: 20 }}>
           <SubmitButton className="btn btn-ember btn-block btn-lg" pendingText="Signing in…">

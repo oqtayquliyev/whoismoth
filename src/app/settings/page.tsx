@@ -84,12 +84,12 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         {p.has_password ? (
           <label className="field">
             <span className="label">Current password</span>
-            <input className="input" type="password" name="current" autoComplete="current-password" />
+            <input className="input" type="password" name="current" autoComplete="current-password" maxLength={200} />
           </label>
         ) : null}
         <label className="field">
           <span className="label">New password</span>
-          <input className="input" type="password" name="next" autoComplete="new-password" minLength={10} />
+          <input className="input" type="password" name="next" autoComplete="new-password" minLength={10} maxLength={200} />
           <span className="hint">At least 10 characters.</span>
         </label>
         <div style={{ marginTop: 20 }}>

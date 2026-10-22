@@ -10,6 +10,9 @@ const PEOPLE = {
   'daniel-brooks': ['men', 11], 'leila-haddad': ['women', 26], 'tomas-rivera': ['men', 45], 'hannah-weiss': ['women', 12], 'kofi-mensah': ['men', 86],
   'anika-sharma': ['women', 65], 'viktor-novak': ['men', 22], 'sofia-alvarez': ['women', 33], 'ravi-patel': ['men', 64], 'grace-okoye': ['women', 90],
   'nora-lindqvist': ['women', 55], 'ben-carter': ['men', 18], 'amara-diallo': ['women', 79], 'jun-park': ['men', 41], 'maya-fischer': ['women', 21],
+  'lucas-meyer': ['men', 14], 'zoe-andersson': ['women', 17], 'omar-haddad': ['men', 37], 'lena-fischer': ['women', 36], 'tariq-aziz': ['men', 58],
+  'elif-demir': ['women', 59], 'noah-kim': ['men', 71], 'ines-costa': ['women', 82], 'pavel-ivanov': ['men', 25], 'hana-sato': ['women', 3],
+  'priya-nair': ['women', 74], 'marcus-lee': ['men', 3], 'elena-petrova': ['women', 15], 'jonas-berg': ['men', 7], 'nigar-hasanova': ['women', 85],
   'ibrahim-yusuf': ['men', 91], 'chloe-martin': ['women', 8], 'diego-torres': ['men', 29], 'aisha-rahman': ['women', 48], 'henrik-olsen': ['men', 60],
 };
 const dir = path.join(process.cwd(), 'public', 'people');

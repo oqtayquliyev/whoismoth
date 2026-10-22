@@ -119,7 +119,7 @@ test('full review flow on a funded table: submit, revise, approve, bottle, ledge
   assert.equal((await passBottle(owner, s0)).ok, false, 'one bottle per table');
   const rep = await reputation(judge);
   assert.equal(rep.xp, 10 + 5 + 25, 'approved + spin bonus + bottle');
-  assert.equal(rep.byRole[0].role, 'designer');
+  assert.equal(rep.byRole[0].role, 'analyst');
 
   const admin = await makeUser();
   assert.equal((await recordPayout(admin, judge, 2000, 'paypal', 'TX1', '')).ok, false, 'cannot pay more than balance');
@@ -251,7 +251,17 @@ test('report merges takes, top fixes and conflicts', async () => {
   assert.equal(r.agreement, 'split');
   assert.ok(r.conflict);
   assert.equal(r.topFixes.length, 5, 'six points minus one duplicate');
-  assert.equal(r.topFixes[0].role, 'designer');
+  assert.equal(r.topFixes[0].role, 'analyst');
   assert.equal(r.topFixes[1].role, 'copywriter');
   assert.equal(r.topFixes.filter((f) => f.text.startsWith('Shared point')).length, 1, 'duplicates merged');
+});
+
+test('seats are stored in working order, plan first and final user review last', async () => {
+  freshDb();
+  const e = testEnv();
+  const owner = await makeUser();
+  const r = await createTable(owner, tableInput({ seats: ['human', 'tester', 'designer', 'analyst', 'copywriter'].map((role) => ({ role: role as never, rewardCents: 0 })) }), e, true);
+  if (!r.ok) throw new Error(r.error);
+  const seats = await seatsFor([r.id]);
+  assert.deepEqual(seats.get(r.id)!.map((s) => s.role), ['analyst', 'copywriter', 'designer', 'tester', 'human']);
 });

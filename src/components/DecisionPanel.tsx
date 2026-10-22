@@ -26,7 +26,7 @@ export function DecisionPanel({ seatId, canRevise }: { seatId: string; canRevise
       <p className="tiny muted">Judge the take against the seat’s brief, not whether you agree. Negative feedback is not a reason to reject. Undecided takes approve themselves after 7 days.</p>
       <label className="field">
         <span className="label small">Note to the reviewer (needed for revision or rejection)</span>
-        <textarea className="textarea" name="note" rows={2} style={{ minHeight: 64 }} placeholder="What is missing, specifically?" />
+        <textarea className="textarea" name="note" rows={2} maxLength={600} style={{ minHeight: 64 }} placeholder="What is missing, specifically?" />
       </label>
       <label className="field">
         <span className="label small">Rejection reason (only if rejecting)</span>
