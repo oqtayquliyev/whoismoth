@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { currentUser, safeNext } from '@/lib/session.ts';
 import { signupAction } from '@/app/actions/auth.ts';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
-import { AuthCard, AuthSwitch, GoogleButton } from '@/components/AuthCard.tsx';
+import { AuthCard, AuthSwitch, GoogleButton, LinkedInButton } from '@/components/AuthCard.tsx';
 
 export const metadata: Metadata = { title: 'Create your account' };
 export const dynamic = 'force-dynamic';
@@ -15,6 +15,7 @@ export default async function Signup({ searchParams }: { searchParams: Promise<{
   return (
     <AuthCard title="Pull up a chair" sub="One account to put products on the table and to sit at other people’s.">
       <GoogleButton next={next} label="Sign up with Google" />
+      <LinkedInButton next={next} label="Sign up with LinkedIn" />
       <div className="divider">or with email</div>
       <ActionForm action={signupAction}>
         <label className="field">

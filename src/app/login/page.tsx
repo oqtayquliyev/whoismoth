@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { currentUser, safeNext } from '@/lib/session.ts';
 import { loginAction } from '@/app/actions/auth.ts';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
-import { AuthCard, AuthSwitch, GoogleButton } from '@/components/AuthCard.tsx';
+import { AuthCard, AuthSwitch, GoogleButton, LinkedInButton } from '@/components/AuthCard.tsx';
 
 export const metadata: Metadata = { title: 'Sign in' };
 export const dynamic = 'force-dynamic';
@@ -14,6 +14,10 @@ const ERRORS: Record<string, string> = {
   google_state: 'The Google sign-in expired. Try again.',
   google_failed: 'Google did not confirm the sign-in. Try again.',
   google_unverified: 'Your Google account’s email is not verified, so we cannot link it.',
+  linkedin_off: 'LinkedIn sign-in is not switched on yet. Use Google or email for now.',
+  linkedin_state: 'The LinkedIn sign-in expired. Try again.',
+  linkedin_failed: 'LinkedIn did not confirm the sign-in. Try again.',
+  linkedin_unverified: 'Your LinkedIn email is not verified, so we cannot link it.',
   banned: 'This account has been suspended.',
   slow: 'Too many attempts. Wait a few minutes.',
 };
@@ -30,6 +34,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         </p>
       ) : null}
       <GoogleButton next={next} label="Continue with Google" />
+      <LinkedInButton next={next} label="Continue with LinkedIn" />
       <div className="divider">or with email</div>
       <ActionForm action={loginAction}>
         <input type="hidden" name="next" value={next} />

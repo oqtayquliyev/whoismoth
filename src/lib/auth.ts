@@ -252,6 +252,59 @@ export async function destroySession(token: string | null | undefined): Promise<
   await db.run('DELETE FROM sessions WHERE id_hash = ?', [sha256(token)]);
 }
 
+// ---------- LinkedIn (OpenID Connect) ----------
+
+export function linkedinAuthUrl(e: AppEnv, state: string): string {
+  if (!e.linkedin) throw new Error('LinkedIn sign-in is not configured');
+  const u = new URL('https://www.linkedin.com/oauth/v2/authorization');
+  u.searchParams.set('response_type', 'code');
+  u.searchParams.set('client_id', e.linkedin.clientId);
+  u.searchParams.set('redirect_uri', `${e.appUrl}/api/auth/linkedin/callback`);
+  u.searchParams.set('scope', 'openid profile email');
+  u.searchParams.set('state', state);
+  return u.toString();
+}
+
+/** Same trust model as Google: the ID token comes straight from LinkedIn's token endpoint over TLS. */
+export async function exchangeLinkedinCode(e: AppEnv, code: string, fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<GoogleProfile | null> {
+  if (!e.linkedin) return null;
+  let res: Response;
+  try {
+    res = await fetchImpl('https://www.linkedin.com/oauth/v2/accessToken', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        client_id: e.linkedin.clientId,
+        client_secret: e.linkedin.clientSecret,
+        redirect_uri: `${e.appUrl}/api/auth/linkedin/callback`,
+      }).toString(),
+    });
+  } catch {
+    return null;
+  }
+  if (!res.ok) return null;
+  const body = (await res.json().catch(() => null)) as { id_token?: string } | null;
+  const parts = body?.id_token?.split('.') ?? [];
+  if (parts.length !== 3) return null;
+  let claims: Record<string, unknown>;
+  try {
+    claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+  const email = normalizeEmail(claims.email);
+  const expOk = typeof claims.exp === 'number' && claims.exp * 1000 > now;
+  if (claims.iss !== 'https://www.linkedin.com' || claims.aud !== e.linkedin.clientId || !expOk || typeof claims.sub !== 'string' || !email) return null;
+  return {
+    sub: claims.sub,
+    email,
+    emailVerified: claims.email_verified === true || claims.email_verified === 'true',
+    name: cleanName(claims.name) ?? email.split('@')[0],
+  };
+}
+
 // ---------- Google ----------
 
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -334,8 +387,12 @@ export async function exchangeGoogleCode(e: AppEnv, code: string, verifier: stri
 export type GoogleSignIn = { ok: true; userId: string; created: boolean } | { ok: false; error: 'unverified_email' | 'banned' };
 
 export async function signInWithGoogle(p: GoogleProfile, now = new Date()): Promise<GoogleSignIn> {
+  return signInWithProvider('google', p, now);
+}
+
+export async function signInWithProvider(provider: 'google' | 'linkedin', p: GoogleProfile, now = new Date()): Promise<GoogleSignIn> {
   return (await getDb()).tx(async (db) => {
-    const linked = await db.get<{ user_id: string }>("SELECT user_id FROM auth_accounts WHERE provider = 'google' AND provider_account_id = ?", [p.sub]);
+    const linked = await db.get<{ user_id: string }>("SELECT user_id FROM auth_accounts WHERE provider = ? AND provider_account_id = ?", [provider, p.sub]);
     let userId = linked?.user_id;
     let created = false;
     if (!userId) {
@@ -350,9 +407,10 @@ export async function signInWithGoogle(p: GoogleProfile, now = new Date()): Prom
         userId = await insertUser(db, { email: p.email, name: p.name, passwordHash: null, verified: true }, now);
         created = true;
       }
-      await db.run("INSERT INTO auth_accounts (id, user_id, provider, provider_account_id, created_at) VALUES (?, ?, 'google', ?, ?)", [
+      await db.run("INSERT INTO auth_accounts (id, user_id, provider, provider_account_id, created_at) VALUES (?, ?, ?, ?, ?)", [
         randomId(),
         userId,
+        provider,
         p.sub,
         nowIso(now),
       ]);
