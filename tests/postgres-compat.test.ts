@@ -26,7 +26,7 @@ test('application SQL avoids SQLite-only syntax', () => {
 });
 
 test('Postgres migration locks tables with RLS and mirrors the SQLite schema', () => {
-  const tables = (s: string) => [...s.matchAll(/CREATE TABLE (\w+)/g)].map((m) => m[1]).filter((t) => t !== 'IF').sort();
+  const tables = (s: string) => [...s.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?(\w+)/g)].map((m) => m[1]).filter((t) => t !== 'IF').sort();
   const files = fs.readdirSync('migrations').filter((f) => f.endsWith('.sql')).sort();
   assert.deepEqual(fs.readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort(), files);
   for (const f of files) {
