@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useActionState, useState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { ROLES, money } from '@/lib/roles.ts';
+import { EVIDENCE, MODES, ROLES, money } from '@/lib/roles.ts';
 import type { FormState } from '@/app/actions/types.ts';
 import { RoundTableSvg, useBottle, type TableSeat } from './RoundTable.tsx';
 import { IconBottle } from './ui.tsx';
@@ -18,6 +18,33 @@ function ClaimButton({ label }: { label: string }) {
   );
 }
 
+/** Everything the reviewer agrees to. Shown before the seat is taken and frozen once they accept. */
+function SeatTerms({ seat, funded }: { seat: TableSeat; funded: boolean }) {
+  const t = seat.terms;
+  if (!t) return null;
+  const r = ROLES[seat.role];
+  return (
+    <div className="terms small stack" style={{ ['--gap' as string]: '6px' }}>
+      <p>
+        <b>{MODES[t.mode].name}.</b> {MODES[t.mode].rule}
+      </p>
+      <p>
+        <b>Evidence:</b> {EVIDENCE[t.evidence].name}. {EVIDENCE[t.evidence].detail}
+      </p>
+      <p>
+        <b>Approved when:</b> {t.criteria || `you deliver this: ${r.deliverable}`}
+      </p>
+      <p>
+        <b>Reward:</b> {seat.rewardCents ? `${money(seat.rewardCents)} USD${funded ? '' : ' after funding'}` : 'free practice seat'} · <b>Deadline:</b> {t.deadline.slice(0, 10)}
+      </p>
+      <label className="check">
+        <input type="checkbox" name="terms" required />
+        <span>I have read these terms. They cannot change after I accept.</span>
+      </label>
+    </div>
+  );
+}
+
 function SeatBrief({ seat, funded }: { seat: TableSeat; funded: boolean }) {
   const r = ROLES[seat.role];
   return (
@@ -28,7 +55,7 @@ function SeatBrief({ seat, funded }: { seat: TableSeat; funded: boolean }) {
       <div className="grow">
         <p className="strong">{r.name} seat</p>
         <p className="small muted">
-          {r.asks} · about {r.minutes} min · {seat.rewardCents ? `${money(seat.rewardCents)}${funded ? '' : ' (after funding)'}` : 'free, earns XP'}
+          {r.asks} · about {r.minutes} min · {seat.rewardCents ? `${money(seat.rewardCents)}${funded ? '' : ' (after funding)'}` : 'free practice seat'}
         </p>
       </div>
     </div>
@@ -39,15 +66,14 @@ function SeatBrief({ seat, funded }: { seat: TableSeat; funded: boolean }) {
 export function HeroTable({ seats }: { seats: TableSeat[] }) {
   const { rotation, spinning, spinTo } = useBottle(28);
   const [landed, setLanded] = useState<number | null>(null);
-  const open = seats.map((s, i) => (s.open ? i : -1)).filter((i) => i >= 0);
   const spin = () => {
     setLanded(null);
-    const pick = open[Math.floor(Math.random() * open.length)];
+    const pick = Math.floor(Math.random() * seats.length);
     spinTo(pick, seats.length, () => setLanded(pick));
   };
   return (
     <div>
-      <RoundTableSvg seats={seats} rotation={rotation} lit={landed} label="Example table with five seats" />
+      <RoundTableSvg seats={seats} rotation={rotation} lit={landed} label="Review table with five seats" portraits idPrefix="hero" />
       <div className="rt-controls" style={{ gap: 10, flexWrap: 'wrap' }}>
         <button className="btn btn-ink" onClick={spin} disabled={spinning}>
           <IconBottle /> {spinning ? 'Spinning…' : landed === null ? 'Spin the bottle' : 'Spin again'}
@@ -56,7 +82,8 @@ export function HeroTable({ seats }: { seats: TableSeat[] }) {
       <p className="small muted" style={{ textAlign: 'center', marginTop: 10, minHeight: 24 }} aria-live="polite">
         {landed !== null ? (
           <>
-            It points at the <b style={{ color: ROLES[seats[landed].role].color }}>{ROLES[seats[landed].role].name}</b> seat.{' '}
+            It points at <b style={{ color: ROLES[seats[landed].role].color }}>{seats[landed].person}</b>, your{' '}
+            <b style={{ color: ROLES[seats[landed].role].color }}>{ROLES[seats[landed].role].name}</b>.{' '}
             <Link className="link" href="/spin">
               Spin for a real one
             </Link>
@@ -109,7 +136,7 @@ export function ProductTable({
         {seat ? (
           <div className="card card-tight stack" style={{ ['--gap' as string]: '12px' }}>
             <SeatBrief seat={seat} funded={funded} />
-            {picked?.spun ? <p className="tiny muted">The bottle chose this seat. Take it and finish the take for a spin bonus of +5 XP.</p> : null}
+            {picked?.spun ? <p className="tiny muted">The bottle chose this seat. Take it and finish the take for a spin bonus.</p> : null}
             {blocked ? (
               <p className="small">
                 {blocked.text}{' '}
@@ -120,14 +147,17 @@ export function ProductTable({
                 ) : null}
               </p>
             ) : (
-              <form action={action} className="row row-wrap">
+              <form action={action} className="stack" style={{ ['--gap' as string]: '12px' }}>
                 <input type="hidden" name="seatId" value={seat.id} />
                 <input type="hidden" name="viaSpin" value={picked?.spun ? '1' : '0'} />
                 <input type="hidden" name="back" value={back} />
-                <ClaimButton label="Take this seat" />
-                <button type="button" className="btn btn-ghost" onClick={() => setPicked(null)}>
-                  Not this one
-                </button>
+                <SeatTerms seat={seat} funded={funded} />
+                <div className="row row-wrap">
+                  <ClaimButton label="Accept the terms and take this seat" />
+                  <button type="button" className="btn btn-ghost" onClick={() => setPicked(null)}>
+                    Not this one
+                  </button>
+                </div>
               </form>
             )}
             {state.error ? <p className="notice notice-bad small">{state.error}</p> : null}
@@ -204,11 +234,12 @@ export function SpinRoulette({ tables, claim, signedIn }: { tables: SpinTable[];
           <SeatBrief seat={seat} funded={table.funded} />
           <div className="row row-wrap">
             {signedIn ? (
-              <form action={action}>
+              <form action={action} className="stack" style={{ ['--gap' as string]: '12px' }}>
                 <input type="hidden" name="seatId" value={seat.id} />
                 <input type="hidden" name="viaSpin" value="1" />
                 <input type="hidden" name="back" value="/spin" />
-                <ClaimButton label="Take this seat (+5 XP bonus)" />
+                <SeatTerms seat={seat} funded={table.funded} />
+                <ClaimButton label="Accept the terms and take this seat" />
               </form>
             ) : (
               <Link className="btn btn-ember" href="/signup?next=/spin">

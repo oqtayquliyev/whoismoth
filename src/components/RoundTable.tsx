@@ -3,8 +3,9 @@
 // Spinning the bottle picks an open seat. Pure presentation plus a small hook;
 // claiming is done by the server action passed in by the page.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ROLES, money, type RoleKey } from '@/lib/roles.ts';
+import { ROLES, money, type EvidenceKey, type ModeKey, type RoleKey } from '@/lib/roles.ts';
 import { colorFor, initials } from './ui.tsx';
+import { PortraitArt, photoFor } from './Portrait.tsx';
 
 export interface TableSeat {
   id: string;
@@ -14,10 +15,18 @@ export interface TableSeat {
   rewardCents: number;
   mine?: boolean;
   top?: boolean;
+  /** Name of the person sitting here; shown as a portrait card when the table uses portraits. */
+  person?: string;
+  /** True when public/people has a photo for this person (checked on the server). */
+  photo?: boolean;
+  /** The terms a reviewer accepts when taking this seat. */
+  terms?: { mode: ModeKey; evidence: EvidenceKey; criteria: string; deadline: string };
 }
 
 const C = 230; // centre of the 460×460 view box
 const SEAT_R = 31;
+const CARD_W = 60;
+const CARD_H = 72;
 const RING = 166;
 const SPIN_MS = 3200;
 
@@ -61,12 +70,18 @@ export function RoundTableSvg({
   lit,
   onSeat,
   label = 'Review table',
+  portraits = false,
+  idPrefix = 'rt',
 }: {
   seats: TableSeat[];
   rotation: number;
   lit: number | null;
   onSeat?: (i: number) => void;
   label?: string;
+  /** Draw each seat as a portrait card of the person sitting there. */
+  portraits?: boolean;
+  /** Unique per table on a page (clip-path ids). */
+  idPrefix?: string;
 }) {
   const n = seats.length;
   return (
@@ -104,6 +119,7 @@ export function RoundTableSvg({
           const role = ROLES[s.role];
           const can = Boolean(onSeat && s.open);
           const isLit = lit === i;
+          const half = portraits && s.person ? CARD_H / 2 : SEAT_R;
           return (
             <g
               key={s.id}
@@ -114,8 +130,22 @@ export function RoundTableSvg({
               role={can ? 'button' : undefined}
               aria-label={`${role.name} seat, ${s.open ? 'open' : `taken by ${s.judgeName ?? 'someone'}`}${s.rewardCents ? `, ${money(s.rewardCents)}` : ''}`}
             >
-              {isLit ? <circle cx={x} cy={y} r={SEAT_R + 12} fill={role.color} opacity=".14" /> : null}
-              {s.open ? (
+              {isLit ? <circle cx={x} cy={y} r={half + 12} fill={role.color} opacity=".14" /> : null}
+              {portraits && s.person ? (
+                <>
+                  <clipPath id={`${idPrefix}-clip-${i}`}>
+                    <rect x={x - CARD_W / 2} y={y - CARD_H / 2} width={CARD_W} height={CARD_H} rx="12" />
+                  </clipPath>
+                  <rect x={x - CARD_W / 2} y={y - CARD_H / 2 + 3} width={CARD_W} height={CARD_H} rx="12" fill="rgba(27,26,33,.12)" />
+                  <g clipPath={`url(#${idPrefix}-clip-${i})`}>
+                    <g transform={`translate(${x - CARD_W / 2} ${y - CARD_H / 2}) scale(${CARD_W / 100})`}>
+                      <PortraitArt seed={s.person} />
+                    </g>
+                    {s.photo ? <image href={photoFor(s.person)} x={x - CARD_W / 2} y={y - CARD_H / 2} width={CARD_W} height={CARD_H} preserveAspectRatio="xMidYMin slice" /> : null}
+                  </g>
+                  <rect className="ring" x={x - CARD_W / 2} y={y - CARD_H / 2} width={CARD_W} height={CARD_H} rx="12" fill="none" stroke={role.color} strokeWidth="3.5" />
+                </>
+              ) : s.open ? (
                 <>
                   <circle className="ring" cx={x} cy={y} r={SEAT_R} fill="#fff" stroke={role.color} strokeWidth="2.5" strokeDasharray={isLit ? undefined : '5 5'} />
                   <text x={x} y={y + 6} textAnchor="middle" fill={role.color} style={{ fontFamily: 'var(--display)', fontWeight: 800, fontSize: 19 }}>
@@ -136,11 +166,11 @@ export function RoundTableSvg({
                   <path d="M-2 -6h4M-1.6 -6v3.2L-3.6 -0.4V6h7.2v-6.4L1.6 -2.8V-6" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinejoin="round" />
                 </g>
               ) : null}
-              <text className="rt-label" x={x} y={y < C - 100 ? y - SEAT_R - 26 : y + SEAT_R + 19} textAnchor="middle" fill="#1b1a21">
+              <text className="rt-label" x={x} y={y < C - 100 ? y - half - 26 : y + half + 19} textAnchor="middle" fill="#1b1a21">
                 {role.name}
               </text>
-              <text className="rt-sub" x={x} y={y < C - 100 ? y - SEAT_R - 10 : y + SEAT_R + 35} textAnchor="middle" fill={s.mine ? '#e0430b' : '#737785'}>
-                {s.mine ? 'Your seat' : s.open ? (s.rewardCents ? `${money(s.rewardCents)} · open` : 'Open') : (s.judgeName ?? 'Taken').split(' ')[0]}
+              <text className="rt-sub" x={x} y={y < C - 100 ? y - half - 10 : y + half + 35} textAnchor="middle" fill={s.mine ? '#e0430b' : '#737785'}>
+                {s.mine ? 'Your seat' : portraits && s.person ? `${s.person.split(' ')[0]}${s.rewardCents ? ` · ${money(s.rewardCents)}` : ''}` : s.open ? (s.rewardCents ? `${money(s.rewardCents)} · open` : 'Open') : (s.judgeName ?? 'Taken').split(' ')[0]}
               </text>
             </g>
           );

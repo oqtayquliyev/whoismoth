@@ -1,7 +1,7 @@
 'use client';
 import { useActionState, useState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { CATEGORIES, DEFAULT_TABLE, ROLES, ROLE_KEYS, STAGES, money, type RoleKey } from '@/lib/roles.ts';
+import { CATEGORIES, DEFAULT_MODE, DEFAULT_TABLE, EVIDENCE, EVIDENCE_KEYS, GOALS, MODES, MODE_KEYS, PERSPECTIVES, PERSPECTIVE_OF, ROLES, ROLE_KEYS, STAGES, defaultEvidence, money, type EvidenceKey, type ModeKey, type RoleKey } from '@/lib/roles.ts';
 import { createTableAction } from '@/app/actions/tables.ts';
 import { RoundTableSvg } from './RoundTable.tsx';
 
@@ -20,7 +20,7 @@ interface Draft {
   competitors: string;
   testScope: string;
   deadlineDays: number;
-  seats: { role: RoleKey; dollars: string }[];
+  seats: { role: RoleKey; dollars: string; mode: ModeKey; evidence: EvidenceKey; criteria: string }[];
 }
 
 function Publish() {
@@ -35,6 +35,7 @@ function Publish() {
 export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { paidAllowed: boolean; minCents: number; maxCents: number; feePercent: number }) {
   const [step, setStep] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
+  const [goal, setGoal] = useState<string | null>(null);
   const [d, setD] = useState<Draft>({
     name: '',
     tagline: '',
@@ -48,11 +49,18 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
     competitors: '',
     testScope: '',
     deadlineDays: 7,
-    seats: DEFAULT_TABLE.map((role) => ({ role, dollars: '0' })),
+    seats: DEFAULT_TABLE.map((role) => ({ role, dollars: '0', mode: DEFAULT_MODE, evidence: defaultEvidence(role), criteria: '' })),
   });
   const [state, action] = useActionState(createTableAction, {});
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const setSeat = (i: number, patch: Partial<Draft['seats'][number]>) => setD((x) => ({ ...x, seats: x.seats.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
+
+  const applyGoal = (key: string) => {
+    const g = GOALS.find((x) => x.key === key);
+    if (!g) return;
+    setGoal(key);
+    setD((x) => ({ ...x, seats: x.seats.map((s, i) => ({ ...s, role: g.roles[i], evidence: defaultEvidence(g.roles[i]) })) }));
+  };
 
   const cents = d.seats.map((s) => Math.round((Number(s.dollars) || 0) * 100));
   const pool = cents.reduce((a, b) => a + b, 0);
@@ -101,7 +109,7 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
     competitors: d.competitors,
     testScope: d.testScope,
     deadlineDays: d.deadlineDays,
-    seats: d.seats.map((s, i) => ({ role: s.role, rewardCents: cents[i] })),
+    seats: d.seats.map((s, i) => ({ role: s.role, rewardCents: cents[i], mode: s.mode, evidence: s.evidence, criteria: s.criteria })),
   });
 
   return (
@@ -183,7 +191,18 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
           <legend className="h2" style={{ marginBottom: 2 }}>
             Choose your five seats
           </legend>
-          <p className="muted small">Any mix works, including two of the same role. Leave a reward at $0 for a free seat that earns reviewers XP only.</p>
+          <div className="field">
+            <span className="label">What do you want to find out?</span>
+            <div className="chips" role="radiogroup" aria-label="What you want to find out">
+              {GOALS.map((g) => (
+                <button key={g.key} type="button" className="chip" role="radio" aria-checked={goal === g.key} aria-pressed={goal === g.key} onClick={() => applyGoal(g.key)}>
+                  {g.label}
+                </button>
+              ))}
+            </div>
+            <span className="hint">We suggest the five seats that fit. You can change any of them below.</span>
+          </div>
+          <p className="muted small">Any mix works, including two of the same role. Each seat says how the reviewer may use AI and what evidence you need. Reviewers see these terms before they accept, and they cannot change afterwards. Leave a reward at $0 for a free practice seat.</p>
           <div className="seat-pick">
             {d.seats.map((s, i) => (
               <div className="seat-slot stack" key={i} style={{ ['--gap' as string]: '8px', borderTop: `3px solid ${ROLES[s.role].color}` }}>
@@ -198,8 +217,42 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
                   </select>
                 </label>
                 <p className="tiny" style={{ color: 'var(--ink-2)', minHeight: 36 }}>
-                  {ROLES[s.role].asks}
+                  <b style={{ color: PERSPECTIVES[PERSPECTIVE_OF[s.role]].color }}>{PERSPECTIVES[PERSPECTIVE_OF[s.role]].name}.</b> {ROLES[s.role].asks}
                 </p>
+                <label>
+                  <span className="sr-only">Seat {i + 1} contribution mode</span>
+                  <select className="select" value={s.mode} onChange={(e) => setSeat(i, { mode: e.target.value as ModeKey })} title={MODES[s.mode].rule}>
+                    {MODE_KEYS.map((m) => (
+                      <option key={m} value={m}>
+                        {MODES[m].name}
+                        {m === DEFAULT_MODE ? ' (recommended)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span className="sr-only">Seat {i + 1} evidence</span>
+                  <select className="select" value={s.evidence} onChange={(e) => setSeat(i, { evidence: e.target.value as EvidenceKey })} title={EVIDENCE[s.evidence].detail}>
+                    {EVIDENCE_KEYS.map((k) => (
+                      <option key={k} value={k}>
+                        Evidence: {EVIDENCE[k].name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <details>
+                  <summary className="tiny strong" style={{ cursor: 'pointer' }}>
+                    Acceptance criteria{s.criteria ? ' ✓' : ''}
+                  </summary>
+                  <textarea
+                    className="textarea"
+                    value={s.criteria}
+                    onChange={(e) => setSeat(i, { criteria: e.target.value.slice(0, 600) })}
+                    placeholder="What must this take contain to be approved? e.g. answer my main question and list three specific findings."
+                    style={{ minHeight: 80, marginTop: 6 }}
+                    aria-label={`Seat ${i + 1} acceptance criteria`}
+                  />
+                </details>
                 <label className="money-input">
                   <span aria-hidden="true">$</span>
                   <input
@@ -214,7 +267,7 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
               </div>
             ))}
           </div>
-          {!paidAllowed ? <p className="notice small">Paid seats are not available on this server yet, so every seat is free. Reviewers still earn XP and reputation.</p> : <p className="tiny muted">Paid seats: {money(minCents)}–{money(maxCents)} each.</p>}
+          {!paidAllowed ? <p className="notice small">Paid seats are not available on this server yet, so every seat is free. Reviewers still build reputation.</p> : <p className="tiny muted">Paid seats: {money(minCents)}–{money(maxCents)} each.</p>}
           <div className="card card-mist">
             <RoundTableSvg
               seats={d.seats.map((s, i) => ({ id: `p${i}`, role: s.role, open: true, judgeName: null, rewardCents: cents[i] }))}
@@ -242,6 +295,8 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
                 <tr>
                   <th>Seat</th>
                   <th>Delivers</th>
+                  <th>AI use</th>
+                  <th>Evidence</th>
                   <th className="r">Time</th>
                   <th className="r">Reward</th>
                 </tr>
@@ -256,6 +311,8 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent }: { 
                       </span>
                     </td>
                     <td className="small">{ROLES[s.role].deliverable}</td>
+                    <td className="small">{MODES[s.mode].short}</td>
+                    <td className="small">{EVIDENCE[s.evidence].name}</td>
                     <td className="r num small">~{ROLES[s.role].minutes}m</td>
                     <td className="r num">{cents[i] ? money(cents[i]) : 'Free'}</td>
                   </tr>

@@ -1,7 +1,7 @@
 // The seats a creator can put at their table. Five seats per table; each seat
 // is one role. Pure data, safe to import from client components.
 
-export type RoleKey = 'designer' | 'copywriter' | 'analyst' | 'breaker' | 'human' | 'developer' | 'marketer' | 'investor';
+export type RoleKey = 'designer' | 'copywriter' | 'analyst' | 'breaker' | 'human' | 'developer' | 'marketer' | 'investor' | 'user' | 'tester' | 'humanizer';
 
 export interface Role {
   key: RoleKey;
@@ -137,6 +137,51 @@ export const ROLES: Record<RoleKey, Role> = {
       suggestionHint: 'A number, a customer, or a proof point.',
     },
   },
+  user: {
+    key: 'user',
+    name: 'User',
+    asks: 'Does it fit into my day?',
+    looksAt: ['Daily workflow fit', 'Setup effort', 'Missing features', 'Compared with what I use now', 'Pricing for my situation', 'What I would tell a colleague'],
+    deliverable: 'A week-in-the-life account: what you would use, what you would skip and what would make you switch.',
+    minutes: 30,
+    color: '#E8590C',
+    form: {
+      works: 'What fits my routine',
+      fixes: 'What gets in my way, biggest first',
+      suggestion: 'The one feature I would ask for',
+      suggestionHint: 'Describe the moment you needed it.',
+    },
+  },
+  tester: {
+    key: 'tester',
+    name: 'Tester',
+    asks: 'Does it do what it says?',
+    looksAt: ['Core flows end to end', 'Test cases and coverage', 'Cross-device and browser checks', 'Forms and validation', 'Regression risks', 'Release readiness'],
+    deliverable: 'A test report: cases run, pass/fail, devices used and a go/no-go note.',
+    minutes: 40,
+    color: '#7048E8',
+    form: {
+      works: 'Flows that passed',
+      fixes: 'Failed cases: device, steps and expected vs actual',
+      suggestion: 'The test I would automate first',
+      suggestionHint: 'Only test what the creator authorized.',
+    },
+  },
+  humanizer: {
+    key: 'humanizer',
+    name: 'Humanizer',
+    asks: 'Does it sound like a person wrote it?',
+    looksAt: ['AI-sounding phrases', 'Rhythm and warmth', 'Brand voice', 'Emails and chat replies', 'Empty filler', 'Trust'],
+    deliverable: 'Line-by-line rewrites that keep the meaning and lose the robotic tone.',
+    minutes: 20,
+    color: '#C2255C',
+    form: {
+      works: 'Lines that already sound human',
+      fixes: 'Lines that read as machine-written, with your rewrite',
+      suggestion: 'The one rule for the voice guide',
+      suggestionHint: 'For example: never open with “I hope this finds you well”.',
+    },
+  },
 };
 
 export const ROLE_KEYS = Object.keys(ROLES) as RoleKey[];
@@ -195,6 +240,98 @@ export const XP = {
   topTake: 25,
   spinBonus: 5,
 } as const;
+
+// ---------- Perspectives, contribution modes, evidence ----------
+
+export type PerspectiveKey = 'experience' | 'clarity' | 'function' | 'business' | 'human';
+
+/** The five categories of judgment. Roles are how a perspective is filled; they are not registration types. */
+export const PERSPECTIVES: Record<PerspectiveKey, { name: string; asks: string; color: string }> = {
+  experience: { name: 'Experience', asks: 'How does it feel and function for the people using it?', color: '#D6408B' },
+  clarity: { name: 'Clarity and communication', asks: 'Do people understand the value, believe it and know what to do next?', color: '#D99300' },
+  function: { name: 'Function and reliability', asks: 'Does it work reliably under the conditions it claims to support?', color: '#2B2D31' },
+  business: { name: 'Business and market', asks: 'Does it make sense commercially?', color: '#3B5BDB' },
+  human: { name: 'Human reality', asks: 'Does it fit what people actually need, expect and do?', color: '#1F9D63' },
+};
+
+export const PERSPECTIVE_OF: Record<RoleKey, PerspectiveKey> = {
+  designer: 'experience',
+  copywriter: 'clarity',
+  humanizer: 'clarity',
+  marketer: 'clarity',
+  developer: 'function',
+  tester: 'function',
+  breaker: 'function',
+  analyst: 'business',
+  investor: 'business',
+  human: 'human',
+  user: 'human',
+};
+
+/** "What do you want to find out?" → the seats we suggest. Creators can change every seat afterwards. */
+export const GOALS: { key: string; label: string; roles: RoleKey[] }[] = [
+  { key: 'confusion', label: 'Understand what confuses people', roles: ['designer', 'user', 'human', 'copywriter', 'tester'] },
+  { key: 'technical', label: 'Find technical problems', roles: ['tester', 'breaker', 'developer', 'designer', 'user'] },
+  { key: 'conversion', label: 'Improve conversion', roles: ['copywriter', 'designer', 'marketer', 'human', 'analyst'] },
+  { key: 'business', label: 'Challenge business assumptions', roles: ['analyst', 'investor', 'marketer', 'user', 'human'] },
+  { key: 'audience', label: 'Hear from the target audience', roles: ['user', 'human', 'user', 'human', 'copywriter'] },
+  { key: 'ai', label: 'Assess AI-generated outputs', roles: ['humanizer', 'copywriter', 'human', 'tester', 'user'] },
+  { key: 'balanced', label: 'A bit of everything', roles: ['designer', 'copywriter', 'analyst', 'breaker', 'human'] },
+];
+
+export type ModeKey = 'human_only' | 'human_led' | 'collab';
+
+export const MODES: Record<ModeKey, { name: string; short: string; rule: string; useWhen: string }> = {
+  human_only: {
+    name: 'Human-only judgment',
+    short: 'No AI',
+    rule: 'You do the work and write your own conclusions. AI-generated analysis or answers are not allowed for the core submission.',
+    useWhen: 'The task needs independent human observation or judgment.',
+  },
+  human_led: {
+    name: 'Human-led, AI-assisted',
+    short: 'AI for editing only',
+    rule: 'You do the work and form your own conclusions. AI may help with grammar, formatting or organization, but must not replace the evaluation itself. You disclose any AI help.',
+    useWhen: 'Recommended default for general product reviews.',
+  },
+  collab: {
+    name: 'Human and AI collaboration',
+    short: 'AI allowed',
+    rule: 'AI use is allowed or required. You disclose what you and the AI each contributed and explain how you checked the result.',
+    useWhen: 'AI product evaluation, prompt testing, benchmarking, human-versus-AI comparisons.',
+  },
+};
+export const MODE_KEYS = Object.keys(MODES) as ModeKey[];
+export const DEFAULT_MODE: ModeKey = 'human_led';
+export function isMode(v: unknown): v is ModeKey {
+  return typeof v === 'string' && (MODE_KEYS as string[]).includes(v);
+}
+
+export type EvidenceKey = 'none' | 'link' | 'steps' | 'both';
+export const EVIDENCE: Record<EvidenceKey, { name: string; detail: string }> = {
+  none: { name: 'Structured answers only', detail: 'No attachment needed. Your observations and findings are the evidence.' },
+  link: { name: 'A link', detail: 'A screenshot, recording, document or page that shows what you saw.' },
+  steps: { name: 'Step-by-step notes', detail: 'What you did, in order, and what happened at each step.' },
+  both: { name: 'A link and step-by-step notes', detail: 'Both of the above.' },
+};
+export const EVIDENCE_KEYS = Object.keys(EVIDENCE) as EvidenceKey[];
+export function isEvidence(v: unknown): v is EvidenceKey {
+  return typeof v === 'string' && (EVIDENCE_KEYS as string[]).includes(v);
+}
+
+/** Proportional defaults: only hands-on seats need more than their own structured answers. */
+export function defaultEvidence(role: RoleKey): EvidenceKey {
+  if (role === 'breaker' || role === 'tester') return 'both';
+  if (role === 'developer') return 'link';
+  return 'none';
+}
+
+export type AiUse = 'none' | 'editing' | 'collab';
+export const AI_USE: Record<AiUse, string> = {
+  none: 'I did not use AI for this take',
+  editing: 'I used AI only for grammar, formatting or organization',
+  collab: 'I worked with AI and describe our roles below',
+};
 
 export function money(cents: number): string {
   const v = cents / 100;

@@ -1,19 +1,25 @@
 import Link from 'next/link';
+import { hasPhoto } from '@/lib/photos.ts';
 import { listTables, upvotedSet } from '@/lib/tables.ts';
 import { currentUser } from '@/lib/session.ts';
-import { CATEGORIES, DEFAULT_TABLE, ROLES } from '@/lib/roles.ts';
+import { CATEGORIES, DEFAULT_TABLE, ROLES, ROLE_KEYS } from '@/lib/roles.ts';
 import { TableRow } from '@/components/TableRow.tsx';
 import { Sidebar } from '@/components/Sidebar.tsx';
 import { HeroTable } from '@/components/TableSpinners.tsx';
+import { Showcase } from '@/components/Showcase.tsx';
 
 export const dynamic = 'force-dynamic';
 
+const HERO_PEOPLE = ['Mira Okafor', 'Theo Lind', 'Carmen Ruiz', 'Dev Malhotra', 'Josh Whitaker'];
+const HERO_REWARDS = [2500, 1500, 3000, 2000, 1000];
 const DEMO = DEFAULT_TABLE.map((role, i) => ({
   id: `demo-${i}`,
   role,
-  open: i !== 0 && i !== 3,
-  judgeName: i === 0 ? 'Mira Okafor' : i === 3 ? 'Theo Lind' : null,
-  rewardCents: i === 2 ? 1500 : i === 4 ? 800 : 0,
+  open: true,
+  judgeName: HERO_PEOPLE[i],
+  person: HERO_PEOPLE[i],
+  photo: hasPhoto(HERO_PEOPLE[i]),
+  rewardCents: HERO_REWARDS[i],
 }));
 
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -39,9 +45,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           <div className="wrap hero-in">
             <div>
               <h1 className="h1">Put your product on the table.</h1>
-              <p className="lead" style={{ marginTop: 18 }}>
-                Pick five seats: a designer, a copywriter, a business analyst, a breaker, a real human. People pull up a chair and tell you what
-                they actually think.
+              <p className="hero-sub">Five seats. Five perspectives. Honest takes.</p>
+              <p className="lead" style={{ marginTop: 14 }}>
+                You built something. Now find out what other people see. Invite a designer, a tester, a copywriter, or someone who has never heard of you,
+                and pay them in USD for telling you the truth.
               </p>
               <div className="hero-cta">
                 <Link href="/submit" className="btn btn-ember btn-lg">
@@ -51,8 +58,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                   Take a seat
                 </Link>
               </div>
-              <div className="seat-legend" aria-label="Default seats">
-                {DEFAULT_TABLE.map((r) => (
+              <div className="seat-legend" aria-label="Seats you can fill">
+                {ROLE_KEYS.map((r) => (
                   <span key={r}>
                     <span className="role-dot" style={{ background: ROLES[r].color }} />
                     {ROLES[r].name}
@@ -67,9 +74,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
       <div className="wrap section grid-main">
         <section aria-labelledby="list-title">
+          {!q && !category ? <Showcase /> : null}
           <div className="row spread row-wrap" style={{ marginBottom: 12 }}>
             <h2 id="list-title" className="list-title">
-              {q ? `Tables matching “${q}”` : category ? `${category} tables` : 'Tables open today'}
+              {q ? `Tables matching “${q}”` : category ? `${category} tables` : 'Fresh from the community'}
             </h2>
             <nav className="row" style={{ ['--gap' as string]: '4px' }} aria-label="Sort">
               <Link className="chip" aria-current={sort === 'top' ? 'page' : undefined} href={href({ sort: undefined })}>
@@ -96,17 +104,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                 <TableRow key={t.product.id} card={t} rank={sort === 'top' && !q ? i + 1 : undefined} upvoted={votes.has(t.product.id)} back={back} />
               ))}
             </div>
-          ) : (
+          ) : q || category ? (
             <div className="empty" style={{ marginTop: 16 }}>
-              <h3 className="h3">{q || category ? 'No open tables match' : 'The room is empty'}</h3>
-              <p className="small">{q || category ? 'Try another search or category.' : 'Be the first: put your product on the table and pick your five seats.'}</p>
+              <h3 className="h3">No open tables match</h3>
+              <p className="small">Try another search or category.</p>
               <p style={{ marginTop: 14 }}>
                 <Link className="btn btn-ember" href="/submit">
                   Put a product on the table
                 </Link>
               </p>
             </div>
-          )}
+          ) : null}
         </section>
         <Sidebar />
       </div>

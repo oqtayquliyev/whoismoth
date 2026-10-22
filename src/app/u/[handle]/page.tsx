@@ -1,3 +1,4 @@
+import { contributionStats } from '@/lib/protocol.ts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -18,6 +19,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
   const p = await getProfileByHandle((await params).handle);
   if (!p) notFound();
   const rep = await reputation(p.id);
+  const stats = await contributionStats(p.id);
   const rank = rankFor(rep.xp);
   const prevMin = [0, 30, 100, 250, 600].filter((m) => m <= rep.xp).pop() ?? 0;
   const pct = rank.next ? Math.round(((rep.xp - prevMin) / (rank.next.at - prevMin)) * 100) : 100;
@@ -65,6 +67,25 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
             <i style={{ width: `${pct}%` }} />
           </div>
           <p className="tiny muted">{rank.next ? `${rank.next.at - rep.xp} XP to ${rank.next.name}` : 'Top rank reached'}</p>
+        </section>
+
+        <section className="card stack" style={{ ['--gap' as string]: '8px' }}>
+          <h2 className="h3">Contribution and review quality</h2>
+          <p className="tiny muted">Kept separate: whether the work was done, and how useful it was. Neither depends on whether creators agreed with the opinion.</p>
+          <div className="summary-row small">
+            <span>Takes submitted</span>
+            <b className="num">{stats.submitted}</b>
+          </div>
+          <div className="summary-row small">
+            <span>Confirmed integrity violations</span>
+            <b className="num">{stats.confirmedViolations}</b>
+          </div>
+          <div className="summary-row small">
+            <span>Creator rubric ({stats.rated} rated)</span>
+            <span className="num">
+              {stats.rated ? `relevance ${stats.avg.relevance ?? '–'} · specific ${stats.avg.specific ?? '–'} · actionable ${stats.avg.actionable ?? '–'} · evidence ${stats.avg.evidence ?? '–'} (of 5)` : 'No ratings yet'}
+            </span>
+          </div>
         </section>
 
         <section>

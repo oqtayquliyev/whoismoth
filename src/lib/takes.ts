@@ -8,6 +8,7 @@ import { ROLES, XP, type RoleKey } from './roles.ts';
 import { notify } from './notify.ts';
 import { audit } from './audit.ts';
 import { cleanUrl, getProduct, AUTO_APPROVE_MS, type SeatRow } from './tables.ts';
+import { logEvent, protocolError, queueFollowup, runChecks, saveRatings, type Ratings } from './protocol.ts';
 
 export const MAX_REVISIONS = 2;
 
@@ -26,6 +27,13 @@ export interface TakeRow {
   content_hash: string | null;
   flags: string;
   version: number;
+  observations: string;
+  ai_use: 'none' | 'editing' | 'collab';
+  ai_note: string;
+  q_relevance: number | null;
+  q_specific: number | null;
+  q_actionable: number | null;
+  q_evidence: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -39,6 +47,9 @@ export interface TakeInput {
   basis: unknown;
   evidenceUrl: unknown;
   coi: unknown;
+  observations?: unknown;
+  aiUse?: unknown;
+  aiNote?: unknown;
 }
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\r\n/g, '\n').trim().slice(0, max) : '');
@@ -75,6 +86,9 @@ export async function saveTake(userId: string, seatId: string, input: TakeInput,
   const evidenceRaw = str(input.evidenceUrl, 300);
   const evidence = evidenceRaw ? cleanUrl(evidenceRaw) : '';
   if (evidence === null) return { ok: false, error: 'The evidence link is not a valid URL.' };
+  const observations = str(input.observations, 3000);
+  const aiUse = input.aiUse === 'editing' || input.aiUse === 'collab' ? input.aiUse : 'none';
+  const aiNote = str(input.aiNote, 800);
   const coi = input.coi === true || input.coi === 'on' || input.coi === '1' || input.coi === 'true';
 
   if (submit) {
@@ -93,30 +107,45 @@ export async function saveTake(userId: string, seatId: string, input: TakeInput,
     if (seat.status !== 'taken' && seat.status !== 'revision') return { ok: false as const, error: 'This take can no longer be edited.' };
     const p = await getProduct(seat.product_id, db);
     if (!p || (p.status !== 'open' && p.status !== 'closed')) return { ok: false as const, error: 'This table is not accepting takes.' };
+    if (submit) {
+      const rule = protocolError(seat, { observations, aiUse, aiNote, evidenceUrl: evidence ?? '' });
+      if (rule) return { ok: false as const, error: rule };
+    }
 
     const hash = sha256(normalizeForHash(t));
     const flags: string[] = [];
+    const isLow = lowEffort(t);
     if (submit) {
       const dup = await db.get('SELECT 1 AS x FROM takes WHERE content_hash = ? AND seat_id <> ? AND LENGTH(fixes) > 0', [hash, seatId]);
       if (dup) flags.push('duplicate');
-      if (lowEffort(t)) flags.push('low_effort');
+      if (isLow) flags.push('low_effort');
     }
     const existing = await db.get<{ id: string; version: number }>('SELECT id, version FROM takes WHERE seat_id = ?', [seatId]);
     const version = (existing?.version ?? 0) + (submit ? 1 : 0);
     if (existing) {
       await db.run(
         `UPDATE takes SET headline = ?, works = ?, fixes = ?, suggestion = ?, score = ?, basis = ?, evidence_url = ?, coi_declared = ?,
-         content_hash = ?, flags = ?, version = ?, updated_at = ? WHERE id = ?`,
-        [t.headline, t.works, t.fixes, t.suggestion, score, basis, evidence, coi ? 1 : 0, hash, flags.join(','), version, nowIso(now), existing.id],
+         content_hash = ?, flags = ?, version = ?, observations = ?, ai_use = ?, ai_note = ?, updated_at = ? WHERE id = ?`,
+        [t.headline, t.works, t.fixes, t.suggestion, score, basis, evidence, coi ? 1 : 0, hash, flags.join(','), version, observations, aiUse, aiNote, nowIso(now), existing.id],
       );
     } else {
       await db.run(
-        `INSERT INTO takes (id, seat_id, judge_id, headline, works, fixes, suggestion, score, basis, evidence_url, coi_declared, content_hash, flags, version, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [randomId(), seatId, userId, t.headline, t.works, t.fixes, t.suggestion, score, basis, evidence, coi ? 1 : 0, hash, flags.join(','), version, nowIso(now), nowIso(now)],
+        `INSERT INTO takes (id, seat_id, judge_id, headline, works, fixes, suggestion, score, basis, evidence_url, coi_declared, content_hash, flags, version, observations, ai_use, ai_note, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [randomId(), seatId, userId, t.headline, t.works, t.fixes, t.suggestion, score, basis, evidence, coi ? 1 : 0, hash, flags.join(','), version, observations, aiUse, aiNote, nowIso(now), nowIso(now)],
       );
     }
+    if (!submit) {
+      await logEvent(db, seatId, 'draft_saved', observations.length >= 40 ? (t.fixes ? 'Draft with observations and findings' : 'Draft with observations only') : 'Draft saved', userId, now);
+    }
     if (submit) {
+      const firstSubmission = !seat.submitted_at;
+      const saved = await db.get<TakeRow>('SELECT * FROM takes WHERE seat_id = ?', [seatId]);
+      await logEvent(db, seatId, 'submitted', `Version ${version}; AI use declared: ${aiUse}`, userId, now);
+      if (saved) {
+        await runChecks(db, seat, saved, p, firstSubmission, isLow, now);
+        await queueFollowup(db, seat, t.fixes, now);
+      }
       await db.run("UPDATE seats SET status = 'submitted', submitted_at = ?, hold_expires_at = NULL WHERE id = ?", [nowIso(now), seatId]);
       await notify(p.owner_id, `A ${ROLES[seat.role].name.toLowerCase()} take on ${p.name} is ready for you.`, `/p/${p.slug}#seat-${seat.position}`, db);
     }
@@ -150,6 +179,7 @@ async function approveSeat(db: Db, seat: SeatRow, actorId: string | null, now: D
   const p = await getProduct(seat.product_id, db);
   await db.run("UPDATE seats SET status = 'approved', decided_at = ?, decision_reason = ? WHERE id = ?", [nowIso(now), reason, seat.id]);
   if (!seat.judge_id || !p) return;
+  await logEvent(db, seat.id, 'approved', reason ?? 'Approved by the creator', actorId, now);
   await awardXp(db, seat.judge_id, seat.role, 'approved', XP.approvedTake, seat.id, now);
   if (seat.via_spin) await awardXp(db, seat.judge_id, seat.role, 'spin', XP.spinBonus, seat.id, now);
   if (seat.reward_cents > 0 && p.funded_at) {
@@ -173,7 +203,7 @@ export const REJECT_REASONS = {
 } as const;
 export type RejectReason = keyof typeof REJECT_REASONS;
 
-export type Decision = { kind: 'approve' } | { kind: 'revision'; note: string } | { kind: 'reject'; reason: RejectReason; note: string };
+export type Decision = { kind: 'approve'; ratings?: Ratings } | { kind: 'revision'; note: string } | { kind: 'reject'; reason: RejectReason; note: string };
 
 export async function decideTake(ownerId: string, seatId: string, d: Decision, now = new Date()): Promise<{ ok: true } | { ok: false; error: string }> {
   if (d.kind === 'revision' && d.note.trim().length < 15) return { ok: false, error: 'Tell the reviewer what is missing (at least 15 characters).' };
@@ -186,14 +216,17 @@ export async function decideTake(ownerId: string, seatId: string, d: Decision, n
     if (seat.status !== 'submitted') return { ok: false as const, error: 'This take is not waiting for a decision.' };
     const take = await db.get<{ version: number }>('SELECT version FROM takes WHERE seat_id = ?', [seatId]);
     if (d.kind === 'approve') {
+      if (d.ratings) await saveRatings(db, seatId, d.ratings);
       await approveSeat(db, seat, ownerId, now);
     } else if (d.kind === 'revision') {
       if ((take?.version ?? 1) > MAX_REVISIONS) return { ok: false as const, error: `This take has already been revised ${MAX_REVISIONS} times. Approve or reject it.` };
       await db.run("UPDATE seats SET status = 'revision', decided_at = ?, decision_reason = ? WHERE id = ?", [nowIso(now), d.note.trim().slice(0, 600), seatId]);
+      await logEvent(db, seatId, 'revision_requested', d.note.trim().slice(0, 300), ownerId, now);
       if (seat.judge_id) await notify(seat.judge_id, `${p.name} asked for a revision of your take.`, `/seat/${seatId}`, db);
     } else {
       const text = `${REJECT_REASONS[d.reason]}: ${d.note.trim().slice(0, 600)}`;
       await db.run("UPDATE seats SET status = 'rejected', decided_at = ?, decision_reason = ? WHERE id = ?", [nowIso(now), text, seatId]);
+      await logEvent(db, seatId, 'rejected', text.slice(0, 300), ownerId, now);
       if (seat.judge_id) await notify(seat.judge_id, `Your take on ${p.name} was rejected. You can appeal.`, `/seat/${seatId}`, db);
       await audit('take.rejected', ownerId, { seatId, reason: d.reason }, db);
     }
@@ -244,6 +277,7 @@ export async function appeal(judgeId: string, seatId: string, reason: string, no
       [randomId(), seatId, judgeId, r.slice(0, 1500), nowIso(now)],
     );
     if (!n) return { ok: false as const, error: 'You already appealed this decision.' };
+    await logEvent(db, seatId, 'appealed', r.slice(0, 300), judgeId, now);
     await audit('dispute.opened', judgeId, { seatId }, db);
     return { ok: true as const };
   });
@@ -266,6 +300,7 @@ export async function resolveDispute(adminId: string, disputeId: string, outcome
     } else {
       await notify(d.judge_id, 'Your appeal was reviewed and the rejection stands.', `/seat/${d.seat_id}`, db);
     }
+    await logEvent(db, d.seat_id, 'dispute_resolved', `${outcome === 'overturn' ? 'Rejection overturned' : 'Rejection upheld'}: ${note.trim()}`.slice(0, 300), adminId, now);
     await audit('dispute.resolved', adminId, { disputeId, outcome }, db);
     return { ok: true as const };
   });

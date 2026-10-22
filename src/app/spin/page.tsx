@@ -28,7 +28,7 @@ export default async function SpinPage({ searchParams }: { searchParams: Promise
       name: p.name,
       tagline: p.tagline,
       funded: Boolean(p.funded_at),
-      seats: (seats.get(id) ?? []).map((s) => ({ id: s.id, role: s.role, open: s.status === 'open', judgeName: s.judge_name, rewardCents: s.reward_cents, top: Boolean(s.is_top) })),
+      seats: (seats.get(id) ?? []).map((s) => ({ id: s.id, role: s.role, open: s.status === 'open', judgeName: s.judge_name, rewardCents: s.reward_cents, top: Boolean(s.is_top), terms: { mode: s.mode, evidence: s.evidence_req, criteria: s.criteria, deadline: p.deadline_at } })),
       candidates: byProduct.get(id) ?? [],
     });
   }
