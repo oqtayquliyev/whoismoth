@@ -1,4 +1,5 @@
 import { ROLES, money, type RoleKey } from '@/lib/roles.ts';
+import { BoxIcon, PersonIcon, RoleIcon } from './RoleIcon.tsx';
 import type { SeatStatus, SeatView } from '@/lib/tables.ts';
 
 const PALETTE = ['#FF5A1F', '#3B5BDB', '#1F9D63', '#D6408B', '#6E56CF', '#0E91C9', '#D99300', '#0F8F8B', '#2B2D31'];
@@ -16,16 +17,16 @@ export function initials(name: string): string {
 
 export function Avatar({ name, seed, size = 32 }: { name: string; seed?: string; size?: number }) {
   return (
-    <span className="avatar" style={{ width: size, height: size, background: colorFor(seed ?? name), fontSize: Math.round(size * 0.38) }} aria-hidden="true">
-      {initials(name)}
+    <span className="avatar" style={{ width: size, height: size, color: colorFor(seed ?? name), background: `color-mix(in srgb, ${colorFor(seed ?? name)} 14%, #fff)` }} role="img" aria-label={name}>
+      <PersonIcon size={Math.round(size * 0.58)} />
     </span>
   );
 }
 
 export function Tile({ name, seed, large = false }: { name: string; seed: string; large?: boolean }) {
   return (
-    <span className={`tile${large ? ' tile-lg' : ''}`} style={{ background: colorFor(seed) }} aria-hidden="true">
-      {name.trim()[0]?.toUpperCase() ?? '?'}
+    <span className={`tile${large ? ' tile-lg' : ''}`} style={{ color: colorFor(seed), background: `color-mix(in srgb, ${colorFor(seed)} 14%, #fff)` }} role="img" aria-label={name}>
+      <BoxIcon size={large ? 44 : 26} />
     </span>
   );
 }
@@ -34,7 +35,7 @@ export function RoleBadge({ role, size = 34 }: { role: RoleKey; size?: number })
   const r = ROLES[role];
   return (
     <span className="seat-badge" style={{ background: r.color, width: size, height: size }} aria-hidden="true">
-      {r.name[0]}
+      <RoleIcon role={role} size={Math.round(size * 0.55)} />
     </span>
   );
 }

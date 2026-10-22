@@ -4,7 +4,7 @@
 // claiming is done by the server action passed in by the page.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ROLES, money, type EvidenceKey, type ModeKey, type RoleKey } from '@/lib/roles.ts';
-import { colorFor, initials } from './ui.tsx';
+import { RoleIcon } from './RoleIcon.tsx';
 import { PortraitArt, photoFor } from './Portrait.tsx';
 
 export interface TableSeat {
@@ -193,16 +193,16 @@ export function RoundTableSvg({
               ) : s.open ? (
                 <>
                   <circle className="ring" cx={x} cy={y} r={SEAT_R} fill="#fff" stroke={role.color} strokeWidth="2.5" strokeDasharray={isLit ? undefined : '5 5'} />
-                  <text x={x} y={y + 6} textAnchor="middle" fill={role.color} style={{ fontFamily: 'var(--display)', fontWeight: 800, fontSize: 19 }}>
-                    {role.name[0]}
-                  </text>
+                  <g transform={`translate(${x - 12} ${y - 12})`} color={role.color}>
+                    <RoleIcon role={s.role} size={24} />
+                  </g>
                 </>
               ) : (
                 <>
-                  <circle className="ring" cx={x} cy={y} r={SEAT_R} fill={colorFor(s.judgeName ?? s.id)} stroke={role.color} strokeWidth="4" />
-                  <text x={x} y={y + 5.5} textAnchor="middle" fill="#fff" style={{ fontWeight: 700, fontSize: 16 }}>
-                    {initials(s.judgeName ?? '?')}
-                  </text>
+                  <circle className="ring" cx={x} cy={y} r={SEAT_R} fill={role.color} stroke="#fff" strokeWidth="3" />
+                  <g transform={`translate(${x - 12} ${y - 12})`} color="#fff">
+                    <RoleIcon role={s.role} size={24} />
+                  </g>
                 </>
               )}
               <g transform={`translate(${x + (portraits && s.person ? CARD_W / 2 - 2 : 24)} ${y - (portraits && s.person ? CARD_H / 2 - 2 : 24)})`} aria-hidden="true">
