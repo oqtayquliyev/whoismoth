@@ -25,9 +25,9 @@ export async function sendEmail(e: AppEnv, to: string, subject: string, text: st
 }
 
 export const emails = {
-  verify: (e: AppEnv, token: string) => ({
+  verify: (e: AppEnv, token: string, next = '/') => ({
     subject: 'Confirm your WHOISMOTH email',
-    text: `Confirm your email to start using WHOISMOTH:\n\n${e.appUrl}/verify?token=${token}\n\nThe link works once and expires in 48 hours. If you did not sign up, ignore this email.`,
+    text: `Confirm your email to start using WHOISMOTH:\n\n${e.appUrl}/verify?token=${token}${next !== '/' ? `&next=${encodeURIComponent(next)}` : ''}\n\nThe link works once and expires in 48 hours. If you did not sign up, ignore this email.`,
   }),
   exists: (e: AppEnv) => ({
     subject: 'You already have a WHOISMOTH account',

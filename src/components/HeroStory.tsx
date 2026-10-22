@@ -9,7 +9,6 @@ import { ROLES, ROLE_ORDER, money } from '@/lib/roles.ts';
 import type { HeroScenario } from '@/lib/people.ts';
 import { Portrait } from './Portrait.tsx';
 import { ProductArt } from './ProductArt.tsx';
-import { Flag } from './Flag.tsx';
 
 export type ScenarioWithPhotos = HeroScenario & { photos: boolean[] };
 
@@ -42,25 +41,23 @@ export function HeroStory({ scenarios }: { scenarios: ScenarioWithPhotos[] }) {
   const [phase, setPhase] = useState(0);
   const [which, setWhich] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [still, setStill] = useState(false);
+  const [slow, setSlow] = useState(false);
 
+  // Reduced motion: keep telling the story, but as calm step-by-step changes at a slower pace (CSS removes the movement).
   useEffect(() => {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      setStill(true);
-      setPhase(PH_PAID);
-    }
+    setSlow(Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
   }, []);
 
   useEffect(() => {
-    if (paused || still) return;
+    if (paused) return;
     const t = setTimeout(() => {
       if (phase === PH_PAID) {
         setWhich((w) => (w + 1) % scenarios.length);
         setPhase(0);
       } else setPhase((p) => p + 1);
-    }, HOLD[phase]);
+    }, HOLD[phase] * (slow ? 1.5 : 1));
     return () => clearTimeout(t);
-  }, [phase, paused, still, scenarios.length]);
+  }, [phase, paused, slow, scenarios.length]);
 
   const sc = scenarios[which];
   const total = sc.seats.reduce((a, s) => a + s.cents, 0);
@@ -164,18 +161,9 @@ export function HeroStory({ scenarios }: { scenarios: ScenarioWithPhotos[] }) {
           </li>
         ))}
       </ol>
-      <div className="hs-foot">
-        <span className="hs-flags" aria-hidden="true">
-          {[...new Set(sc.seats.map((s) => s.country))].map((c) => (
-            <Flag key={c} country={c} size={16} />
-          ))}
-        </span>
-        {!still ? (
-          <button type="button" className="hs-pause" onClick={() => setPaused((v) => !v)} aria-pressed={paused}>
-            {paused ? 'Play animation' : 'Pause animation'}
-          </button>
-        ) : null}
-      </div>
+      <button type="button" className="hs-pause" onClick={() => setPaused((v) => !v)} aria-pressed={paused}>
+        {paused ? 'Play animation' : 'Pause animation'}
+      </button>
     </div>
   );
 }

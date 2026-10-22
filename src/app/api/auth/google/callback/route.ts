@@ -5,6 +5,7 @@ import { exchangeGoogleCode, signInWithGoogle, sameState } from '@/lib/auth.ts';
 import { startSession, clientKey } from '@/lib/session.ts';
 import { hitRateLimit } from '@/lib/ratelimit.ts';
 import { audit } from '@/lib/audit.ts';
+import { afterAuthPath } from '@/lib/onboarding.ts';
 
 export const runtime = 'nodejs';
 const OAUTH_COOKIE = process.env.NODE_ENV === 'production' ? '__Host-wm_oauth' : 'wm_oauth';
@@ -30,5 +31,5 @@ export async function GET(req: Request) {
   if (!r.ok) return fail(r.error === 'banned' ? 'banned' : 'google_unverified');
   if (r.created) await audit('user.created', r.userId, { provider: 'google' });
   await startSession(r.userId);
-  return NextResponse.redirect(new URL(r.created ? '/settings?welcome=1' : saved.next || '/', e.appUrl));
+  return NextResponse.redirect(new URL(await afterAuthPath(r.userId, saved.next || '/'), e.appUrl));
 }

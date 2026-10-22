@@ -37,6 +37,9 @@ export interface ProductRow {
   deadline_at: string;
   report_token: string;
   upvote_count: number;
+  visibility: 'public' | 'private';
+  anonymous: number;
+  image_id: string | null;
   created_at: string;
 }
 
@@ -96,6 +99,9 @@ export interface TableInput {
   competitors?: unknown;
   testScope?: unknown;
   deadlineDays?: unknown;
+  visibility?: unknown;
+  anonymous?: unknown;
+  imageId?: unknown;
   seats: SeatInput[];
 }
 
@@ -128,14 +134,18 @@ export function feeFor(poolCents: number, e: AppEnv): number {
 export type CreateResult = { ok: true; id: string; slug: string; needsFunding: boolean } | { ok: false; error: string; field?: string };
 
 export function validateTable(input: TableInput, e: AppEnv, paidAllowed: boolean):
-  | { ok: true; value: Omit<ProductRow, 'id' | 'slug' | 'owner_id' | 'status' | 'funded_at' | 'deadline_at' | 'report_token' | 'upvote_count' | 'created_at'> & { deadlineDays: number; seats: { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string }[] } }
+  | { ok: true; value: Omit<ProductRow, 'id' | 'slug' | 'owner_id' | 'status' | 'funded_at' | 'deadline_at' | 'report_token' | 'upvote_count' | 'created_at' | 'image_id'> & { imageId: string | null } & { deadlineDays: number; seats: { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string }[] } }
   | { ok: false; error: string; field?: string } {
   const name = text(input.name, 1, 60);
   if (!name) return { ok: false, field: 'name', error: 'Give the product a name (up to 60 characters).' };
   const tagline = text(input.tagline, 3, 80);
   if (!tagline) return { ok: false, field: 'tagline', error: 'Add a one-line tagline (3–80 characters).' };
-  const url = cleanUrl(input.url);
-  if (!url) return { ok: false, field: 'url', error: 'Add a working link to the product or prototype.' };
+  const imageId = typeof input.imageId === 'string' && input.imageId ? input.imageId : null;
+  const rawUrl = typeof input.url === 'string' ? input.url.trim() : '';
+  const url = rawUrl ? cleanUrl(rawUrl) : imageId ? '' : null;
+  if (url === null) return { ok: false, field: 'url', error: rawUrl ? 'That link does not look right. Paste the full web address.' : 'Add a link to the product, or upload a screenshot.' };
+  const visibility = input.visibility === 'private' ? 'private' : 'public';
+  const anonymous = input.anonymous === true || input.anonymous === 1 || input.anonymous === 'on' ? 1 : 0;
   const description = text(input.description, 20, 1500);
   if (!description) return { ok: false, field: 'description', error: 'Describe the product in 20–1500 characters.' };
   const category = typeof input.category === 'string' && (CATEGORIES as readonly string[]).includes(input.category) ? input.category : null;
@@ -176,7 +186,7 @@ export function validateTable(input: TableInput, e: AppEnv, paidAllowed: boolean
   if (pool > 0 && !paidAllowed) return { ok: false, field: 'seats', error: 'Paid seats are not available yet. Set every reward to $0 to open a free table.' };
   if (testScope === '' && seats.some((s) => s.role === 'breaker')) {
     // Breakers must know what they may test.
-    return { ok: false, field: 'testScope', error: 'You added a Breaker seat. Say what they are allowed to test.' };
+    return { ok: false, field: 'testScope', error: 'You added a Security tester seat. Say what they are allowed to test.' };
   }
 
   return {
@@ -193,6 +203,9 @@ export function validateTable(input: TableInput, e: AppEnv, paidAllowed: boolean
       instructions,
       competitors,
       test_scope: testScope,
+      visibility,
+      anonymous,
+      imageId,
       reward_pool_cents: pool,
       fee_cents: feeFor(pool, e),
       deadlineDays,
@@ -217,14 +230,19 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
   if (!v.ok) return v;
   const t = v.value;
   return (await getDb()).tx(async (db) => {
+    if (t.imageId) {
+      const up = await db.get<{ id: string }>('SELECT id FROM uploads WHERE id = ? AND owner_id = ? AND attached = 0', [t.imageId, ownerId]);
+      if (!up) return { ok: false as const, field: 'image', error: 'That screenshot is no longer available. Upload it again.' };
+    }
     let slug = slugify(t.name);
     if (await db.get('SELECT 1 AS x FROM products WHERE slug = ?', [slug])) slug = `${slug}-${crypto.randomInt(100, 99999)}`;
     const id = randomId();
     const needsFunding = t.reward_pool_cents > 0;
     await db.run(
       `INSERT INTO products (id, slug, owner_id, name, tagline, url, description, category, audience, stage, question, instructions,
-        competitors, test_scope, status, reward_pool_cents, fee_cents, deadline_at, report_token, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        competitors, test_scope, status, reward_pool_cents, fee_cents, deadline_at, report_token, created_at, updated_at,
+        visibility, anonymous, image_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         slug,
@@ -247,8 +265,12 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
         randomId(24),
         nowIso(now),
         nowIso(now),
+        t.visibility,
+        t.anonymous,
+        t.imageId,
       ],
     );
+    if (t.imageId) await db.run('UPDATE uploads SET attached = 1 WHERE id = ?', [t.imageId]);
     for (let i = 0; i < t.seats.length; i++) {
       await db.run("INSERT INTO seats (id, product_id, position, role, reward_cents, status, mode, evidence_req, criteria) VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?)", [
         randomId(),
@@ -305,7 +327,7 @@ export interface TableCard {
   seats: SeatView[];
 }
 
-export async function listTables(opts: { status?: ProductStatus[]; ownerId?: string; limit?: number; sort?: 'top' | 'new'; category?: string; q?: string } = {}): Promise<TableCard[]> {
+export async function listTables(opts: { status?: ProductStatus[]; ownerId?: string; limit?: number; sort?: 'top' | 'new'; category?: string; q?: string; includePrivate?: boolean } = {}): Promise<TableCard[]> {
   const db = await getDb();
   const where: string[] = [];
   const params: unknown[] = [];
@@ -316,6 +338,8 @@ export async function listTables(opts: { status?: ProductStatus[]; ownerId?: str
     where.push('p.owner_id = ?');
     params.push(opts.ownerId);
   }
+  // Private tables are never listed publicly; owners see their own.
+  if (!opts.ownerId && !opts.includePrivate) where.push("p.visibility = 'public'");
   if (opts.category) {
     where.push('p.category = ?');
     params.push(opts.category);
@@ -442,6 +466,7 @@ export async function spinCandidates(userId: string | null, role: RoleKey | null
     extra += ' AND p.id = ?';
     params.push(productId);
   }
+  extra += " AND p.visibility = 'public'";
   if (userId) {
     extra += ' AND p.owner_id <> ? AND NOT EXISTS (SELECT 1 FROM seats m WHERE m.product_id = p.id AND m.judge_id = ? AND (m.status <> ? OR m.hold_expires_at > ?))';
     params.push(userId, userId, 'taken', nowIso(now));
@@ -471,4 +496,26 @@ export async function setHidden(adminId: string, productId: string, hidden: bool
   const db = await getDb();
   await db.run('UPDATE products SET status = ?, updated_at = ? WHERE id = ?', [hidden ? 'hidden' : 'closed', nowIso(), productId]);
   await audit(hidden ? 'table.hidden' : 'table.unhidden', adminId, { productId });
+}
+
+// ---------- privacy: who may open a table, and what names they see ----------
+
+/** Public tables are open to everyone. Private ones: the owner, admins, people seated there, and people who opened an invite. */
+export async function canViewProduct(p: Pick<ProductRow, 'id' | 'owner_id' | 'visibility'>, viewer: { id: string } | null, isAdminUser: boolean): Promise<boolean> {
+  if (p.visibility === 'public') return true;
+  if (!viewer) return false;
+  if (isAdminUser || viewer.id === p.owner_id) return true;
+  const db = await getDb();
+  const seated = await db.get('SELECT 1 AS x FROM seats WHERE product_id = ? AND judge_id = ?', [p.id, viewer.id]);
+  if (seated) return true;
+  return Boolean(await db.get('SELECT 1 AS x FROM invites WHERE product_id = ? AND accepted_by = ?', [p.id, viewer.id]));
+}
+
+/**
+ * Anonymous tables show "Anonymous <role>" instead of names. The owner, admins and the person
+ * themselves still see the real name, because decisions and payouts need it.
+ */
+export function maskSeats(seats: SeatView[], product: Pick<ProductRow, 'owner_id' | 'anonymous'>, viewerId: string | null, isAdminUser: boolean, roleName: (r: RoleKey) => string): SeatView[] {
+  if (!product.anonymous || isAdminUser || viewerId === product.owner_id) return seats;
+  return seats.map((s) => (s.judge_id && s.judge_id !== viewerId ? { ...s, judge_name: `Anonymous ${roleName(s.role).toLowerCase()}`, judge_handle: null, judge_id: s.judge_id } : s));
 }

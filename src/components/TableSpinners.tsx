@@ -104,6 +104,8 @@ export function ProductTable({
   funded,
   blocked,
   productName,
+  preselect,
+  centerSub,
 }: {
   seats: TableSeat[];
   claim: Claim;
@@ -112,9 +114,14 @@ export function ProductTable({
   /** Why the viewer cannot claim, or null when they can. */
   blocked: { text: string; href?: string; cta?: string } | null;
   productName: string;
+  /** Seat id from an invite link: opens with that seat already chosen. */
+  preselect?: string;
+  /** Price line printed in the middle of the table. */
+  centerSub?: string;
 }) {
   const { rotation, spinning, spinTo } = useBottle(18);
-  const [picked, setPicked] = useState<{ i: number; spun: boolean } | null>(null);
+  const pre = preselect ? seats.findIndex((s) => s.id === preselect && s.open) : -1;
+  const [picked, setPicked] = useState<{ i: number; spun: boolean } | null>(pre >= 0 ? { i: pre, spun: false } : null);
   const [state, action] = useActionState(claim, {});
   const open = seats.map((s, i) => (s.open ? i : -1)).filter((i) => i >= 0);
   const spin = () => {
@@ -126,7 +133,7 @@ export function ProductTable({
   const seat = picked ? seats[picked.i] : null;
   return (
     <div>
-      <RoundTableSvg seats={seats} rotation={rotation} lit={picked?.i ?? null} onSeat={spinning ? undefined : (i) => setPicked({ i, spun: false })} label={`${productName} review table`} />
+      <RoundTableSvg seats={seats} rotation={rotation} lit={picked?.i ?? null} onSeat={spinning ? undefined : (i) => setPicked({ i, spun: false })} label={`${productName} review table`} centerTitle={productName} centerSub={centerSub} />
       <div className="rt-controls" style={{ gap: 10 }}>
         <button className="btn btn-ink" onClick={spin} disabled={spinning || !open.length}>
           <IconBottle /> {open.length ? (spinning ? 'Spinning…' : 'Spin for a seat') : 'Table is full'}

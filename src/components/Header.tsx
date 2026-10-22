@@ -3,6 +3,7 @@ import { currentUser, isAdmin } from '@/lib/session.ts';
 import { unreadCount } from '@/lib/notify.ts';
 import { logoutAction } from '@/app/actions/auth.ts';
 import { MothMark, Wordmark } from './Brand.tsx';
+import { MenuCloser } from './MenuCloser.tsx';
 import { Avatar, IconBell, IconSearch } from './ui.tsx';
 
 export async function Header() {
@@ -10,6 +11,7 @@ export async function Header() {
   const [unread, admin] = user ? await Promise.all([unreadCount(user.id), isAdmin(user)]) : [0, false];
   return (
     <header className="header">
+      <MenuCloser />
       <div className="wrap header-in">
         <Link href="/" className="brand" aria-label="WHOISMOTH home">
           <MothMark size={34} />

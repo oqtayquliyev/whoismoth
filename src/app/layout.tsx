@@ -6,7 +6,7 @@ import { Analytics } from '@vercel/analytics/next';
 
 export const metadata: Metadata = {
   title: { default: 'WHOISMOTH · Five honest takes on your product', template: '%s · WHOISMOTH' },
-  description: 'Put your product on the table. Pick five seats — designer, copywriter, analyst, breaker, real human — and get honest, structured takes from the people who sit down.',
+  description: 'Put your product on the table. Build a small team of five specialists, from a business analyst to a final QA, and get honest, structured takes from the people who sit down.',
 };
 
 export const viewport: Viewport = { themeColor: '#ffffff', colorScheme: 'light' };

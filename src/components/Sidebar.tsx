@@ -61,7 +61,7 @@ export async function Sidebar() {
             <b style={{ color: 'var(--ink)' }}>Put it on the table.</b> Share your site, app, deck or idea and say what you want to learn.
           </li>
           <li>
-            <b style={{ color: 'var(--ink)' }}>Pick who sits down.</b> Designer, tester, copywriter, a regular person. Whoever you need.
+            <b style={{ color: 'var(--ink)' }}>Pick who sits down.</b> Designer, security tester, copywriter, final QA. Whoever you need.
           </li>
           <li>
             <b style={{ color: 'var(--ink)' }}>Set the pay.</b> Every seat has a USD price you can see before anyone starts.

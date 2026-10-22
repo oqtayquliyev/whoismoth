@@ -35,6 +35,26 @@ function seatPos(i: number, n: number) {
   return { x: C + RING * Math.cos(a), y: C + RING * Math.sin(a) };
 }
 
+/** Up to two short lines for the plaque; long names are cut with an ellipsis. */
+function plaqueLines(name: string): string[] {
+  const max = 11;
+  const words = name.trim().split(/\s+/);
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (next.length <= max) cur = next;
+    else {
+      if (cur) lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  const out = lines.slice(0, 2).map((l) => (l.length > max ? `${l.slice(0, max - 1)}…` : l));
+  if (lines.length > 2) out[1] = `${out[1].slice(0, max - 1)}…`;
+  return out;
+}
+
 export function useBottle(initial = 24) {
   const [rotation, setRotation] = useState(initial);
   const [spinning, setSpinning] = useState(false);
@@ -72,6 +92,8 @@ export function RoundTableSvg({
   label = 'Review table',
   portraits = false,
   idPrefix = 'rt',
+  centerTitle,
+  centerSub,
 }: {
   seats: TableSeat[];
   rotation: number;
@@ -82,6 +104,9 @@ export function RoundTableSvg({
   portraits?: boolean;
   /** Unique per table on a page (clip-path ids). */
   idPrefix?: string;
+  /** Task name and price printed on a plaque in the middle of the table. */
+  centerTitle?: string;
+  centerSub?: string;
 }) {
   const n = seats.length;
   return (
@@ -118,6 +143,21 @@ export function RoundTableSvg({
           <rect x={C - 9} y={C - 14} width="18" height="30" rx="4" fill="#fff" opacity=".92" />
           <path d={`M${C - 3} ${C - 52} v-20`} stroke="#fff" strokeOpacity=".55" strokeWidth="3" strokeLinecap="round" />
         </g>
+        {centerTitle ? (
+          <g aria-hidden="true">
+            <circle cx={C} cy={C} r="47" fill="#fffaf2" stroke="#6b3f1c" strokeWidth="3" />
+            {plaqueLines(centerTitle).map((ln, k, a) => (
+              <text key={k} x={C} y={C + (centerSub ? -8 : 4) + (k - (a.length - 1) / 2) * 13} textAnchor="middle" fill="#1b1a21" style={{ fontFamily: 'var(--display)', fontWeight: 800, fontSize: 12 }}>
+                {ln}
+              </text>
+            ))}
+            {centerSub ? (
+              <text x={C} y={C + 26} textAnchor="middle" fill="#e0430b" style={{ fontFamily: 'var(--display)', fontWeight: 800, fontSize: 16 }}>
+                {centerSub}
+              </text>
+            ) : null}
+          </g>
+        ) : null}
         {/* seats */}
         {seats.map((s, i) => {
           const { x, y } = seatPos(i, n);
