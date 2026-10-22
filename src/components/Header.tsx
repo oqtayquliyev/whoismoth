@@ -25,11 +25,8 @@ export async function Header() {
           <input id="q" name="q" placeholder="Search tables" autoComplete="off" />
         </form>
         <nav className="nav" aria-label="Main">
-          <Link className="navlink hide-sm" href="/">
-            Tables
-          </Link>
-          <Link className="navlink hide-sm" href="/spin">
-            Spin
+          <Link className="navlink hide-sm" href="/how-it-works">
+            How it works
           </Link>
           <Link className="navlink hide-sm" href="/leaderboard">
             Leaderboard
@@ -60,6 +57,12 @@ export async function Header() {
                   </Link>
                   <Link href="/spin" className="mobile-only">
                     Spin for a seat
+                  </Link>
+                  <Link href="/how-it-works" className="mobile-only">
+                    How it works
+                  </Link>
+                  <Link href="/leaderboard" className="mobile-only">
+                    Leaderboard
                   </Link>
                   <Link href={`/u/${user.handle}`}>Profile</Link>
                   <Link href="/earnings">Earnings</Link>

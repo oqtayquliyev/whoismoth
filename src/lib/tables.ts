@@ -406,9 +406,9 @@ export async function listTables(opts: { status?: ProductStatus[]; ownerId?: str
     params.push(opts.category);
   }
   if (opts.q) {
-    where.push('(LOWER(p.name) LIKE ? OR LOWER(p.tagline) LIKE ?)');
+    where.push('(LOWER(p.name) LIKE ? OR LOWER(p.tagline) LIKE ? OR LOWER(p.description) LIKE ? OR LOWER(p.category) LIKE ? OR LOWER(p.audience) LIKE ?)');
     const like = `%${opts.q.toLowerCase().replace(/[%_]/g, '')}%`;
-    params.push(like, like);
+    params.push(like, like, like, like, like);
   }
   const seatConds: string[] = ["s.product_id = p.id", "(s.status = 'open' OR (s.status = 'taken' AND s.hold_expires_at <= ?))", 's.skipped_at IS NULL'];
   const seatParams: unknown[] = [nowIso()];
@@ -666,4 +666,11 @@ export async function canViewProduct(p: Pick<ProductRow, 'id' | 'owner_id' | 'vi
 export function maskSeats(seats: SeatView[], product: Pick<ProductRow, 'owner_id' | 'anonymous'>, viewerId: string | null, isAdminUser: boolean, roleName: (r: RoleKey) => string): SeatView[] {
   if (!product.anonymous || isAdminUser || viewerId === product.owner_id) return seats;
   return seats.map((s) => (s.judge_id && s.judge_id !== viewerId ? { ...s, judge_name: `Anonymous ${roleName(s.role).toLowerCase()}`, judge_handle: null, judge_id: s.judge_id } : s));
+}
+
+/** The categories with the most tables, for the quick tags on the home page. */
+export async function popularCategories(limit = 4): Promise<string[]> {
+  const db = await getDb();
+  const rows = await db.all<{ category: string }>("SELECT category FROM products WHERE status IN ('open','closed') AND visibility = 'public' GROUP BY category ORDER BY COUNT(*) DESC, category LIMIT ?", [limit]);
+  return rows.map((r) => r.category);
 }

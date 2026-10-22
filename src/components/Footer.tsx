@@ -10,6 +10,7 @@ export function Footer() {
           <span>One product. Five seats. Honest takes.</span>
         </div>
         <nav className="row row-wrap" style={{ ['--gap' as string]: '18px' }} aria-label="Footer">
+          <Link href="/how-it-works">How it works</Link>
           <Link href="/guidelines">Reviewer rules</Link>
           <Link href="/terms">Terms</Link>
           <Link href="/refunds">Refunds</Link>
