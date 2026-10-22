@@ -11,10 +11,9 @@ if (db.kind === 'sqlite') {
   console.log('Local SQLite database is migrated automatically.');
 } else {
   const dir = path.join(process.cwd(), 'supabase', 'migrations');
-  // The previous app (Instagram tracker) used tables with the same names but different columns. Our own `reports`
-  // table (moderation) has the same name, so legacy means: a `reports` table but no `schema_migrations` bookkeeping.
-  const legacy = await db.get<{ t: string | null; m: string | null }>("SELECT to_regclass('public.reports')::text AS t, to_regclass('public.schema_migrations')::text AS m");
-  if (legacy?.t && !legacy.m) {
+  // The previous app (Instagram tracker) used tables with the same names but different columns.
+  const legacy = await db.get<{ t: string | null }>("SELECT to_regclass('public.reports')::text AS t");
+  if (legacy?.t) {
     console.error(
       'This database still has tables from the previous WhoIsMoth app.\n' +
         'Back it up, run supabase/reset_previous_app.sql in the Supabase SQL Editor, then run this command again.',

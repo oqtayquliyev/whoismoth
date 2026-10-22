@@ -678,16 +678,20 @@ export async function reputation(userId: string): Promise<{ xp: number; byRole: 
   };
 }
 
-export async function leaderboard(sinceIso: string | null, limit = 10): Promise<{ id: string; name: string; handle: string; xp: number; topRole: RoleKey | null }[]> {
+export async function leaderboard(sinceIso: string | null, limit = 10, role: RoleKey | null = null): Promise<{ id: string; name: string; handle: string; xp: number; topRole: RoleKey | null }[]> {
   const db = await getDb();
+  const params: unknown[] = [];
+  if (sinceIso) params.push(sinceIso);
+  if (role) params.push(role);
+  params.push(limit);
   const rows = await db.all<{ id: string; name: string; handle: string; xp: number }>(
     `SELECT u.id, u.name, u.handle, SUM(x.points) AS xp FROM xp_events x JOIN users u ON u.id = x.user_id
-     WHERE u.banned_at IS NULL${sinceIso ? ' AND x.created_at >= ?' : ''} GROUP BY u.id, u.name, u.handle ORDER BY xp DESC LIMIT ?`,
-    sinceIso ? [sinceIso, limit] : [limit],
+     WHERE u.banned_at IS NULL AND u.deleted_at IS NULL${sinceIso ? ' AND x.created_at >= ?' : ''}${role ? ' AND x.role = ?' : ''} GROUP BY u.id, u.name, u.handle ORDER BY xp DESC LIMIT ?`,
+    params,
   );
   const out = [];
   for (const r of rows) {
-    const top = await db.get<{ role: RoleKey }>('SELECT role FROM xp_events WHERE user_id = ? GROUP BY role ORDER BY SUM(points) DESC LIMIT 1', [r.id]);
+    const top = role ? { role } : await db.get<{ role: RoleKey }>('SELECT role FROM xp_events WHERE user_id = ? GROUP BY role ORDER BY SUM(points) DESC LIMIT 1', [r.id]);
     out.push({ ...r, xp: Number(r.xp), topRole: top?.role ?? null });
   }
   return out;
