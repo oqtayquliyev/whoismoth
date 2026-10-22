@@ -13,7 +13,7 @@ export async function Sidebar() {
           <h2 className="h3">Spin the bottle</h2>
         </div>
         <p className="small" style={{ color: 'var(--ink-2)' }}>
-          Not sure where to sit? Let the bottle pick an open seat for you. Finish the take and earn a ${XP.spinBonus} USD bonus.
+          Not sure where to sit? Let the bottle pick an open seat for you. Finish the take and earn {XP.spinBonus} bonus XP.
         </p>
         <Link href="/spin" className="btn btn-ink btn-sm" style={{ alignSelf: 'flex-start' }}>
           Spin for a seat
@@ -67,7 +67,7 @@ export async function Sidebar() {
             <b style={{ color: 'var(--ink)' }}>Set the pay.</b> Every seat has a USD price you can see before anyone starts.
           </li>
           <li>
-            <b style={{ color: 'var(--ink)' }}>Approve the work, not the opinion.</b> Tough feedback is never a reason to reject. Every approved take pays ${XP.approvedTake} USD or more, and the best one gets the bottle: +${XP.topTake} USD.
+            <b style={{ color: 'var(--ink)' }}>Approve the work, not the opinion.</b> Tough feedback is never a reason to reject. Every approved take is paid the price on its seat, and earns {XP.approvedTake} XP. The best one gets the bottle: +{XP.topTake} XP.
           </li>
         </ol>
       </section>
