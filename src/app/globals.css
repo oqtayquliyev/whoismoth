@@ -2171,3 +2171,10 @@ p {
 .vis-opt.on { border-color: var(--ember, #FF5A1F); background: #fff6f1; }
 .check-row { display: flex; gap: 10px; align-items: center; margin-top: 12px; font-size: .92rem; }
 @media (max-width: 520px) { .vis-opts { grid-template-columns: minmax(0, 1fr); } .up-prev img { max-width: 100%; } }
+
+/* card title opens the table page; the chevron area still toggles the seats */
+.pj-sum { position: relative; }
+.pj-link { color: inherit; text-decoration: none; }
+.pj-link::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+.pj-link:hover { text-decoration: underline; }
+.pj-needs { position: relative; z-index: 2; }

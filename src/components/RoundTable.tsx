@@ -111,7 +111,7 @@ export function RoundTableSvg({
   const n = seats.length;
   return (
     <div className="rt">
-      <svg className="rt-svg" viewBox="0 0 460 460" role="group" aria-label={label}>
+      <svg className="rt-svg" viewBox="-24 0 508 460" role="group" aria-label={label}>
         <defs>
           <radialGradient id="rt-top" cx="38%" cy="32%" r="75%">
             <stop offset="0" stopColor="#e0aa6f" />

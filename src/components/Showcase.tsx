@@ -8,9 +8,9 @@ import { ProductArt, type ArtKind } from './ProductArt.tsx';
 import { Portrait } from './Portrait.tsx';
 import { hasPhoto, productPhoto } from '@/lib/photos.ts';
 
-type State = 'Approved' | 'Take submitted' | 'Writing' | 'Open';
+export type State = 'Approved' | 'Take submitted' | 'Writing' | 'Open';
 
-interface Row {
+export interface Row {
   role: RoleKey;
   person: string;
   cents: number;
@@ -18,7 +18,7 @@ interface Row {
   take: string;
 }
 
-interface Job {
+export interface Job {
   id: string;
   kind: string;
   art: ArtKind;
@@ -28,7 +28,7 @@ interface Job {
   rows: Row[];
 }
 
-const JOBS: Job[] = [
+export const JOBS: Job[] = [
   {
     id: 'deck',
     art: 'deck',
@@ -121,14 +121,14 @@ const JOBS: Job[] = [
   },
 ];
 
-const STATE_CLASS: Record<State, string> = {
+export const STATE_CLASS: Record<State, string> = {
   Approved: 'pill pill-ok',
   'Take submitted': 'pill pill-ember',
   Writing: 'pill pill-warn',
   Open: 'pill',
 };
 
-const usd = (c: number) => `$${Math.round(c / 100)}`;
+export const usd = (c: number) => `$${Math.round(c / 100)}`;
 
 export function Showcase() {
   return (
@@ -137,7 +137,7 @@ export function Showcase() {
         On the table today
       </h2>
       <p className="small muted" style={{ marginBottom: 14 }}>
-        Each card is one product and the five people it needs, in working order from plan to final review. Tap a card to see who is sitting where and which steps are still open.
+        Each card is one product and the five people it needs, in working order from plan to final review. Open a card for its table page, or use the arrow to peek at the seats.
       </p>
       <div className="pj-list">
         {JOBS.map((j) => {
@@ -152,7 +152,11 @@ export function Showcase() {
                 <ProductArt kind={job.art} size={88} photo={productPhoto(job.id)} />
                 <div className="pj-main">
                   <span className="pj-kind">{job.kind}</span>
-                  <h3 className="pj-title">{job.name}</h3>
+                  <h3 className="pj-title">
+                    <Link href={`/examples/${job.id}`} className="pj-link">
+                      {job.name}
+                    </Link>
+                  </h3>
                   <p className="pj-brief">{job.brief}</p>
                   <p className="pj-by">
                     <span className="sc-stack" aria-hidden="true">
