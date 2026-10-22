@@ -62,7 +62,7 @@ export type PayoutOutcome = { ok: true; status: 'sent' | 'needs_approval'; id: s
 /** Admin sends a payout (after paying it by hand). Large amounts wait for a second admin. */
 export async function submitPayout(adminId: string, userId: string, amountCents: number, method: string, reference: string, note: string, totp: unknown, now = new Date()): Promise<PayoutOutcome> {
   const e = env();
-  const code = await requireTotp(adminId, totp, now);
+  const code = await requireTotp(adminId, totp);
   if (!code.ok) return code;
   if (!Number.isInteger(amountCents) || amountCents < e.payoutMinCents) return { ok: false, error: `The minimum payout is ${(e.payoutMinCents / 100).toFixed(2)} USD.` };
   const why = await blockReason(userId, now);
@@ -85,7 +85,7 @@ export async function submitPayout(adminId: string, userId: string, amountCents:
 
 /** A different admin approves a large payout. The requester cannot approve their own. */
 export async function approvePayoutRequest(approverId: string, requestId: string, approve: boolean, totp: unknown, now = new Date()): Promise<{ ok: true } | { ok: false; error: string }> {
-  const code = await requireTotp(approverId, totp, now);
+  const code = await requireTotp(approverId, totp);
   if (!code.ok) return code;
   const db = await getDb();
   const r = await db.get<{ id: string; user_id: string; amount_cents: number; method: string; reference: string; note: string; status: string; requested_by: string }>('SELECT * FROM payout_requests WHERE id = ?', [requestId]);
