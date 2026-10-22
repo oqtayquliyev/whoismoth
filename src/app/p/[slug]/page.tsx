@@ -1,14 +1,15 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { getProductBySlug, seatsFor, hasUpvoted, type SeatView } from '@/lib/tables.ts';
+import { getProductBySlug, seatsFor, hasUpvoted, canViewProduct, maskSeats, type SeatView } from '@/lib/tables.ts';
 import { takesForProduct, MAX_REVISIONS } from '@/lib/takes.ts';
 import { followupsForProduct } from '@/lib/protocol.ts';
 import { currentUser, isAdmin } from '@/lib/session.ts';
 import { getDb } from '@/lib/db.ts';
-import { ROLES, STAGES, money } from '@/lib/roles.ts';
+import { ROLES, ROLE_ORDER, STAGES, money } from '@/lib/roles.ts';
 import { env, paymentsConfigured } from '@/lib/env.ts';
-import { claimSeatAction, closeTableAction, fundAction } from '@/app/actions/tables.ts';
+import { activeInvites } from '@/lib/invites.ts';
+import { claimSeatAction, closeTableAction, fundAction, createInviteAction, revokeInviteAction } from '@/app/actions/tables.ts';
 import { ProductTable } from '@/components/TableSpinners.tsx';
 import { UpvoteButton } from '@/components/TableRow.tsx';
 import { TakeView } from '@/components/TakeView.tsx';
@@ -39,10 +40,14 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   if (!p) notFound();
   const isOwner = user?.id === p.owner_id;
   if (p.status === 'hidden' && !isOwner && !admin) notFound();
+  // Private tables look like they do not exist to anyone who was not invited or seated.
+  if (!(await canViewProduct(p, user, admin))) notFound();
 
   const db = await getDb();
   const owner = (await db.get<{ name: string; handle: string }>('SELECT name, handle FROM users WHERE id = ?', [p.owner_id]))!;
-  const seats = (await seatsFor([p.id])).get(p.id) ?? [];
+  const rawSeats = (await seatsFor([p.id])).get(p.id) ?? [];
+  const seats = maskSeats(rawSeats, p, user?.id ?? null, admin, (r) => ROLES[r].name);
+  const invites = isOwner ? await activeInvites(p.id) : new Map<string, string>();
   const takes = isOwner || admin ? await takesForProduct(p.id) : new Map();
   const followups = isOwner || admin ? await followupsForProduct(p.id) : new Map();
   const upvoted = await hasUpvoted(p.id, user?.id ?? null);
@@ -89,10 +94,10 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
         </p>
       ) : null}
 
-      <header className="row row-wrap" style={{ ['--gap' as string]: '20px', alignItems: 'flex-start', marginBottom: 36 }}>
+      <header className="row row-wrap pg-head" style={{ ['--gap' as string]: '20px', alignItems: 'flex-start', marginBottom: 36 }}>
         <Tile name={p.name} seed={p.id} large />
         <div className="grow" style={{ minWidth: 240 }}>
-          <h1 className="h2" style={{ fontSize: '2rem' }}>
+          <h1 className="h2 pg-title">
             {p.name}
           </h1>
           <p className="lead" style={{ marginTop: 4 }}>
@@ -100,6 +105,8 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
           </p>
           <div className="tags" style={{ marginTop: 10 }}>
             <span className={STATUS_TEXT[p.status].cls}>{STATUS_TEXT[p.status].text}</span>
+            {p.visibility === 'private' ? <span className="pill">Private</span> : null}
+            {p.anonymous ? <span className="pill">Anonymous</span> : null}
             <span>{p.category}</span>
             <span className="sep" />
             <span>{stage}</span>
@@ -108,9 +115,11 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
           </div>
         </div>
         <div className="row" style={{ ['--gap' as string]: '10px' }}>
-          <a className="btn" href={p.url} target="_blank" rel="noopener noreferrer nofollow">
-            Visit <IconExternal />
-          </a>
+          {p.url ? (
+            <a className="btn" href={p.url} target="_blank" rel="noopener noreferrer nofollow">
+              Visit <IconExternal />
+            </a>
+          ) : null}
           <UpvoteButton productId={p.id} count={p.upvote_count} on={upvoted} back={back} large />
         </div>
       </header>
@@ -124,7 +133,34 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <p className="muted small" style={{ marginBottom: 8 }}>
               {seats.filter((s) => s.status === 'open').length} of {seats.length} seats open · {p.status === 'open' ? timeLeft(p.deadline_at) : `deadline ${shortDate(p.deadline_at)}`}
             </p>
-            <ProductTable seats={tableSeats} claim={claimSeatAction} back={back} funded={funded} blocked={blocked} productName={p.name} />
+            <ProductTable seats={tableSeats} claim={claimSeatAction} back={back} funded={funded} blocked={blocked} productName={p.name} preselect={sp.invite} centerSub={money(p.reward_pool_cents)} />
+          </section>
+
+          <section aria-labelledby="people-title">
+            <h2 id="people-title" className="h2" style={{ marginBottom: 14 }}>
+              Who is at the table
+            </h2>
+            <div className="pp-grid">
+              {seats.map((s) => (
+                <div key={s.id} className={`pp${s.judge_id ? '' : ' pp-open'}`} style={{ ['--c' as string]: ROLES[s.role].color }}>
+                  {s.judge_name && s.judge_handle ? (
+                    <Link href={`/u/${s.judge_handle}`} className="pp-av">
+                      <Avatar name={s.judge_name} seed={s.judge_handle} size={44} />
+                    </Link>
+                  ) : (
+                    <span className="pp-av pp-ghost" aria-hidden="true">
+                      {s.judge_id ? '?' : '+'}
+                    </span>
+                  )}
+                  <div className="pp-t">
+                    <b>{s.judge_name ?? 'Open seat'}</b>
+                    <span>{ROLES[s.role].name} · {ROLE_ORDER[s.role].step}</span>
+                  </div>
+                  <span className="pp-price num">{money(s.reward_cents)}</span>
+                </div>
+              ))}
+            </div>
+            {p.anonymous && !isOwner && !admin ? <p className="tiny muted" style={{ marginTop: 10 }}>The creator chose to keep participant names private.</p> : null}
           </section>
 
           <section aria-labelledby="seats-title">
@@ -145,6 +181,10 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <h2 id="about-title" className="h2">
               About {p.name}
             </h2>
+            {p.image_id ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img className="pg-shot" src={`/api/uploads/${p.image_id}`} alt={`Screenshot of ${p.name}`} loading="lazy" />
+            ) : null}
             <p className="pre" style={{ color: 'var(--ink-2)' }}>
               {p.description}
             </p>
@@ -202,6 +242,37 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                   )}
                 </>
               ) : null}
+              <div className="stack" style={{ ['--gap' as string]: '8px' }}>
+                <span className="label small">Invite someone to a seat</span>
+                {seats.filter((s) => s.status === 'open').length === 0 ? <p className="tiny muted">All seats are taken.</p> : null}
+                {seats
+                  .filter((s) => s.status === 'open')
+                  .map((s) => {
+                    const t = invites.get(s.id);
+                    return (
+                      <div key={s.id} className="inv-row">
+                        <span className="small strong">{ROLES[s.role].name}</span>
+                        {t ? (
+                          <>
+                            <input className="input small" readOnly value={`${e.appUrl}/i/${t}`} aria-label={`Invite link for ${ROLES[s.role].name}`} />
+                            <form action={revokeInviteAction}>
+                              <input type="hidden" name="seatId" value={s.id} />
+                              <input type="hidden" name="back" value={back} />
+                              <button className="btn btn-ghost btn-sm" type="submit">Revoke</button>
+                            </form>
+                          </>
+                        ) : (
+                          <form action={createInviteAction}>
+                            <input type="hidden" name="seatId" value={s.id} />
+                            <input type="hidden" name="back" value={back} />
+                            <button className="btn btn-sm" type="submit">Create link</button>
+                          </form>
+                        )}
+                      </div>
+                    );
+                  })}
+                <span className="hint">Share a link on LinkedIn or anywhere. Whoever opens it is told who invited them and to which role, then signs up and lands here.</span>
+              </div>
               <Link className="btn btn-block" href={`/p/${p.slug}/report`}>
                 Open the report
               </Link>

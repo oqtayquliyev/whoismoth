@@ -1,7 +1,7 @@
 // The seats a creator can put at their table. Five seats per table; each seat
 // is one role. Pure data, safe to import from client components.
 
-export type RoleKey = 'designer' | 'copywriter' | 'analyst' | 'breaker' | 'human' | 'developer' | 'marketer' | 'investor' | 'user' | 'tester' | 'humanizer';
+export type RoleKey = 'designer' | 'copywriter' | 'analyst' | 'breaker' | 'human' | 'developer' | 'marketer' | 'investor' | 'user' | 'tester' | 'humanizer' | 'strategist';
 
 export interface Role {
   key: RoleKey;
@@ -47,6 +47,21 @@ export const ROLES: Record<RoleKey, Role> = {
       suggestionHint: 'Write the actual words you would ship.',
     },
   },
+  strategist: {
+    key: 'strategist',
+    name: 'Strategist',
+    asks: 'Is this the right thing, for the right people?',
+    looksAt: ['Who it is really for', 'The one problem to win', 'What to cut', 'Positioning against alternatives', 'Pricing and packaging', 'Next 90 days'],
+    deliverable: 'A one-page strategy read: who it is for, the wedge, what to cut and what to do next.',
+    minutes: 35,
+    color: '#0B7285',
+    form: {
+      works: 'Where the strategy is already sharp',
+      fixes: 'Strategic gaps, most important first',
+      suggestion: 'The one decision you would make this month',
+      suggestionHint: 'Name the choice, and what you would stop doing.',
+    },
+  },
   analyst: {
     key: 'analyst',
     name: 'Business analyst',
@@ -64,8 +79,8 @@ export const ROLES: Record<RoleKey, Role> = {
   },
   breaker: {
     key: 'breaker',
-    name: 'Breaker',
-    asks: 'What breaks?',
+    name: 'Security tester',
+    asks: 'What breaks, and what could be abused?',
     looksAt: ['Broken links and states', 'Unexpected behaviour', 'Missing error states', 'Edge cases', 'Reliability', 'Accessibility failures'],
     deliverable: 'Reproducible issues with severity, steps, evidence and a suggested fix.',
     minutes: 35,
@@ -79,17 +94,17 @@ export const ROLES: Record<RoleKey, Role> = {
   },
   human: {
     key: 'human',
-    name: 'Real human',
-    asks: 'Would I actually use this?',
-    looksAt: ['First impression', 'Is the problem real?', 'Trust', 'Likelihood of use', 'Willingness to pay', 'Why I would leave'],
-    deliverable: 'Honest first impressions, confusion points, objections and what would win you over.',
-    minutes: 15,
+    name: 'Final QA',
+    asks: 'Does it hold together end to end, ready to ship?',
+    looksAt: ['The whole journey start to finish', 'Fixes from earlier steps', 'Loose ends', 'Trust', 'Anything that would stop a launch', 'Go or no-go'],
+    deliverable: 'A go or no-go with the remaining blockers, each with evidence.',
+    minutes: 25,
     color: '#1F9D63',
     form: {
-      works: 'What made me curious',
-      fixes: 'What confused me or made me want to leave',
-      suggestion: 'What would make me pay for it',
-      suggestionHint: 'Say it like you would to a friend.',
+      works: 'What is ready to ship',
+      fixes: 'Blockers that remain, most serious first',
+      suggestion: 'Your go or no-go, and the one thing to do before launch',
+      suggestionHint: 'Say it plainly: ship, or do not ship yet, and why.',
     },
   },
   developer: {
@@ -193,6 +208,7 @@ export const DEFAULT_TABLE: RoleKey[] = ['analyst', 'copywriter', 'designer', 'b
  * A lower rank starts earlier. The bottle always points at the earliest step that still needs a person.
  */
 export const ROLE_ORDER: Record<RoleKey, { rank: number; step: string }> = {
+  strategist: { rank: 5, step: 'Strategy' },
   analyst: { rank: 10, step: 'Plan' },
   marketer: { rank: 20, step: 'Position' },
   copywriter: { rank: 30, step: 'Write' },
@@ -203,7 +219,7 @@ export const ROLE_ORDER: Record<RoleKey, { rank: number; step: string }> = {
   tester: { rank: 70, step: 'Test (QA)' },
   investor: { rank: 80, step: 'Money check' },
   user: { rank: 90, step: 'User review' },
-  human: { rank: 95, step: 'Fresh eyes' },
+  human: { rank: 95, step: 'Final QA' },
 };
 
 /** Stable sort of anything with a role into working order. */
@@ -289,6 +305,7 @@ export const PERSPECTIVE_OF: Record<RoleKey, PerspectiveKey> = {
   developer: 'function',
   tester: 'function',
   breaker: 'function',
+  strategist: 'business',
   analyst: 'business',
   investor: 'business',
   human: 'human',
@@ -297,13 +314,13 @@ export const PERSPECTIVE_OF: Record<RoleKey, PerspectiveKey> = {
 
 /** "What do you want to find out?" → the seats we suggest. Creators can change every seat afterwards. */
 export const GOALS: { key: string; label: string; roles: RoleKey[] }[] = [
-  { key: 'confusion', label: 'Understand what confuses people', roles: ['designer', 'user', 'human', 'copywriter', 'tester'] },
+  { key: 'confusion', label: 'Understand what confuses people', roles: ['designer', 'copywriter', 'user', 'tester', 'human'] },
   { key: 'technical', label: 'Find technical problems', roles: ['tester', 'breaker', 'developer', 'designer', 'user'] },
-  { key: 'conversion', label: 'Improve conversion', roles: ['copywriter', 'designer', 'marketer', 'human', 'analyst'] },
-  { key: 'business', label: 'Challenge business assumptions', roles: ['analyst', 'investor', 'marketer', 'user', 'human'] },
-  { key: 'audience', label: 'Hear from the target audience', roles: ['user', 'human', 'user', 'human', 'copywriter'] },
-  { key: 'ai', label: 'Assess AI-generated outputs', roles: ['humanizer', 'copywriter', 'human', 'tester', 'user'] },
-  { key: 'balanced', label: 'A bit of everything', roles: ['designer', 'copywriter', 'analyst', 'breaker', 'human'] },
+  { key: 'conversion', label: 'Improve conversion', roles: ['analyst', 'marketer', 'copywriter', 'designer', 'user'] },
+  { key: 'business', label: 'Challenge business assumptions', roles: ['strategist', 'analyst', 'marketer', 'investor', 'user'] },
+  { key: 'audience', label: 'Hear from the target audience', roles: ['marketer', 'copywriter', 'designer', 'user', 'human'] },
+  { key: 'ai', label: 'Assess AI-generated outputs', roles: ['marketer', 'copywriter', 'humanizer', 'tester', 'user'] },
+  { key: 'balanced', label: 'A bit of everything', roles: ['analyst', 'copywriter', 'designer', 'breaker', 'human'] },
 ];
 
 export type ModeKey = 'human_only' | 'human_led' | 'collab';
@@ -364,3 +381,6 @@ export function money(cents: number): string {
   const v = cents / 100;
   return `$${Number.isInteger(v) ? v.toFixed(0) : v.toFixed(2)}`;
 }
+
+/** The eight roles shown first when picking roles; everything else sits behind "Show more roles". */
+export const MAIN_ROLES: RoleKey[] = ['designer', 'developer', 'breaker', 'analyst', 'strategist', 'copywriter', 'humanizer', 'tester'];

@@ -6,6 +6,7 @@ import { sendEmail, emails } from '@/lib/email.ts';
 import { env, emailConfigured } from '@/lib/env.ts';
 import { hitRateLimit } from '@/lib/ratelimit.ts';
 import { clientKey, startSession, endSession, safeNext } from '@/lib/session.ts';
+import { afterAuthPath } from '@/lib/onboarding.ts';
 import { getDb } from '@/lib/db.ts';
 
 const SLOW = 'Too many attempts. Wait a few minutes and try again.';
@@ -18,7 +19,7 @@ export async function signupAction(_: FormState, fd: FormData): Promise<FormStat
   if (!r.ok) return { error: r.error };
   const e = env();
   const email = normalizeEmail(fd.get('email'))!;
-  const msg = r.kind === 'created' ? emails.verify(e, r.verifyToken) : emails.exists(e);
+  const msg = r.kind === 'created' ? emails.verify(e, r.verifyToken, safeNext(fd.get('next'))) : emails.exists(e);
   const sent = await sendEmail(e, email, msg.subject, msg.text);
   if (!sent.ok) return { error: 'We could not send the confirmation email. Try again in a minute.' };
   redirect('/check-email');
@@ -42,7 +43,7 @@ export async function loginAction(_: FormState, fd: FormData): Promise<FormState
     return { error: 'That email and password do not match.' };
   }
   await startSession(r.userId);
-  redirect(safeNext(fd.get('next')));
+  redirect(await afterAuthPath(r.userId, safeNext(fd.get('next'))));
 }
 
 export async function forgotAction(_: FormState, fd: FormData): Promise<FormState> {
@@ -77,5 +78,5 @@ export async function verifyAction(_: FormState, fd: FormData): Promise<FormStat
   const userId = await verifyEmail(fd.get('token'));
   if (!userId) return { error: 'This link has expired or was already used. Sign in and we will send a new one.' };
   await startSession(userId);
-  redirect('/settings?welcome=1');
+  redirect(await afterAuthPath(userId, safeNext(fd.get('next'))));
 }

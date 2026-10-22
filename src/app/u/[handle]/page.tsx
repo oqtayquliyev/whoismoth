@@ -26,10 +26,10 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
   const db = await getDb();
   const recent = await db.all<{ role: RoleKey; is_top: number; decided_at: string; name: string; slug: string }>(
     `SELECT s.role, s.is_top, s.decided_at, pr.name, pr.slug FROM seats s JOIN products pr ON pr.id = s.product_id
-     WHERE s.judge_id = ? AND s.status = 'approved' AND pr.status <> 'hidden' ORDER BY s.decided_at DESC LIMIT 12`,
+     WHERE s.judge_id = ? AND s.status = 'approved' AND pr.status <> 'hidden' AND pr.visibility = 'public' AND pr.anonymous = 0 ORDER BY s.decided_at DESC LIMIT 12`,
     [p.id],
   );
-  const tables = await db.all<{ name: string; slug: string }>("SELECT name, slug FROM products WHERE owner_id = ? AND status IN ('open','closed') ORDER BY created_at DESC LIMIT 6", [p.id]);
+  const tables = await db.all<{ name: string; slug: string }>("SELECT name, slug FROM products WHERE owner_id = ? AND status IN ('open','closed') AND visibility = 'public' ORDER BY created_at DESC LIMIT 6", [p.id]);
 
   return (
     <div className="wrap section grid-main">
@@ -126,7 +126,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
               </table>
             </div>
           ) : (
-            <p className="empty small">No takes yet. Reputation is earned seat by seat: a great designer is not automatically a great breaker.</p>
+            <p className="empty small">No takes yet. Reputation is earned seat by seat: a great designer is not automatically a great security tester.</p>
           )}
         </section>
 

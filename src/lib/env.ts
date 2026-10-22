@@ -9,7 +9,6 @@ export interface AppEnv {
   email: { apiKey: string; from: string } | null;
   devPrintEmails: boolean;
   google: { clientId: string; clientSecret: string } | null;
-  linkedin: { clientId: string; clientSecret: string } | null;
   gumroad: {
     productUrl: string | null;
     productId: string | null;
@@ -55,11 +54,6 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
 
-  const linkedin =
-    source.LINKEDIN_CLIENT_ID && source.LINKEDIN_CLIENT_SECRET
-      ? { clientId: source.LINKEDIN_CLIENT_ID, clientSecret: source.LINKEDIN_CLIENT_SECRET }
-      : null;
-
   const email = source.RESEND_API_KEY && source.EMAIL_FROM ? { apiKey: source.RESEND_API_KEY, from: source.EMAIL_FROM } : null;
   const devPrintEmails = bool(source.AUTH_DEV_PRINT_EMAILS);
   if (devPrintEmails && isProduction) problems.push('AUTH_DEV_PRINT_EMAILS must not be enabled in production');
@@ -97,7 +91,6 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     email,
     devPrintEmails,
     google,
-    linkedin,
     gumroad: {
       productUrl,
       productId: source.GUMROAD_PRODUCT_ID || null,

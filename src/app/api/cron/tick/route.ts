@@ -3,6 +3,7 @@
 import { autoApproveStale } from '@/lib/takes.ts';
 import { getDb, nowIso } from '@/lib/db.ts';
 import { safeEqual } from '@/lib/crypto.ts';
+import { purgeStaleUploads } from '@/lib/uploads.ts';
 
 export const runtime = 'nodejs';
 
@@ -17,5 +18,6 @@ export async function GET(req: Request) {
   await db.run('DELETE FROM sessions WHERE expires_at <= ?', [now]);
   await db.run('DELETE FROM email_tokens WHERE expires_at <= ?', [now]);
   await db.run('DELETE FROM rate_limits WHERE window_start < ?', [Math.floor(Date.now() / 1000) - 86_400]);
-  return Response.json({ approved, closed });
+  const purged = await purgeStaleUploads();
+  return Response.json({ approved, closed, purged });
 }

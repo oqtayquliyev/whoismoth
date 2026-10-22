@@ -2,7 +2,7 @@
 
 **One product. Five seats. Honest takes.**
 
-Creators put a product on the table and choose five seats: any mix of Designer, Copywriter, Business analyst, Breaker (QA), Real human, Developer, Marketer and Investor. Signed-in people take a seat (or spin the bottle and let it pick one), get 48 hours to write a structured take, and the creator approves it, asks for a revision, or rejects it for a published reason. Approved takes earn XP; on funded tables they also earn money. The creator can pass the bottle to the best take at the table.
+Creators put a product on the table and choose five seats: any mix of Strategist, Business analyst, Copywriter, Designer, Developer, Security tester, Tester, Final QA, Marketer, Investor and User. Signed-in people take a seat (or spin the bottle and let it pick one), get 48 hours to write a structured take, and the creator approves it, asks for a revision, or rejects it for a published reason. Approved takes earn XP; on funded tables they also earn money. The creator can pass the bottle to the best take at the table.
 
 This replaces the previous WhoIsMoth app (Instagram suggestion tracker) entirely. Only generic infrastructure was kept: the Postgres/SQLite database layer, crypto helpers, the rate limiter and the Gumroad sale-verification approach.
 

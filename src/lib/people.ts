@@ -41,7 +41,7 @@ export const HERO_SCENARIOS: HeroScenario[] = [
       { role: 'copywriter', name: 'Hannah Weiss', country: 'de', cents: 2500 },
       { role: 'designer', name: 'Tomás Rivera', country: 'es', cents: 3500 },
       { role: 'investor', name: 'Daniel Brooks', country: 'us', cents: 3000 },
-      { role: 'human', name: 'Kofi Mensah', country: 'gh', cents: 2000 },
+      { role: 'user', name: 'Kofi Mensah', country: 'gh', cents: 2000 },
     ],
   },
   {

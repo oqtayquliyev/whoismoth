@@ -168,3 +168,22 @@ export async function answerFollowupAction(_: FormState, fd: FormData): Promise<
   revalidatePath(`/seat/${seatId}`);
   return { ok: 'Thanks. Your answer is on the receipt.' };
 }
+
+export async function createInviteAction(fd: FormData): Promise<void> {
+  const user = await requireUser();
+  const back = safeNext(str(fd, 'back'));
+  if (!(await hitRateLimit(`invite:${user.id}`, 40, 86_400)).allowed) redirect(back);
+  const { createInvite } = await import('@/lib/invites.ts');
+  await createInvite(user.id, str(fd, 'seatId'));
+  revalidatePath(back);
+  redirect(back);
+}
+
+export async function revokeInviteAction(fd: FormData): Promise<void> {
+  const user = await requireUser();
+  const back = safeNext(str(fd, 'back'));
+  const { revokeInvite } = await import('@/lib/invites.ts');
+  await revokeInvite(user.id, str(fd, 'seatId'));
+  revalidatePath(back);
+  redirect(back);
+}

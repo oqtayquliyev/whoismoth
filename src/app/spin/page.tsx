@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { currentUser } from '@/lib/session.ts';
-import { spinCandidates, seatsFor, getProduct } from '@/lib/tables.ts';
+import { spinCandidates, seatsFor, getProduct, maskSeats } from '@/lib/tables.ts';
 import { ROLES, ROLE_KEYS, isRole } from '@/lib/roles.ts';
 import { claimSeatAction } from '@/app/actions/tables.ts';
 import { SpinRoulette, type SpinTable } from '@/components/TableSpinners.tsx';
@@ -29,7 +29,7 @@ export default async function SpinPage({ searchParams }: { searchParams: Promise
       name: p.name,
       tagline: p.tagline,
       funded: Boolean(p.funded_at),
-      seats: (seats.get(id) ?? []).map((s) => ({ id: s.id, role: s.role, open: s.status === 'open', judgeName: s.judge_name, rewardCents: s.reward_cents, top: Boolean(s.is_top), terms: { mode: s.mode, evidence: s.evidence_req, criteria: s.criteria, deadline: p.deadline_at } })),
+      seats: maskSeats(seats.get(id) ?? [], p, user?.id ?? null, false, (r) => ROLES[r].name).map((s) => ({ id: s.id, role: s.role, open: s.status === 'open', judgeName: s.judge_name, rewardCents: s.reward_cents, top: Boolean(s.is_top), terms: { mode: s.mode, evidence: s.evidence_req, criteria: s.criteria, deadline: p.deadline_at } })),
       candidates: byProduct.get(id) ?? [],
     });
   }
