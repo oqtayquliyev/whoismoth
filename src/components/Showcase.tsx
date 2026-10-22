@@ -1,9 +1,11 @@
 // Landing page: tables that are on the table today, laid out like a launch list
 // (logo, name, tagline, tags, counters). Open a row to see the five seats and the takes.
 import { ROLES, money, type RoleKey } from '@/lib/roles.ts';
-import { IconChair, Tile } from './ui.tsx';
+import Link from 'next/link';
+import { IconRoom } from './ui.tsx';
+import { ProductArt, type ArtKind } from './ProductArt.tsx';
 import { Portrait } from './Portrait.tsx';
-import { hasPhoto } from '@/lib/photos.ts';
+import { hasPhoto, productPhoto } from '@/lib/photos.ts';
 
 type State = 'Approved' | 'Take submitted' | 'Writing' | 'Open';
 
@@ -18,6 +20,7 @@ interface Row {
 interface Job {
   id: string;
   kind: string;
+  art: ArtKind;
   name: string;
   brief: string;
   owner: string;
@@ -27,6 +30,7 @@ interface Job {
 const JOBS: Job[] = [
   {
     id: 'deck',
+    art: 'deck',
     kind: 'Presentation',
     name: 'Fernlight pitch deck',
     brief: '16 slides, a $4M ask. Would you wire money after slide 9?',
@@ -41,6 +45,7 @@ const JOBS: Job[] = [
   },
   {
     id: 'checkout',
+    art: 'checkout',
     kind: 'Feature',
     name: 'Brewhaus checkout',
     brief: 'A new three-step checkout for coffee subscriptions. Does it survive a phone and an impatient customer?',
@@ -55,6 +60,7 @@ const JOBS: Job[] = [
   },
   {
     id: 'emails',
+    art: 'emails',
     kind: 'AI-written copy',
     name: 'Pocketledger welcome emails',
     brief: 'Five onboarding emails, first drafted with AI. Do they sound like a person wrote them?',
@@ -69,6 +75,7 @@ const JOBS: Job[] = [
   },
   {
     id: 'app',
+    art: 'app',
     kind: 'Product',
     name: 'Stackbloom',
     brief: 'A shared habit streak for teams. Beta is live. Does anyone come back on day 8?',
@@ -81,6 +88,36 @@ const JOBS: Job[] = [
       { role: 'investor', person: 'Henrik Olsen', cents: 4000, state: 'Open', take: '' },
     ],
   },
+  {
+    id: 'store',
+    art: 'store',
+    kind: 'Online store',
+    name: 'Leafpost plant shop',
+    brief: 'A plant subscription store. Would a stranger trust it with their card in under a minute?',
+    owner: 'Sara Lindgren',
+    rows: [
+      { role: 'copywriter', person: 'Lucas Meyer', cents: 2500, state: 'Approved', take: '“Greenery, delivered” says nothing. “A new plant every month, hard to kill” says what you get.' },
+      { role: 'designer', person: 'Zoe Andersson', cents: 2500, state: 'Take submitted', take: 'Product photos are 4 different crops. Square them and the grid stops looking like a collage.' },
+      { role: 'marketer', person: 'Omar Haddad', cents: 2000, state: 'Writing', take: '' },
+      { role: 'tester', person: 'Lena Fischer', cents: 3000, state: 'Open', take: '' },
+      { role: 'human', person: 'Tariq Aziz', cents: 1000, state: 'Open', take: '' },
+    ],
+  },
+  {
+    id: 'fitness',
+    art: 'fitness',
+    kind: 'Mobile app',
+    name: 'Ringrun',
+    brief: 'A running app that closes your ring by Sunday. Is the first run set-up painless or painful?',
+    owner: 'Mateo Cruz',
+    rows: [
+      { role: 'user', person: 'Elif Demir', cents: 1500, state: 'Approved', take: 'I gave location access and it still asked me to “enable GPS”. I nearly deleted it before the first run.' },
+      { role: 'breaker', person: 'Noah Kim', cents: 3000, state: 'Approved', take: 'Airplane mode mid-run loses the whole session. Cache locally and sync later.' },
+      { role: 'designer', person: 'Ines Costa', cents: 2500, state: 'Writing', take: '' },
+      { role: 'developer', person: 'Pavel Ivanov', cents: 3500, state: 'Open', take: '' },
+      { role: 'human', person: 'Hana Sato', cents: 1000, state: 'Open', take: '' },
+    ],
+  },
 ];
 
 const STATE_CLASS: Record<State, string> = {
@@ -90,90 +127,126 @@ const STATE_CLASS: Record<State, string> = {
   Open: 'pill',
 };
 
+const usd = (c: number) => `$${Math.round(c / 100)}`;
+
 export function Showcase() {
   return (
     <section aria-labelledby="show-title" style={{ marginBottom: 40 }}>
       <h2 id="show-title" className="list-title" style={{ marginBottom: 4 }}>
         On the table today
       </h2>
-      <p className="small muted" style={{ marginBottom: 8 }}>
-        Open a row to see who is sitting where and what they said.
+      <p className="small muted" style={{ marginBottom: 14 }}>
+        Each card is one product and the five roles it needs. Tap a card to see who is sitting where, and which roles are still open.
       </p>
-      <div>
-        {JOBS.map((job, n) => {
+      <div className="pj-list">
+        {JOBS.map((job) => {
           const pool = job.rows.reduce((a, r) => a + r.cents, 0);
-          const taken = job.rows.filter((r) => r.state !== 'Open').length;
-          const openSeats = 5 - taken;
+          const openRows = job.rows.filter((r) => r.state === 'Open');
+          const taken = 5 - openRows.length;
           return (
-            <details className="sc-item" key={job.id}>
-              <summary className="trow sc-sum">
-                <Tile name={job.name} seed={job.id} />
-                <div style={{ minWidth: 0 }}>
-                  <span className="trow-title">
-                    {n + 1}. {job.name}
-                  </span>
-                  <p className="trow-tag">{job.brief}</p>
-                  <div className="tags">
+            <details className="pj" key={job.id}>
+              <summary className="pj-sum">
+                <ProductArt kind={job.art} size={88} photo={productPhoto(job.id)} />
+                <div className="pj-main">
+                  <span className="pj-kind">{job.kind}</span>
+                  <h3 className="pj-title">{job.name}</h3>
+                  <p className="pj-brief">{job.brief}</p>
+                  <p className="pj-by">
                     <span className="sc-stack" aria-hidden="true">
                       {job.rows.map((r) => (
                         <Portrait key={r.person} name={r.person} size={22} photo={hasPhoto(r.person)} />
                       ))}
                     </span>
-                    <span className="sep" />
-                    <span>{openSeats ? `${openSeats} open seat${openSeats === 1 ? '' : 's'}` : 'Table full'}</span>
-                    <span className="sep" />
-                    <span>{job.kind}</span>
-                    <span className="sep" />
-                    <span>by {job.owner}</span>
-                  </div>
+                    by {job.owner}
+                  </p>
                 </div>
-                <div className="counters">
-                  <span className="counter counter-static hide-xs" aria-label={`${taken} of 5 seats taken`}>
-                    <IconChair />
-                    <span className="num">{taken}/5</span>
+                <div className="pj-money">
+                  <b className="pj-price">{usd(pool)}</b>
+                  <span className="pj-usd">USD in seats</span>
+                  <span className="pj-seated">
+                    <IconRoom size={20} /> {taken} of 5 seated
                   </span>
-                  <span className="counter counter-static" aria-label={`${money(pool)} USD in seats`}>
-                    <span className="sc-usd">USD</span>
-                    <span className="num">{money(pool)}</span>
+                </div>
+                <div className="pj-needs">
+                  <span className="pj-needs-t">{openRows.length ? 'Roles needed' : 'Table full'}</span>
+                  {openRows.map((r) => (
+                    <span className="pj-need" key={r.role} style={{ ['--c' as string]: ROLES[r.role].color }}>
+                      <span className="pj-plus">+</span>
+                      {ROLES[r.role].name}
+                      <b>{usd(r.cents)}</b>
+                    </span>
+                  ))}
+                  <span className="pj-chev">
+                    <span className="when-closed">Show all 5 seats</span>
+                    <span className="when-open">Hide seats</span>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
                   </span>
                 </div>
               </summary>
-              <div className="dt-wrap sc-detail">
-                <table className="dt">
-                  <thead>
-                    <tr>
-                      <th>Seat</th>
-                      <th className="r">Pays</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {job.rows.map((r) => (
-                      <tr key={r.role + r.person}>
-                        <td>
-                          <div className="row" style={{ ['--gap' as string]: '10px', alignItems: 'flex-start' }}>
-                            <Portrait name={r.person} size={34} photo={hasPhoto(r.person)} />
-                            <div style={{ minWidth: 0 }}>
-                              <p className="strong small">
-                                <span className="role-dot" style={{ background: ROLES[r.role].color, marginRight: 6 }} />
-                                {ROLES[r.role].name} · {r.person}
-                              </p>
-                              {r.take ? <p className="tiny muted showcase-take">“{r.take}”</p> : <p className="tiny muted">{r.state === 'Open' ? ROLES[r.role].asks : 'Take due in 48 hours'}</p>}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="r num strong">{money(r.cents)} USD</td>
-                        <td>
-                          <span className={STATE_CLASS[r.state]}>{r.state}</span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="pj-body">
+                {job.rows.map((r) => (
+                  <div className="pj-seat" key={r.role + r.person}>
+                    {r.state === 'Open' ? (
+                      <span className="pj-empty" aria-hidden="true">
+                        +
+                      </span>
+                    ) : (
+                      <Portrait name={r.person} size={42} photo={hasPhoto(r.person)} />
+                    )}
+                    <div className="pj-seat-t">
+                      <p className="strong">
+                        <span className="role-dot" style={{ background: ROLES[r.role].color, marginRight: 6 }} />
+                        {ROLES[r.role].name}
+                        {r.state === 'Open' ? <span className="muted"> · empty seat</span> : <span className="muted"> · {r.person}</span>}
+                      </p>
+                      {r.take ? (
+                        <p className="small muted showcase-take">“{r.take}”</p>
+                      ) : (
+                        <p className="small muted">{r.state === 'Open' ? ROLES[r.role].asks : 'Take due in 48 hours'}</p>
+                      )}
+                    </div>
+                    <b className="pj-seat-price">{usd(r.cents)}</b>
+                    {r.state === 'Open' ? (
+                      <Link className="btn btn-ember btn-sm" href="/spin">
+                        + Take this seat
+                      </Link>
+                    ) : (
+                      <span className={STATE_CLASS[r.state]}>{r.state}</span>
+                    )}
+                  </div>
+                ))}
               </div>
             </details>
           );
         })}
+      </div>
+
+      <div className="pj-join">
+        <svg viewBox="0 0 120 120" width="112" height="112" aria-hidden="true">
+          <circle cx="60" cy="60" r="30" fill="#ffd9c4" stroke="#ffb894" strokeWidth="3" />
+          {[0, 1, 2, 3].map((i) => {
+            const a = (-90 + 72 * (i + 1)) * (Math.PI / 180);
+            return <circle key={i} cx={60 + 44 * Math.cos(a)} cy={60 + 44 * Math.sin(a)} r="11" fill={['#3b5bdb', '#d6408b', '#2f9e6a', '#d99300'][i]} />;
+          })}
+          <circle cx="60" cy="16" r="12" fill="#fff" stroke="#ff5a1f" strokeWidth="3" strokeDasharray="5 4" />
+          <path d="M60 10v12M54 16h12" stroke="#ff5a1f" strokeWidth="3.5" strokeLinecap="round" />
+        </svg>
+        <div>
+          <h3 className="pj-title">Your seat is empty</h3>
+          <p className="small" style={{ marginTop: 4 }}>
+            Good at design, writing, testing or just honest? Offer yourself. We match you to a table that needs your role, you write one take, and you get paid when it is approved.
+          </p>
+        </div>
+        <div className="pj-join-cta">
+          <Link className="btn btn-ember btn-lg" href="/spin">
+            + Sit at a table
+          </Link>
+          <Link className="link small" href="/submit">
+            or put your own product on the table
+          </Link>
+        </div>
       </div>
     </section>
   );

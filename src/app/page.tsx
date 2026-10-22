@@ -2,25 +2,21 @@ import Link from 'next/link';
 import { hasPhoto } from '@/lib/photos.ts';
 import { listTables, upvotedSet } from '@/lib/tables.ts';
 import { currentUser } from '@/lib/session.ts';
-import { CATEGORIES, DEFAULT_TABLE, ROLES, ROLE_KEYS } from '@/lib/roles.ts';
+import { CATEGORIES, ROLES, ROLE_KEYS, type RoleKey } from '@/lib/roles.ts';
 import { TableRow } from '@/components/TableRow.tsx';
 import { Sidebar } from '@/components/Sidebar.tsx';
-import { HeroTable } from '@/components/TableSpinners.tsx';
+import { HeroStory } from '@/components/HeroStory.tsx';
 import { Showcase } from '@/components/Showcase.tsx';
 
 export const dynamic = 'force-dynamic';
 
-const HERO_PEOPLE = ['Mira Okafor', 'Theo Lind', 'Carmen Ruiz', 'Dev Malhotra', 'Josh Whitaker'];
-const HERO_REWARDS = [2500, 1500, 3000, 2000, 1000];
-const DEMO = DEFAULT_TABLE.map((role, i) => ({
-  id: `demo-${i}`,
-  role,
-  open: true,
-  judgeName: HERO_PEOPLE[i],
-  person: HERO_PEOPLE[i],
-  photo: hasPhoto(HERO_PEOPLE[i]),
-  rewardCents: HERO_REWARDS[i],
-}));
+const HERO: { role: RoleKey; name: string }[] = [
+  { role: 'designer', name: 'Mira Okafor' },
+  { role: 'copywriter', name: 'Theo Lind' },
+  { role: 'breaker', name: 'Carmen Ruiz' },
+  { role: 'tester', name: 'Dev Malhotra' },
+  { role: 'human', name: 'Josh Whitaker' },
+];
 
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -45,19 +41,22 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           <div className="wrap hero-in">
             <div>
               <h1 className="h1">Put your product on the table.</h1>
-              <p className="hero-sub">Five seats. Five perspectives. Honest takes.</p>
+              <p className="hero-sub">You pay $25. Five real people tell you the truth.</p>
               <p className="lead" style={{ marginTop: 14 }}>
-                You built something. Now find out what other people see. Invite a designer, a tester, a copywriter, or someone who has never heard of you,
-                and pay them in USD for telling you the truth.
+                Add your product and pick the roles you need: a designer, a copywriter, a tester, a security breaker, or just a normal human. Each person
+                earns <b>$5</b> for a take you approve.
               </p>
               <div className="hero-cta">
                 <Link href="/submit" className="btn btn-ember btn-lg">
                   Put a product on the table
                 </Link>
                 <Link href="/spin" className="btn btn-lg">
-                  Take a seat
+                  + Sit at a table
                 </Link>
               </div>
+              <p className="small muted" style={{ marginTop: 10 }}>
+                Two ways in: add your product, or offer yourself as one of the five seats.
+              </p>
               <div className="seat-legend" aria-label="Seats you can fill">
                 {ROLE_KEYS.map((r) => (
                   <span key={r}>
@@ -67,9 +66,39 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                 ))}
               </div>
             </div>
-            <HeroTable seats={DEMO} />
+            <HeroStory people={HERO.map((h) => ({ ...h, photo: hasPhoto(h.name) }))} />
           </div>
         </section>
+      ) : null}
+
+      {!q && !category ? (
+        <div className="wrap">
+          <ol className="how" style={{ margin: 0 }}>
+            <li>
+              <span className="how-n">1</span>
+              <div>
+                <b>Add your product, pay $25</b>
+                <p>Describe it and choose five roles. The money waits on the table until the work is done.</p>
+              </div>
+            </li>
+            <li>
+              <span className="how-n">2</span>
+              <div>
+                <b>Five people sit down</b>
+                <p>Designers, testers, copywriters and real humans take a seat and write you one honest take each.</p>
+              </div>
+            </li>
+            <li>
+              <span className="how-n">3</span>
+              <div>
+                <b>Approve, then everyone gets paid</b>
+                <p>
+                  You read every take. Approved takes earn <em>$5 each</em>.
+                </p>
+              </div>
+            </li>
+          </ol>
+        </div>
       ) : null}
 
       <div className="wrap section grid-main">

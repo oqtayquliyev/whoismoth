@@ -118,6 +118,17 @@ export const IconChair = ({ size = 16 }: IconProps) => (
     <path d="M7 3v11h10v7M7 14v7M7 10h8" />
   </svg>
 );
+/** Bold room icon: a round table with chairs around it. */
+export const IconRoom = ({ size = 20 }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="5.2" fill="currentColor" />
+    <circle cx="12" cy="3.6" r="2.6" fill="currentColor" />
+    <circle cx="20.2" cy="9.6" r="2.6" fill="currentColor" />
+    <circle cx="17.1" cy="19.4" r="2.6" fill="currentColor" />
+    <circle cx="6.9" cy="19.4" r="2.6" fill="currentColor" />
+    <circle cx="3.8" cy="9.6" r="2.6" fill="currentColor" />
+  </svg>
+);
 export const IconSearch = ({ size = 16 }: IconProps) => (
   <svg {...base(size)}>
     <circle cx="11" cy="11" r="6.5" />
