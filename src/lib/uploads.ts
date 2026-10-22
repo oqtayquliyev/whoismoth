@@ -3,42 +3,77 @@
 import { getDb, nowIso } from './db.ts';
 import { randomId } from './crypto.ts';
 import { hitRateLimit } from './ratelimit.ts';
+import { env } from './env.ts';
+import type { AppEnv } from './env.ts';
+import { inspect, sniffImage, stripMetadata, type ImageMime } from './imagemeta.ts';
+import { trustFor } from './trust.ts';
+import { canViewProduct, type ProductRow } from './tables.ts';
+import { canSeeThread } from './workflow.ts';
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
-export const MAX_UPLOADS_PER_DAY = 15;
 export const MAX_UNATTACHED = 5;
 
-export type ImageMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+export type { ImageMime };
+export { sniffImage };
 
-/** Identify an image from its first bytes. Anything else (SVG, HTML, scripts, executables) is refused. */
-export function sniffImage(b: Uint8Array): ImageMime | null {
-  if (b.length < 12) return null;
-  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
-  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
-  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return 'image/gif';
-  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
-  return null;
+let storageFetch: typeof fetch = fetch;
+/** Tests replace the network used for object storage. */
+export function setStorageFetch(f: typeof fetch | null): void {
+  storageFetch = f ?? fetch;
 }
 
-export async function saveUpload(ownerId: string, bytes: Uint8Array, now = new Date()): Promise<{ ok: true; id: string } | { ok: false; error: string; status: number }> {
+function objectUrl(e: AppEnv, id: string): string {
+  return `${e.storage!.url}/storage/v1/object/${e.storage!.bucket}/${id}`;
+}
+
+export type UploadPurpose = 'table' | 'evidence' | 'message';
+
+export async function saveUpload(ownerId: string, bytes: Uint8Array, now = new Date(), purpose: UploadPurpose = 'table'): Promise<{ ok: true; id: string } | { ok: false; error: string; status: number }> {
   if (!bytes.length) return { ok: false, error: 'That file is empty.', status: 400 };
   if (bytes.length > MAX_UPLOAD_BYTES) return { ok: false, error: 'Screenshots can be 5 MB at most.', status: 413 };
-  const mime = sniffImage(bytes);
-  if (!mime) return { ok: false, error: 'Upload a PNG, JPG, WebP or GIF image.', status: 415 };
-  if (!(await hitRateLimit(`upload:${ownerId}`, MAX_UPLOADS_PER_DAY, 86_400, now.getTime())).allowed) {
-    return { ok: false, error: 'You have uploaded a lot today. Try again tomorrow.', status: 429 };
+  const seen = inspect(bytes);
+  if (!seen.ok) return { ok: false, error: seen.error, status: seen.error.startsWith('Upload a') ? 415 : 422 };
+  const mime = seen.info.mime;
+  const trust = await trustFor(ownerId, now);
+  if (!(await hitRateLimit(`upload:${ownerId}`, trust.limits.uploadsPerDay, 86_400, now.getTime())).allowed) {
+    return { ok: false, error: `You have reached today’s upload limit (${trust.limits.uploadsPerDay}) for the ${trust.label} level. It resets in 24 hours.`, status: 429 };
   }
   const db = await getDb();
   const pending = await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM uploads WHERE owner_id = ? AND attached = 0', [ownerId]);
   if (Number(pending?.n ?? 0) >= MAX_UNATTACHED) return { ok: false, error: 'Finish or publish your earlier table first: you have screenshots waiting.', status: 429 };
+  // Location, camera serials and text chunks never reach storage.
+  const clean = stripMetadata(bytes, mime);
+  const check = inspect(clean);
+  if (!check.ok) return { ok: false, error: check.error, status: 422 };
   const id = randomId(18);
-  await db.run('INSERT INTO uploads (id, owner_id, mime, size_bytes, data_b64, attached, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)', [
+  const e = env();
+  let path: string | null = null;
+  let b64 = Buffer.from(clean).toString('base64');
+  if (e.storage) {
+    try {
+      const res = await storageFetch(objectUrl(e, id), {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${e.storage.serviceKey}`, apikey: e.storage.serviceKey, 'Content-Type': mime, 'x-upsert': 'true' },
+        body: Buffer.from(clean),
+      });
+      if (!res.ok) return { ok: false, error: 'We could not store that image right now. Try again in a minute.', status: 502 };
+      path = id;
+      b64 = '';
+    } catch {
+      return { ok: false, error: 'We could not store that image right now. Try again in a minute.', status: 502 };
+    }
+  }
+  await db.run('INSERT INTO uploads (id, owner_id, mime, size_bytes, data_b64, attached, created_at, storage_path, width, height, purpose) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)', [
     id,
     ownerId,
     mime,
-    bytes.length,
-    Buffer.from(bytes).toString('base64'),
+    clean.length,
+    b64,
     nowIso(now),
+    path,
+    check.info.width,
+    check.info.height,
+    purpose,
   ]);
   return { ok: true, id };
 }
@@ -46,8 +81,39 @@ export async function saveUpload(ownerId: string, bytes: Uint8Array, now = new D
 export async function readUpload(id: string): Promise<{ mime: ImageMime; bytes: Buffer; ownerId: string } | null> {
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{10,40}$/.test(id)) return null;
   const db = await getDb();
-  const r = await db.get<{ mime: ImageMime; data_b64: string; owner_id: string }>('SELECT mime, data_b64, owner_id FROM uploads WHERE id = ?', [id]);
-  return r ? { mime: r.mime, bytes: Buffer.from(r.data_b64, 'base64'), ownerId: r.owner_id } : null;
+  const r = await db.get<{ mime: ImageMime; data_b64: string; owner_id: string; storage_path: string | null }>('SELECT mime, data_b64, owner_id, storage_path FROM uploads WHERE id = ?', [id]);
+  if (!r) return null;
+  if (r.storage_path) {
+    const e = env();
+    if (!e.storage) return null;
+    try {
+      // The service key stays on the server: the browser only ever sees /api/uploads/<id>, after our permission check.
+      const res = await storageFetch(objectUrl(e, r.storage_path), { headers: { Authorization: `Bearer ${e.storage.serviceKey}`, apikey: e.storage.serviceKey } });
+      if (!res.ok) return null;
+      return { mime: r.mime, bytes: Buffer.from(await res.arrayBuffer()), ownerId: r.owner_id };
+    } catch {
+      return null;
+    }
+  }
+  return { mime: r.mime, bytes: Buffer.from(r.data_b64, 'base64'), ownerId: r.owner_id };
+}
+
+/** Who may open an upload: the table's audience for table images; the seat's two parties and admins for evidence; the thread for attachments; the uploader for anything unattached. */
+export async function mayOpenUpload(id: string, user: { id: string } | null, admin: boolean): Promise<{ allowed: boolean; isPublic: boolean }> {
+  const db = await getDb();
+  const up = await db.get<{ owner_id: string }>('SELECT owner_id FROM uploads WHERE id = ?', [id]);
+  if (!up) return { allowed: false, isPublic: false };
+  if (user && (user.id === up.owner_id || admin)) return { allowed: true, isPublic: false };
+  const product = await db.get<ProductRow>('SELECT * FROM products WHERE image_id = ?', [id]);
+  if (product) {
+    if (product.status === 'hidden') return { allowed: false, isPublic: false };
+    return { allowed: await canViewProduct(product, user, admin), isPublic: product.visibility === 'public' };
+  }
+  if (!user) return { allowed: false, isPublic: false };
+  const take = await db.get<{ seat_id: string }>('SELECT seat_id FROM takes WHERE evidence_image_id = ?', [id]);
+  const seatId = take?.seat_id ?? (await db.get<{ seat_id: string }>('SELECT seat_id FROM messages WHERE attachment_id = ?', [id]))?.seat_id;
+  if (seatId) return { allowed: await canSeeThread(seatId, user.id, admin), isPublic: false };
+  return { allowed: false, isPublic: false };
 }
 
 export async function purgeStaleUploads(now = new Date()): Promise<number> {
