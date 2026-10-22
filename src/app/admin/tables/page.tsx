@@ -30,6 +30,11 @@ export default async function AdminTables() {
                   </Link>
                   <br />
                   <span className="tiny muted">{t.owner_email}</span>
+                  {t.flags.map((f) => (
+                    <span key={f} className="pill pill-warn" style={{ marginLeft: 6 }}>
+                      {f}
+                    </span>
+                  ))}
                 </td>
                 <td>
                   <span className="pill">{t.status.replace('_', ' ')}</span>

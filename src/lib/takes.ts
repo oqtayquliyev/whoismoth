@@ -7,10 +7,17 @@ import { randomId, sha256 } from './crypto.ts';
 import { ROLES, XP, type RoleKey } from './roles.ts';
 import { notify } from './notify.ts';
 import { audit } from './audit.ts';
-import { cleanUrl, getProduct, AUTO_APPROVE_MS, type SeatRow } from './tables.ts';
-import { logEvent, protocolError, queueFollowup, runChecks, saveRatings, type Ratings } from './protocol.ts';
+import { cleanUrl, getProduct, AUTO_APPROVE_MS, AUTO_APPROVE_EXT_MS, type SeatRow } from './tables.ts';
+import { clearingDaysFor, maybeAwardBadge } from './trust.ts';
+import { checklistComplete, checklistItems, logEvent, normalizeChecklist, protocolError, queueFollowup, runChecks, saveRatings, type Ratings } from './protocol.ts';
 
 export const MAX_REVISIONS = 2;
+/** A rejected reviewer has this long to appeal. After that the seat's reward returns to the creator as credit. */
+export const APPEAL_WINDOW_MS = 7 * 86_400_000;
+/** Creator and reviewer get this long to settle a dispute between themselves before mediation. */
+export const SETTLE_MS = 5 * 86_400_000;
+/** After a mediation proposal both sides have this long to accept. */
+export const PROPOSAL_MS = 2 * 86_400_000;
 
 export interface TakeRow {
   id: string;
@@ -23,6 +30,8 @@ export interface TakeRow {
   score: number | null;
   basis: 'tested' | 'opinion' | 'mixed';
   evidence_url: string;
+  evidence_image_id: string | null;
+  checklist: string;
   coi_declared: number;
   content_hash: string | null;
   flags: string;
@@ -39,6 +48,8 @@ export interface TakeRow {
 }
 
 export interface TakeInput {
+  checklist?: unknown;
+  evidenceImageId?: unknown;
   headline: unknown;
   works: unknown;
   fixes: unknown;
@@ -107,9 +118,19 @@ export async function saveTake(userId: string, seatId: string, input: TakeInput,
     if (seat.status !== 'taken' && seat.status !== 'revision') return { ok: false as const, error: 'This take can no longer be edited.' };
     const p = await getProduct(seat.product_id, db);
     if (!p || (p.status !== 'open' && p.status !== 'closed')) return { ok: false as const, error: 'This table is not accepting takes.' };
+    let imageId: string | null = null;
+    if (typeof input.evidenceImageId === 'string' && input.evidenceImageId) {
+      const up = await db.get<{ id: string; attached: number }>('SELECT id, attached FROM uploads WHERE id = ? AND owner_id = ?', [input.evidenceImageId, userId]);
+      const already = await db.get('SELECT 1 AS x FROM takes WHERE evidence_image_id = ? AND seat_id <> ?', [input.evidenceImageId, seatId]);
+      if (!up || already) return { ok: false as const, error: 'That screenshot is no longer available. Upload it again.' };
+      imageId = up.id;
+    }
+    const items = checklistItems(seat.criteria);
+    const checklist = normalizeChecklist(input.checklist, items.length);
     if (submit) {
-      const rule = protocolError(seat, { observations, aiUse, aiNote, evidenceUrl: evidence ?? '' });
+      const rule = protocolError(seat, { observations, aiUse, aiNote, evidenceUrl: evidence || (imageId ? 'uploaded-image' : '') });
       if (rule) return { ok: false as const, error: rule };
+      if (!checklistComplete(seat.criteria, checklist)) return { ok: false as const, error: 'Tick every item in the definition of done before submitting, or message the creator if one cannot be met.' };
     }
 
     const hash = sha256(normalizeForHash(t));
@@ -125,16 +146,17 @@ export async function saveTake(userId: string, seatId: string, input: TakeInput,
     if (existing) {
       await db.run(
         `UPDATE takes SET headline = ?, works = ?, fixes = ?, suggestion = ?, score = ?, basis = ?, evidence_url = ?, coi_declared = ?,
-         content_hash = ?, flags = ?, version = ?, observations = ?, ai_use = ?, ai_note = ?, updated_at = ? WHERE id = ?`,
-        [t.headline, t.works, t.fixes, t.suggestion, score, basis, evidence, coi ? 1 : 0, hash, flags.join(','), version, observations, aiUse, aiNote, nowIso(now), existing.id],
+         content_hash = ?, flags = ?, version = ?, observations = ?, ai_use = ?, ai_note = ?, evidence_image_id = ?, checklist = ?, updated_at = ? WHERE id = ?`,
+        [t.headline, t.works, t.fixes, t.suggestion, score, basis, evidence, coi ? 1 : 0, hash, flags.join(','), version, observations, aiUse, aiNote, imageId, checklist, nowIso(now), existing.id],
       );
     } else {
       await db.run(
-        `INSERT INTO takes (id, seat_id, judge_id, headline, works, fixes, suggestion, score, basis, evidence_url, coi_declared, content_hash, flags, version, observations, ai_use, ai_note, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [randomId(), seatId, userId, t.headline, t.works, t.fixes, t.suggestion, score, basis, evidence, coi ? 1 : 0, hash, flags.join(','), version, observations, aiUse, aiNote, nowIso(now), nowIso(now)],
+        `INSERT INTO takes (id, seat_id, judge_id, headline, works, fixes, suggestion, score, basis, evidence_url, coi_declared, content_hash, flags, version, observations, ai_use, ai_note, evidence_image_id, checklist, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [randomId(), seatId, userId, t.headline, t.works, t.fixes, t.suggestion, score, basis, evidence, coi ? 1 : 0, hash, flags.join(','), version, observations, aiUse, aiNote, imageId, checklist, nowIso(now), nowIso(now)],
       );
     }
+    if (imageId) await db.run('UPDATE uploads SET attached = 1 WHERE id = ?', [imageId]);
     if (!submit) {
       await logEvent(db, seatId, 'draft_saved', observations.length >= 40 ? (t.fixes ? 'Draft with observations and findings' : 'Draft with observations only') : 'Draft saved', userId, now);
     }
@@ -174,24 +196,84 @@ async function awardXp(db: Db, userId: string, role: RoleKey, kind: string, poin
   );
 }
 
-/** Approves a seat: XP for the judge and, on funded tables, a reward credit. Idempotent via unique keys. */
-async function approveSeat(db: Db, seat: SeatRow, actorId: string | null, now: Date, reason: string | null = null): Promise<void> {
+/** A free seat is worth half the XP of a paid one, and one creator can only hand out XP to the same reviewer three times a week. */
+export const FREE_SEAT_XP = Math.floor(XP.approvedTake / 2);
+export const WEEKLY_XP_CAP_PER_CREATOR = 3;
+async function xpForApproval(db: Db, seat: SeatRow, ownerId: string, now: Date): Promise<number> {
+  const recent = await db.get<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM xp_events x JOIN seats s ON s.id = x.ref_id JOIN products p ON p.id = s.product_id
+     WHERE x.user_id = ? AND x.kind = 'approved' AND p.owner_id = ? AND x.created_at >= ?`,
+    [seat.judge_id, ownerId, nowIso(new Date(now.getTime() - 7 * 86_400_000))],
+  );
+  if (Number(recent?.n ?? 0) >= WEEKLY_XP_CAP_PER_CREATOR) return 0;
+  return seat.reward_cents > 0 ? XP.approvedTake : FREE_SEAT_XP;
+}
+
+/**
+ * Approves a seat: XP for the judge and, on funded tables, a reward that enters clearing.
+ * `percent` < 100 is used for mediated partial payments. Idempotent via unique keys.
+ */
+export async function approveSeat(db: Db, seat: SeatRow, actorId: string | null, now: Date, reason: string | null = null, percent = 100): Promise<void> {
   const p = await getProduct(seat.product_id, db);
   await db.run("UPDATE seats SET status = 'approved', decided_at = ?, decision_reason = ? WHERE id = ?", [nowIso(now), reason, seat.id]);
   if (!seat.judge_id || !p) return;
   await logEvent(db, seat.id, 'approved', reason ?? 'Approved by the creator', actorId, now);
-  await awardXp(db, seat.judge_id, seat.role, 'approved', XP.approvedTake, seat.id, now);
-  if (seat.via_spin) await awardXp(db, seat.judge_id, seat.role, 'spin', XP.spinBonus, seat.id, now);
-  if (seat.reward_cents > 0 && p.funded_at) {
+  const xp = await xpForApproval(db, seat, p.owner_id, now);
+  if (xp > 0) await awardXp(db, seat.judge_id, seat.role, 'approved', xp, seat.id, now);
+  if (seat.via_spin && xp > 0) await awardXp(db, seat.judge_id, seat.role, 'spin', XP.spinBonus, seat.id, now);
+  const pay = Math.round((seat.reward_cents * Math.min(100, Math.max(0, percent))) / 100);
+  let clearsOn: string | null = null;
+  if (pay > 0 && p.funded_at) {
+    const days = await clearingDaysFor(seat.judge_id, p.owner_id, now, db);
+    clearsOn = nowIso(new Date(now.getTime() + days * 86_400_000));
     await db.run(
-      `INSERT INTO ledger_entries (id, user_id, kind, amount_cents, seat_id, memo, created_at) VALUES (?, ?, 'reward', ?, ?, ?, ?)
+      `INSERT INTO ledger_entries (id, user_id, kind, amount_cents, seat_id, memo, created_at, available_at) VALUES (?, ?, 'reward', ?, ?, ?, ?, ?)
        ON CONFLICT (seat_id, kind) DO NOTHING`,
-      [randomId(), seat.judge_id, seat.reward_cents, seat.id, `${ROLES[seat.role].name} seat · ${p.name}`, nowIso(now)],
+      [randomId(), seat.judge_id, pay, seat.id, `${ROLES[seat.role].name} seat · ${p.name}${percent < 100 ? ` (${percent}% by mediation)` : ''}`, nowIso(now), clearsOn],
     );
   }
-  const paid = seat.reward_cents > 0 && p.funded_at ? ` ${(seat.reward_cents / 100).toFixed(2)} USD was added to your balance.` : '';
+  // Rewards the creator no longer owes (a partial payment) go back to them as credit.
+  if (p.funded_at && seat.reward_cents > pay) {
+    await db.run(
+      `INSERT INTO credit_entries (id, user_id, amount_cents, kind, product_id, seat_id, memo, created_at) VALUES (?, ?, ?, 'partial', ?, ?, ?, ?)
+       ON CONFLICT (kind, seat_id) DO NOTHING`,
+      [randomId(), p.owner_id, seat.reward_cents - pay, p.id, seat.id, `Part of the ${ROLES[seat.role].name} seat reward not paid · ${p.name}`, nowIso(now)],
+    );
+  }
+  const earnedBadge = await maybeAwardBadge(seat.judge_id, seat.role, now, db);
+  const paid = pay > 0 && p.funded_at ? ` ${(pay / 100).toFixed(2)} USD is in clearing and becomes payable on ${(clearsOn ?? '').slice(0, 10)}.` : '';
   await notify(seat.judge_id, `Your take on ${p.name} was approved.${paid}`, `/seat/${seat.id}`, db);
-  await audit('take.approved', actorId, { seatId: seat.id, productId: p.id, rewardCents: seat.reward_cents }, db);
+  if (earnedBadge) await notify(seat.judge_id, `You earned the ${ROLES[seat.role].name} badge. Seats above $${(5000 / 100).toFixed(0)} in this role are now open to you.`, '/earnings', db);
+  await audit('take.approved', actorId, { seatId: seat.id, productId: p.id, rewardCents: pay }, db);
+}
+
+/**
+ * Takes back a seat's reward: while it is still in clearing this simply voids it (a reversal),
+ * after that it is a clawback an admin does on purpose. Returns the cents reversed.
+ */
+export async function reverseReward(db: Db, seatId: string, memo: string, now: Date, opts: { onlyUncleared?: boolean } = {}): Promise<number> {
+  const r = await db.get<{ user_id: string; amount_cents: number; available_at: string | null }>("SELECT user_id, amount_cents, available_at FROM ledger_entries WHERE seat_id = ? AND kind = 'reward'", [seatId]);
+  if (!r) return 0;
+  if (opts.onlyUncleared && !(r.available_at && r.available_at > nowIso(now))) return 0;
+  const amount = Number(r.amount_cents);
+  const n = await db.run(
+    "INSERT INTO ledger_entries (id, user_id, kind, amount_cents, seat_id, memo, created_at, available_at) VALUES (?, ?, 'reversal', ?, ?, ?, ?, ?) ON CONFLICT (seat_id, kind) DO NOTHING",
+    [randomId(), r.user_id, -amount, seatId, memo.slice(0, 200), nowIso(now), r.available_at],
+  );
+  return n ? amount : 0;
+}
+
+/** Admin clawback of an already-cleared reward, for fraud. The balance may go negative; payouts check the balance first. */
+export async function clawback(adminId: string, seatId: string, reason: string, now = new Date()): Promise<{ ok: true; cents: number } | { ok: false; error: string }> {
+  if (reason.trim().length < 10) return { ok: false, error: 'Write the reason for the clawback (10+ characters).' };
+  return (await getDb()).tx(async (db) => {
+    const cents = await reverseReward(db, seatId, `Clawback: ${reason.trim()}`, now);
+    if (!cents) return { ok: false as const, error: 'Nothing to claw back for that seat.' };
+    const seat = await db.get<{ judge_id: string | null }>('SELECT judge_id FROM seats WHERE id = ?', [seatId]);
+    if (seat?.judge_id) await notify(seat.judge_id, `A reward of ${(cents / 100).toFixed(2)} USD was reversed. Reason: ${reason.trim().slice(0, 150)}`, '/earnings', db);
+    await audit('reward.clawback', adminId, { seatId, cents, reason: reason.trim().slice(0, 200) }, db);
+    return { ok: true as const, cents };
+  });
 }
 
 export const REJECT_REASONS = {
@@ -234,17 +316,44 @@ export async function decideTake(ownerId: string, seatId: string, d: Decision, n
   });
 }
 
-/** Creators who never decide do not block reviewers: submissions older than 7 days approve themselves. */
+/** When a submitted take approves itself: 5 days after submission, plus one 3-day extension the creator may ask for. */
+export function autoApproveAt(seat: Pick<SeatRow, 'submitted_at' | 'approve_ext_at'>): Date | null {
+  if (!seat.submitted_at) return null;
+  return new Date(new Date(seat.submitted_at).getTime() + AUTO_APPROVE_MS + (seat.approve_ext_at ? AUTO_APPROVE_EXT_MS : 0));
+}
+
+/** Creators who never decide do not block reviewers: submissions approve themselves after 5 days (8 with an extension). */
 export async function autoApproveStale(now = new Date()): Promise<number> {
   const db = await getDb();
-  const stale = await db.all<SeatRow>("SELECT * FROM seats WHERE status = 'submitted' AND submitted_at <= ?", [nowIso(new Date(now.getTime() - AUTO_APPROVE_MS))]);
-  for (const s of stale) {
+  const rows = await db.all<SeatRow>("SELECT * FROM seats WHERE status = 'submitted' AND submitted_at <= ?", [nowIso(new Date(now.getTime() - AUTO_APPROVE_MS))]);
+  let done = 0;
+  for (const s of rows) {
+    const due = autoApproveAt(s);
+    if (!due || due > now) continue;
     await db.tx(async (t) => {
       const fresh = await t.get<SeatRow>("SELECT * FROM seats WHERE id = ? AND status = 'submitted'", [s.id]);
-      if (fresh) await approveSeat(t, fresh, null, now, 'Approved automatically after 7 days without a decision.');
+      if (fresh) {
+        await approveSeat(t, fresh, null, now, 'Approved automatically: the creator did not decide in time.');
+        done++;
+      }
     });
   }
-  return stale.length;
+  return done;
+}
+
+/** The creator asks for three more days to decide. Once per take. */
+export async function extendReview(ownerId: string, seatId: string, now = new Date()): Promise<{ ok: true; until: string } | { ok: false; error: string }> {
+  return (await getDb()).tx(async (db) => {
+    const seat = await db.get<SeatRow>('SELECT * FROM seats WHERE id = ?', [seatId]);
+    const p = seat ? await getProduct(seat.product_id, db) : null;
+    if (!seat || !p || p.owner_id !== ownerId) return { ok: false as const, error: 'Not found.' };
+    if (seat.status !== 'submitted') return { ok: false as const, error: 'This take is not waiting for a decision.' };
+    if (seat.approve_ext_at) return { ok: false as const, error: 'You already used the one extension for this take.' };
+    await db.run('UPDATE seats SET approve_ext_at = ? WHERE id = ?', [nowIso(now), seatId]);
+    await logEvent(db, seatId, 'review_extended', 'The creator took three more days to decide', ownerId, now);
+    if (seat.judge_id) await notify(seat.judge_id, `${p.name}: the creator asked for three more days to review your take.`, `/seat/${seatId}`, db);
+    return { ok: true as const, until: nowIso(autoApproveAt({ ...seat, approve_ext_at: nowIso(now) })!) };
+  });
 }
 
 /** "Pass the bottle": the creator names one approved take the best at the table. Once per table. */
@@ -263,7 +372,7 @@ export async function passBottle(ownerId: string, seatId: string, now = new Date
   });
 }
 
-// ---------- appeals ----------
+// ---------- appeals: settle -> mediation -> final ----------
 
 export async function appeal(judgeId: string, seatId: string, reason: string, now = new Date()): Promise<{ ok: true } | { ok: false; error: string }> {
   const r = reason.trim();
@@ -272,35 +381,148 @@ export async function appeal(judgeId: string, seatId: string, reason: string, no
     const seat = await db.get<SeatRow>('SELECT * FROM seats WHERE id = ?', [seatId]);
     if (!seat || seat.judge_id !== judgeId) return { ok: false as const, error: 'Not found.' };
     if (seat.status !== 'rejected') return { ok: false as const, error: 'Only rejected takes can be appealed.' };
+    if (seat.decided_at && new Date(seat.decided_at).getTime() + APPEAL_WINDOW_MS < now.getTime()) return { ok: false as const, error: 'The 7-day appeal window has closed.' };
     const n = await db.run(
-      "INSERT INTO disputes (id, seat_id, judge_id, reason, status, created_at) VALUES (?, ?, ?, ?, 'open', ?) ON CONFLICT (seat_id) DO NOTHING",
-      [randomId(), seatId, judgeId, r.slice(0, 1500), nowIso(now)],
+      "INSERT INTO disputes (id, seat_id, judge_id, reason, status, created_at, stage, settle_until) VALUES (?, ?, ?, ?, 'open', ?, 'settle', ?) ON CONFLICT (seat_id) DO NOTHING",
+      [randomId(), seatId, judgeId, r.slice(0, 1500), nowIso(now), nowIso(new Date(now.getTime() + SETTLE_MS))],
     );
     if (!n) return { ok: false as const, error: 'You already appealed this decision.' };
+    const p = await getProduct(seat.product_id, db);
+    if (p) await notify(p.owner_id, `${p.name}: a reviewer appealed your rejection. You have 5 days to settle it with them before mediation.`, `/p/${p.slug}#seat-${seat.position}`, db);
     await logEvent(db, seatId, 'appealed', r.slice(0, 300), judgeId, now);
     await audit('dispute.opened', judgeId, { seatId }, db);
     return { ok: true as const };
   });
 }
 
+interface DisputeRow {
+  id: string;
+  seat_id: string;
+  judge_id: string;
+  status: 'open' | 'upheld' | 'overturned';
+  stage: 'settle' | 'mediation' | 'final';
+  settle_until: string | null;
+  creator_reply: string;
+  proposal: string;
+  proposal_until: string | null;
+  proposal_percent: number;
+  judge_accepts: number | null;
+  owner_accepts: number | null;
+}
+
+async function closeDispute(db: Db, d: DisputeRow, outcome: 'overturn' | 'uphold', by: string | null, note: string, now: Date, percent = 100): Promise<void> {
+  await db.run('UPDATE disputes SET status = ?, resolution_note = ?, resolved_by = ?, resolved_at = ? WHERE id = ?', [outcome === 'overturn' ? 'overturned' : 'upheld', note.trim().slice(0, 1000), by, nowIso(now), d.id]);
+  const seat = await db.get<SeatRow>('SELECT * FROM seats WHERE id = ?', [d.seat_id]);
+  if (outcome === 'overturn' && seat && seat.status === 'rejected') {
+    await approveSeat(db, seat, by, now, percent < 100 ? `Settled at ${percent}% of the reward.` : 'Approved on appeal.', percent);
+  } else {
+    await notify(d.judge_id, 'Your appeal was reviewed and the rejection stands.', `/seat/${d.seat_id}`, db);
+    if (seat) await creditRejected(db, seat, now);
+  }
+  await logEvent(db, d.seat_id, 'dispute_resolved', `${outcome === 'overturn' ? 'Rejection overturned' : 'Rejection upheld'}: ${note.trim()}`.slice(0, 300), by, now);
+}
+
+/** A rejected seat's reward is not owed to the reviewer: it goes back to the creator as platform credit. */
+export async function creditRejected(db: Db, seat: SeatRow, now: Date): Promise<void> {
+  const p = await getProduct(seat.product_id, db);
+  if (!p || !p.funded_at || seat.reward_cents <= 0) return;
+  await db.run(
+    `INSERT INTO credit_entries (id, user_id, amount_cents, kind, product_id, seat_id, memo, created_at) VALUES (?, ?, ?, 'rejected', ?, ?, ?, ?)
+     ON CONFLICT (kind, seat_id) DO NOTHING`,
+    [randomId(), p.owner_id, seat.reward_cents, p.id, seat.id, `Rejected ${ROLES[seat.role].name} seat · ${p.name}`, nowIso(now)],
+  );
+}
+
+/** Creator's side of the settle stage: reverse the rejection now, or answer the reviewer. */
+export async function creatorRespond(ownerId: string, disputeId: string, action: 'accept' | 'reply', text: string, now = new Date()): Promise<{ ok: true } | { ok: false; error: string }> {
+  return (await getDb()).tx(async (db) => {
+    const d = await db.get<DisputeRow>('SELECT * FROM disputes WHERE id = ?', [disputeId]);
+    const seat = d ? await db.get<SeatRow>('SELECT * FROM seats WHERE id = ?', [d.seat_id]) : undefined;
+    const p = seat ? await getProduct(seat.product_id, db) : null;
+    if (!d || !seat || !p || p.owner_id !== ownerId) return { ok: false as const, error: 'Not found.' };
+    if (d.status !== 'open') return { ok: false as const, error: 'This dispute is closed.' };
+    if (action === 'accept') {
+      await closeDispute(db, d, 'overturn', ownerId, 'The creator reversed the rejection.', now);
+      return { ok: true as const };
+    }
+    if (text.trim().length < 10) return { ok: false as const, error: 'Write your reply (10+ characters).' };
+    await db.run('UPDATE disputes SET creator_reply = ? WHERE id = ?', [text.trim().slice(0, 1000), disputeId]);
+    await notify(d.judge_id, `${p.name}: the creator replied to your appeal.`, `/seat/${d.seat_id}`, db);
+    return { ok: true as const };
+  });
+}
+
+/** Admin proposes a way out: approve in full, pay a share, or keep the rejection. Both sides get 2 days to accept. */
+export async function proposeMediation(adminId: string, disputeId: string, kind: 'approve' | 'partial' | 'uphold', percent: number, note: string, now = new Date()): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (note.trim().length < 10) return { ok: false, error: 'Explain the proposal (10+ characters).' };
+  const pct = kind === 'approve' ? 100 : kind === 'uphold' ? 0 : Math.round(percent);
+  if (kind === 'partial' && (!Number.isInteger(pct) || pct < 10 || pct > 90)) return { ok: false, error: 'A partial payment is between 10% and 90%.' };
+  return (await getDb()).tx(async (db) => {
+    const d = await db.get<DisputeRow>('SELECT * FROM disputes WHERE id = ?', [disputeId]);
+    if (!d || d.status !== 'open') return { ok: false as const, error: 'This dispute is not open.' };
+    if (d.stage === 'final') return { ok: false as const, error: 'This dispute is already at the final stage. Decide it.' };
+    await db.run(
+      "UPDATE disputes SET stage = 'mediation', proposal = ?, proposal_percent = ?, proposal_until = ?, proposal_by = ?, judge_accepts = NULL, owner_accepts = NULL WHERE id = ?",
+      [`${kind}: ${note.trim().slice(0, 600)}`, pct, nowIso(new Date(now.getTime() + PROPOSAL_MS)), adminId, disputeId],
+    );
+    const seat = await db.get<SeatRow>('SELECT * FROM seats WHERE id = ?', [d.seat_id]);
+    const p = seat ? await getProduct(seat.product_id, db) : null;
+    const text = `Mediation proposal for ${p?.name ?? 'your table'}: ${kind === 'uphold' ? 'keep the rejection' : kind === 'approve' ? 'approve the take in full' : `pay ${pct}% of the reward`}. You have 2 days to answer.`;
+    await notify(d.judge_id, text, `/seat/${d.seat_id}`, db);
+    if (p) await notify(p.owner_id, text, `/p/${p.slug}#seat-${seat!.position}`, db);
+    await audit('dispute.proposal', adminId, { disputeId, kind, pct }, db);
+    return { ok: true as const };
+  });
+}
+
+/** Either side answers the proposal. Both accepting applies it; any decline sends the dispute to a final decision. */
+export async function respondToProposal(userId: string, disputeId: string, accept: boolean, now = new Date()): Promise<{ ok: true; applied: boolean } | { ok: false; error: string }> {
+  return (await getDb()).tx(async (db) => {
+    const d = await db.get<DisputeRow>('SELECT * FROM disputes WHERE id = ?', [disputeId]);
+    const seat = d ? await db.get<SeatRow>('SELECT * FROM seats WHERE id = ?', [d.seat_id]) : undefined;
+    const p = seat ? await getProduct(seat.product_id, db) : null;
+    if (!d || !seat || !p || d.status !== 'open' || d.stage !== 'mediation' || !d.proposal) return { ok: false as const, error: 'There is no proposal to answer.' };
+    const side = userId === d.judge_id ? 'judge' : userId === p.owner_id ? 'owner' : null;
+    if (!side) return { ok: false as const, error: 'Not found.' };
+    if (d.proposal_until && d.proposal_until <= nowIso(now)) return { ok: false as const, error: 'The proposal expired. An admin will decide.' };
+    if (!accept) {
+      await db.run("UPDATE disputes SET stage = 'final', judge_accepts = ?, owner_accepts = ? WHERE id = ?", [side === 'judge' ? 0 : d.judge_accepts, side === 'owner' ? 0 : d.owner_accepts, disputeId]);
+      return { ok: true as const, applied: false };
+    }
+    const judgeOk = side === 'judge' ? 1 : d.judge_accepts;
+    const ownerOk = side === 'owner' ? 1 : d.owner_accepts;
+    await db.run('UPDATE disputes SET judge_accepts = ?, owner_accepts = ? WHERE id = ?', [judgeOk, ownerOk, disputeId]);
+    if (judgeOk === 1 && ownerOk === 1) {
+      const pct = Number(d.proposal_percent);
+      await closeDispute(db, d, pct > 0 ? 'overturn' : 'uphold', d.id ? null : null, `Agreed in mediation: ${d.proposal}`, now, pct || 100);
+      return { ok: true as const, applied: true };
+    }
+    return { ok: true as const, applied: false };
+  });
+}
+
+/** Daily: settle windows that ran out go to mediation; proposals nobody answered go to a final decision. */
+export async function advanceDisputes(now = new Date()): Promise<{ toMediation: number; toFinal: number }> {
+  const db = await getDb();
+  const settle = await db.all<DisputeRow>("SELECT * FROM disputes WHERE status = 'open' AND stage = 'settle' AND settle_until <= ?", [nowIso(now)]);
+  for (const d of settle) {
+    await db.run("UPDATE disputes SET stage = 'mediation' WHERE id = ? AND stage = 'settle'", [d.id]);
+    await notify(d.judge_id, 'Your appeal moved to mediation: an admin will propose a way forward.', `/seat/${d.seat_id}`, db);
+  }
+  const stale = await db.all<DisputeRow>("SELECT * FROM disputes WHERE status = 'open' AND stage = 'mediation' AND proposal_until IS NOT NULL AND proposal_until <= ?", [nowIso(now)]);
+  for (const d of stale) {
+    await db.run("UPDATE disputes SET stage = 'final' WHERE id = ? AND stage = 'mediation'", [d.id]);
+    await notify(d.judge_id, 'The mediation proposal was not accepted by both sides. An admin will make the final decision.', `/seat/${d.seat_id}`, db);
+  }
+  return { toMediation: settle.length, toFinal: stale.length };
+}
+
+/** Admin's final decision (allowed at any stage). */
 export async function resolveDispute(adminId: string, disputeId: string, outcome: 'overturn' | 'uphold', note: string, now = new Date()): Promise<{ ok: true } | { ok: false; error: string }> {
   return (await getDb()).tx(async (db) => {
-    const d = await db.get<{ id: string; seat_id: string; status: string; judge_id: string }>('SELECT id, seat_id, status, judge_id FROM disputes WHERE id = ?', [disputeId]);
+    const d = await db.get<DisputeRow>('SELECT * FROM disputes WHERE id = ?', [disputeId]);
     if (!d || d.status !== 'open') return { ok: false as const, error: 'This dispute is not open.' };
-    await db.run('UPDATE disputes SET status = ?, resolution_note = ?, resolved_by = ?, resolved_at = ? WHERE id = ?', [
-      outcome === 'overturn' ? 'overturned' : 'upheld',
-      note.trim().slice(0, 1000),
-      adminId,
-      nowIso(now),
-      disputeId,
-    ]);
-    const seat = await db.get<SeatRow>('SELECT * FROM seats WHERE id = ?', [d.seat_id]);
-    if (outcome === 'overturn' && seat && seat.status === 'rejected') {
-      await approveSeat(db, seat, adminId, now, 'Approved on appeal.');
-    } else {
-      await notify(d.judge_id, 'Your appeal was reviewed and the rejection stands.', `/seat/${d.seat_id}`, db);
-    }
-    await logEvent(db, d.seat_id, 'dispute_resolved', `${outcome === 'overturn' ? 'Rejection overturned' : 'Rejection upheld'}: ${note.trim()}`.slice(0, 300), adminId, now);
+    await closeDispute(db, d, outcome, adminId, note, now);
     await audit('dispute.resolved', adminId, { disputeId, outcome }, db);
     return { ok: true as const };
   });
@@ -309,14 +531,21 @@ export async function resolveDispute(adminId: string, disputeId: string, outcome
 // ---------- earnings ----------
 
 export interface Balances {
+  /** Work submitted on funded seats, not yet decided. */
   pendingCents: number;
+  /** Approved, but still inside the clearing window. */
+  clearingCents: number;
+  /** Cleared and payable now (never below zero). */
   availableCents: number;
   earnedCents: number;
   paidCents: number;
+  /** The next date money leaves clearing, if any. */
+  nextClearsAt: string | null;
 }
 
-export async function balances(userId: string): Promise<Balances> {
-  const db = await getDb();
+export async function balances(userId: string, now = new Date(), tx?: Db): Promise<Balances> {
+  const db = tx ?? (await getDb());
+  const iso = nowIso(now);
   const sums = await db.all<{ kind: string; total: number }>('SELECT kind, SUM(amount_cents) AS total FROM ledger_entries WHERE user_id = ? GROUP BY kind', [userId]);
   const by = (k: string) => Number(sums.find((s) => s.kind === k)?.total ?? 0);
   const pending = await db.get<{ total: number }>(
@@ -324,11 +553,24 @@ export async function balances(userId: string): Promise<Balances> {
      WHERE s.judge_id = ? AND s.status IN ('submitted', 'revision') AND p.funded_at IS NOT NULL`,
     [userId],
   );
+  // Rewards that have not cleared yet, net of any reversal on the same seats.
+  const held = await db.all<{ seat_id: string; amount_cents: number; available_at: string }>(
+    "SELECT seat_id, amount_cents, available_at FROM ledger_entries WHERE user_id = ? AND kind = 'reward' AND available_at > ? ORDER BY available_at",
+    [userId, iso],
+  );
+  let clearing = 0;
+  for (const h of held) {
+    const rev = await db.get<{ total: number }>("SELECT SUM(amount_cents) AS total FROM ledger_entries WHERE seat_id = ? AND kind = 'reversal'", [h.seat_id]);
+    clearing += Number(h.amount_cents) + Number(rev?.total ?? 0);
+  }
+  const total = by('reward') + by('reversal') + by('payout') + by('payout_return');
   return {
     pendingCents: Number(pending?.total ?? 0),
-    availableCents: by('reward') + by('reversal') + by('payout') + by('payout_return'),
+    clearingCents: clearing,
+    availableCents: Math.max(0, total - clearing),
     earnedCents: by('reward') + by('reversal'),
     paidCents: 0 - (by('payout') + by('payout_return')) || 0,
+    nextClearsAt: held.find((h) => true)?.available_at ?? null,
   };
 }
 
@@ -340,18 +582,19 @@ export interface LedgerRow {
   seat_id: string | null;
   payout_id: string | null;
   created_at: string;
+  available_at: string | null;
 }
 
 export async function ledgerFor(userId: string, limit = 100): Promise<LedgerRow[]> {
   const db = await getDb();
-  return db.all<LedgerRow>('SELECT id, kind, amount_cents, memo, seat_id, payout_id, created_at FROM ledger_entries WHERE user_id = ? ORDER BY created_at DESC LIMIT ?', [userId, limit]);
+  return db.all<LedgerRow>('SELECT id, kind, amount_cents, memo, seat_id, payout_id, created_at, available_at FROM ledger_entries WHERE user_id = ? ORDER BY created_at DESC LIMIT ?', [userId, limit]);
 }
 
 export async function recordPayout(adminId: string, userId: string, amountCents: number, method: string, reference: string, note: string, now = new Date()): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   if (!Number.isInteger(amountCents) || amountCents <= 0) return { ok: false, error: 'Enter an amount greater than zero.' };
   const m = method.trim().slice(0, 40);
   if (!m) return { ok: false, error: 'Enter the payout method.' };
-  const b = await balances(userId);
+  const b = await balances(userId, now);
   if (amountCents > b.availableCents) return { ok: false, error: `The payable balance is only ${(b.availableCents / 100).toFixed(2)} USD.` };
   return (await getDb()).tx(async (db) => {
     const id = randomId();

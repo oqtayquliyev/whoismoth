@@ -2,6 +2,7 @@
 // passed the server-side admin gate (ADMIN_EMAILS) first.
 import { getDb, nowIso } from './db.ts';
 import { audit } from './audit.ts';
+import { proofHost, isHostVerified } from './ownership.ts';
 import { balances } from './takes.ts';
 import { verifySale, fulfilOrder } from './payments.ts';
 import type { AppEnv } from './env.ts';
@@ -24,8 +25,9 @@ export async function adminStats() {
 export async function adminUsers(q = '') {
   const db = await getDb();
   const like = `%${q.toLowerCase().replace(/[%_]/g, '')}%`;
-  return db.all<{ id: string; email: string; name: string; handle: string; email_verified_at: string | null; banned_at: string | null; created_at: string; has_google: number; has_password: number }>(
-    `SELECT u.id, u.email, u.name, u.handle, u.email_verified_at, u.banned_at, u.created_at,
+  return db.all<{ id: string; email: string; name: string; handle: string; email_verified_at: string | null; banned_at: string | null; created_at: string; has_google: number; has_password: number; email_flag: string | null; identity_verified_at: string | null; creator_warned_at: string | null; totp_enabled_at: string | null; linked: number }>(
+    `SELECT u.id, u.email, u.name, u.handle, u.email_verified_at, u.banned_at, u.created_at, u.email_flag, u.identity_verified_at, u.creator_warned_at, u.totp_enabled_at,
+       (SELECT COUNT(*) FROM account_links l WHERE l.user_a = u.id OR l.user_b = u.id) AS linked,
        CASE WHEN EXISTS (SELECT 1 FROM auth_accounts a WHERE a.user_id = u.id AND a.provider = 'google') THEN 1 ELSE 0 END AS has_google,
        CASE WHEN u.password_hash IS NULL THEN 0 ELSE 1 END AS has_password
      FROM users u WHERE LOWER(u.email) LIKE ? OR LOWER(u.handle) LIKE ? ORDER BY u.created_at DESC LIMIT 200`,
@@ -40,19 +42,53 @@ export async function setBanned(adminId: string, userId: string, banned: boolean
   await audit(banned ? 'user.banned' : 'user.unbanned', adminId, { userId });
 }
 
-export async function adminTables() {
+export interface AdminTableRow {
+  id: string;
+  slug: string;
+  name: string;
+  status: string;
+  reward_pool_cents: number;
+  fee_cents: number;
+  funded_at: string | null;
+  created_at: string;
+  owner_email: string;
+  owner_id: string;
+  url: string;
+  filled: number;
+  flags: string[];
+}
+
+/** Automated first look at every table, so a human reads the ones worth reading: a creator's first paid table, the same link posted by two accounts, a security seat nobody has proven ownership for. */
+export async function adminTables(): Promise<AdminTableRow[]> {
   const db = await getDb();
-  return db.all<{ id: string; slug: string; name: string; status: string; reward_pool_cents: number; fee_cents: number; funded_at: string | null; created_at: string; owner_email: string; filled: number }>(
-    `SELECT p.id, p.slug, p.name, p.status, p.reward_pool_cents, p.fee_cents, p.funded_at, p.created_at, u.email AS owner_email,
+  const rows = await db.all<Omit<AdminTableRow, 'flags'>>(
+    `SELECT p.id, p.slug, p.name, p.status, p.reward_pool_cents, p.fee_cents, p.funded_at, p.created_at, p.url, p.owner_id, u.email AS owner_email,
        (SELECT COUNT(*) FROM seats s WHERE s.product_id = p.id AND s.status IN ('submitted','approved','rejected','revision')) AS filled
      FROM products p JOIN users u ON u.id = p.owner_id ORDER BY p.created_at DESC LIMIT 200`,
   );
+  const out: AdminTableRow[] = [];
+  for (const r of rows) {
+    const flags: string[] = [];
+    const earlier = await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM products WHERE owner_id = ? AND created_at < ?', [r.owner_id, r.created_at]);
+    if (Number(earlier?.n ?? 0) === 0 && r.reward_pool_cents > 0) flags.push('first paid table');
+    if (r.url) {
+      const dup = await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM products WHERE url = ? AND owner_id <> ?', [r.url, r.owner_id]);
+      if (Number(dup?.n ?? 0) > 0) flags.push('same link as another account');
+    }
+    const sec = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM seats WHERE product_id = ? AND role = 'breaker'", [r.id]);
+    if (Number(sec?.n ?? 0) > 0) {
+      const host = proofHost(r.url);
+      if (!(await isHostVerified(r.owner_id, host))) flags.push('security seat, ownership unproven');
+    }
+    out.push({ ...r, flags });
+  }
+  return out;
 }
 
 export async function adminDisputes() {
   const db = await getDb();
-  return db.all<{ id: string; seat_id: string; reason: string; status: string; created_at: string; judge_handle: string; product_name: string; product_slug: string; decision_reason: string | null; resolution_note: string }>(
-    `SELECT d.id, d.seat_id, d.reason, d.status, d.created_at, d.resolution_note, u.handle AS judge_handle, p.name AS product_name, p.slug AS product_slug, s.decision_reason
+  return db.all<{ id: string; seat_id: string; reason: string; status: string; created_at: string; judge_handle: string; product_name: string; product_slug: string; decision_reason: string | null; resolution_note: string; stage: string; settle_until: string | null; creator_reply: string; proposal: string; proposal_until: string | null; judge_accepts: number | null; owner_accepts: number | null }>(
+    `SELECT d.id, d.seat_id, d.reason, d.status, d.created_at, d.resolution_note, d.stage, d.settle_until, d.creator_reply, d.proposal, d.proposal_until, d.judge_accepts, d.owner_accepts, u.handle AS judge_handle, p.name AS product_name, p.slug AS product_slug, s.decision_reason
      FROM disputes d JOIN seats s ON s.id = d.seat_id JOIN products p ON p.id = s.product_id JOIN users u ON u.id = d.judge_id
      ORDER BY CASE WHEN d.status = 'open' THEN 0 ELSE 1 END, d.created_at DESC LIMIT 200`,
   );

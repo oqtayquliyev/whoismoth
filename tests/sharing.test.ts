@@ -6,8 +6,9 @@ import { saveUpload, sniffImage, MAX_UPLOAD_BYTES, MAX_UNATTACHED } from '../src
 import { createInvite, revokeInvite, getInvite, acceptInvite, hasAcceptedInvite } from '../src/lib/invites.ts';
 import { completeOnboarding, afterAuthPath } from '../src/lib/onboarding.ts';
 import { getDb } from '../src/lib/db.ts';
+import { makePng } from './helpers.ts';
 
-const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 1, 2, 3]);
+const PNG = makePng(32, 32);
 
 test('uploads: only real images under 5 MB, and not unlimited', async () => {
   freshDb();
@@ -17,6 +18,7 @@ test('uploads: only real images under 5 MB, and not unlimited', async () => {
   assert.equal((await saveUpload(u, new Uint8Array(MAX_UPLOAD_BYTES + 1))).ok, false);
   for (let i = 0; i < MAX_UNATTACHED; i++) assert.equal((await saveUpload(u, PNG)).ok, true);
   assert.equal((await saveUpload(u, PNG)).ok, false, 'too many unattached files');
+  assert.equal((await saveUpload(await makeUser(), makePng(8, 8))).ok, false, 'too small to be a screenshot');
 });
 
 test('private tables are hidden from outsiders until an invite is opened', async () => {
@@ -79,7 +81,10 @@ test('a link or a screenshot is required, and the screenshot must be yours', asy
   const theirs = await saveUpload(other, PNG);
   assert.ok(mine.ok && theirs.ok);
   assert.equal((await createTable(owner, tableInput({ url: '', imageId: theirs.id }), e, false)).ok, false, 'cannot attach someone else’s upload');
-  assert.equal((await createTable(owner, tableInput({ url: '', imageId: mine.id }), e, false)).ok, true);
+  const noBreaker = (extra: Record<string, unknown>) => tableInput({ ...extra, seats: (['analyst', 'copywriter', 'designer', 'strategist', 'human'] as const).map((role) => ({ role, rewardCents: 0 })) });
+  const breakerOnly = await createTable(owner, tableInput({ url: '', imageId: mine.id }), e, false);
+  assert.equal(breakerOnly.ok, false, 'a Security tester seat needs a real link');
+  assert.equal((await createTable(owner, noBreaker({ url: '', imageId: mine.id }), e, false)).ok, true);
 });
 
 test('onboarding sends new people to pick roles once, then on their way', async () => {

@@ -10,6 +10,11 @@ import { env, paymentsConfigured } from '@/lib/env.ts';
 import { hitRateLimit } from '@/lib/ratelimit.ts';
 import { currentUser, requireUser, safeNext, isAdmin } from '@/lib/session.ts';
 import { getDb } from '@/lib/db.ts';
+import { withIdempotency } from '@/lib/idempotency.ts';
+import { sendMatchAlerts, estimateFill } from '@/lib/alerts.ts';
+import { fundWithCredit } from '@/lib/settlement.ts';
+import { extendReview, creatorRespond, respondToProposal } from '@/lib/takes.ts';
+import { ROLES } from '@/lib/roles.ts';
 
 const str = (fd: FormData, k: string) => {
   const v = fd.get(k);
@@ -25,9 +30,18 @@ export async function createTableAction(_: FormState, fd: FormData): Promise<For
   } catch {
     return { error: 'Something went wrong reading the form. Reload and try again.' };
   }
-  const r = await createTable(user.id, payload, env(), paymentsConfigured());
+  // One request per form load: a double click or a retry returns the first answer instead of making a second table.
+  const r = await withIdempotency(user.id, str(fd, 'idem'), 'create_table', () => createTable(user.id, payload, env(), paymentsConfigured()));
   if (!r.ok) return { error: r.error };
-  redirect(`/p/${r.slug}?created=1`);
+  let fill = '';
+  try {
+    if (!r.needsFunding) await sendMatchAlerts(r.id);
+    const roles = Array.isArray(payload.seats) ? payload.seats.map((s) => s.role as keyof typeof ROLES).filter((x) => x in ROLES) : [];
+    fill = (await estimateFill(roles)).label;
+  } catch {
+    /* alerts and estimates are best effort */
+  }
+  redirect(`/p/${r.slug}?created=1${fill ? `&fill=${encodeURIComponent(fill)}` : ''}`);
 }
 
 export async function upvoteAction(fd: FormData): Promise<void> {
@@ -74,6 +88,8 @@ export async function saveTakeAction(_: FormState, fd: FormData): Promise<FormSt
       observations: fd.get('observations'),
       aiUse: fd.get('aiUse'),
       aiNote: fd.get('aiNote'),
+      checklist: fd.getAll('checklist').map(String),
+      evidenceImageId: fd.get('evidenceImageId'),
     },
     submit,
   );
@@ -186,4 +202,47 @@ export async function revokeInviteAction(fd: FormData): Promise<void> {
   await revokeInvite(user.id, str(fd, 'seatId'));
   revalidatePath(back);
   redirect(back);
+}
+
+export async function extendReviewAction(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const seatId = str(fd, 'seatId');
+  const r = await extendReview(user.id, seatId);
+  if (!r.ok) return { error: r.error };
+  revalidatePath(await productPathForSeat(seatId));
+  return { ok: `Done. The take now approves itself on ${r.until.slice(0, 10)} if you do not decide.` };
+}
+
+export async function creatorRespondAction(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const seatId = str(fd, 'seatId');
+  const accept = str(fd, 'kind') === 'accept';
+  const r = await creatorRespond(user.id, str(fd, 'disputeId'), accept ? 'accept' : 'reply', str(fd, 'text'));
+  if (!r.ok) return { error: r.error };
+  revalidatePath(await productPathForSeat(seatId));
+  return { ok: accept ? 'You reversed the rejection. The take is approved.' : 'Reply sent to the reviewer.' };
+}
+
+export async function respondProposalAction(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const accept = str(fd, 'kind') === 'accept';
+  const r = await respondToProposal(user.id, str(fd, 'disputeId'), accept);
+  if (!r.ok) return { error: r.error };
+  revalidatePath(`/seat/${str(fd, 'seatId')}`);
+  return { ok: !accept ? 'Declined. An admin will make the final decision.' : r.applied ? 'Both sides accepted. The proposal is applied.' : 'Accepted. Waiting for the other side.' };
+}
+
+export async function fundWithCreditAction(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const productId = str(fd, 'productId');
+  const r = await fundWithCredit(user.id, productId);
+  if (!r.ok) return { error: r.error };
+  try {
+    await sendMatchAlerts(productId);
+  } catch {
+    /* best effort */
+  }
+  const p = await getProduct(productId);
+  revalidatePath(p ? `/p/${p.slug}` : '/');
+  return { ok: 'Funded from your credit. The table is open.' };
 }

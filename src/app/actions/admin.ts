@@ -4,7 +4,10 @@ import type { FormState } from './types.ts';
 import { requireAdmin } from '@/lib/session.ts';
 import { setBanned, confirmSaleManually } from '@/lib/admin.ts';
 import { setHidden, closeTable } from '@/lib/tables.ts';
-import { resolveDispute, recordPayout, markPayoutFailed } from '@/lib/takes.ts';
+import { resolveDispute, markPayoutFailed, proposeMediation, clawback } from '@/lib/takes.ts';
+import { submitPayout, approvePayoutRequest } from '@/lib/payouts.ts';
+import { resolveReport, setIdentityVerified } from '@/lib/records.ts';
+import { resolveRefund } from '@/lib/settlement.ts';
 import { env } from '@/lib/env.ts';
 import { reviewSignal } from '@/lib/protocol.ts';
 
@@ -40,9 +43,53 @@ export async function resolveDisputeAction(_: FormState, fd: FormData): Promise<
 export async function recordPayoutAction(_: FormState, fd: FormData): Promise<FormState> {
   const admin = await requireAdmin();
   const dollars = Number(str(fd, 'amount'));
-  const r = await recordPayout(admin.id, str(fd, 'userId'), Math.round(dollars * 100), str(fd, 'method'), str(fd, 'reference'), str(fd, 'note'));
+  const r = await submitPayout(admin.id, str(fd, 'userId'), Math.round(dollars * 100), str(fd, 'method'), str(fd, 'reference'), str(fd, 'note'), str(fd, 'totp'));
   revalidatePath('/admin/payouts');
-  return r.ok ? { ok: 'Payout recorded.' } : { error: r.error };
+  if (!r.ok) return { error: r.error };
+  return { ok: r.status === 'sent' ? 'Payout recorded.' : 'Large payout: a second admin has to approve it before it is recorded.' };
+}
+
+export async function approvePayoutAction(_: FormState, fd: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const r = await approvePayoutRequest(admin.id, str(fd, 'requestId'), str(fd, 'approve') === '1', str(fd, 'totp'));
+  revalidatePath('/admin/payouts');
+  return r.ok ? { ok: 'Done.' } : { error: r.error };
+}
+
+export async function proposeMediationAction(_: FormState, fd: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const kind = str(fd, 'kind');
+  const r = await proposeMediation(admin.id, str(fd, 'disputeId'), kind === 'approve' ? 'approve' : kind === 'uphold' ? 'uphold' : 'partial', Number(str(fd, 'percent')), str(fd, 'note'));
+  revalidatePath('/admin/disputes');
+  return r.ok ? { ok: 'Proposal sent. Both sides have 2 days to accept.' } : { error: r.error };
+}
+
+export async function clawbackAction(_: FormState, fd: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const r = await clawback(admin.id, str(fd, 'seatId').trim(), str(fd, 'reason'));
+  revalidatePath('/admin/payouts');
+  return r.ok ? { ok: `Reversed ${(r.cents / 100).toFixed(2)} USD.` } : { error: r.error };
+}
+
+export async function resolveReportAction(_: FormState, fd: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const a = str(fd, 'action');
+  const r = await resolveReport(admin.id, str(fd, 'reportId'), a === 'hide' ? 'hide' : a === 'ban' ? 'ban' : 'dismiss', str(fd, 'note'));
+  revalidatePath('/admin/reports');
+  return r.ok ? { ok: 'Handled.' } : { error: r.error };
+}
+
+export async function resolveRefundAction(_: FormState, fd: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const r = await resolveRefund(admin.id, str(fd, 'id'), str(fd, 'approve') === '1', str(fd, 'resolution'));
+  revalidatePath('/admin/payments');
+  return r.ok ? { ok: 'Done.' } : { error: r.error };
+}
+
+export async function identityAction(fd: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  await setIdentityVerified(admin.id, str(fd, 'userId'), str(fd, 'on') === '1');
+  revalidatePath('/admin/users');
 }
 
 export async function payoutFailedAction(fd: FormData): Promise<void> {

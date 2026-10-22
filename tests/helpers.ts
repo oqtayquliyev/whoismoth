@@ -16,6 +16,7 @@ export function testEnv(overrides: Record<string, string> = {}): AppEnv {
     APP_URL: 'http://localhost:3000',
     APP_SECRET: process.env.APP_SECRET,
     ADMIN_EMAILS: 'admin@example.com',
+    MIN_HOURLY_CENTS: '0',
     GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com',
     GOOGLE_CLIENT_SECRET: 'gsecret',
     GUMROAD_PRODUCT_URL: 'https://seller.gumroad.com/l/whoismoth-table',
@@ -83,3 +84,29 @@ export const goodTake = {
   aiUse: 'none',
   aiNote: '',
 };
+
+import zlib from 'node:zlib';
+
+function chunk(type: string, data: Buffer): Buffer {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(zlib.crc32(body) >>> 0);
+  return Buffer.concat([len, body, crc]);
+}
+
+/** A real, decodable PNG of the given size. `text` adds a tEXt chunk (metadata the server must strip). */
+export function makePng(w = 32, h = 32, text?: string): Uint8Array {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2; // RGB
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, 200)]);
+  const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  const parts = [Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr)];
+  if (text) parts.push(chunk('tEXt', Buffer.from(`Comment\0${text}`, 'latin1')));
+  parts.push(chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0)));
+  return new Uint8Array(Buffer.concat(parts));
+}

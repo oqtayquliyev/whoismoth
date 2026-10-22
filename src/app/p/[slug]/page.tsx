@@ -15,6 +15,13 @@ import { UpvoteButton } from '@/components/TableRow.tsx';
 import { TakeView } from '@/components/TakeView.tsx';
 import { AskFollowup, DecisionPanel, PassBottle } from '@/components/DecisionPanel.tsx';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
+import { MessageThread, CreatorDisputeForm, ProposalForm, ExtendReviewForm, TipForm, SaveReviewerButton, InviteSavedForm, FundWithCreditForm, OwnershipPanel, ReportForm, SkipButton } from '@/components/WorkflowForms.tsx';
+import { listMessages } from '@/lib/workflow.ts';
+import { creatorRecord, creatorWarning, savedReviewers, logTableView, tableViews } from '@/lib/records.ts';
+import { creditBalance } from '@/lib/settlement.ts';
+import { proofHost, proofInstructions } from '@/lib/ownership.ts';
+import { autoApproveAt } from '@/lib/takes.ts';
+import { BADGE_REQUIRED_ABOVE_CENTS } from '@/lib/trust.ts';
 import { Avatar, IconExternal, RewardPill, RoleBadge, SeatStatusPill, Tile, shortDate, timeLeft } from '@/components/ui.tsx';
 
 export const dynamic = 'force-dynamic';
@@ -56,6 +63,24 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   const back = `/p/${p.slug}`;
   const deadlinePassed = p.deadline_at <= new Date().toISOString();
   const top = seats.some((s) => s.is_top);
+  const record = await creatorRecord(p.owner_id);
+  const warning = creatorWarning(record);
+  const credit = isOwner ? await creditBalance(user!.id) : 0;
+  const saved = isOwner ? await savedReviewers(user!.id) : [];
+  const savedIds = new Set(saved.map((r) => r.id));
+  const host = proofHost(p.url);
+  const hasBreaker = seats.some((s) => s.role === 'breaker');
+  const proofRow = isOwner && hasBreaker && host ? await db.get<{ token: string; verified_at: string | null }>('SELECT token, verified_at FROM domain_proofs WHERE user_id = ? AND host = ?', [user!.id, host]) : undefined;
+  const proof = isOwner && hasBreaker && host ? { token: proofRow?.token ?? '', host, ...proofInstructions({ host, token: proofRow?.token ?? '' }), verified: Boolean(proofRow?.verified_at) } : null;
+  const disputes = isOwner ? new Map((await db.all<{ id: string; seat_id: string; status: string; stage: string; settle_until: string | null; reason: string; creator_reply: string; proposal: string; proposal_percent: number; proposal_until: string | null; owner_accepts: number | null }>(
+    `SELECT d.id, d.seat_id, d.status, d.stage, d.settle_until, d.reason, d.creator_reply, d.proposal, d.proposal_percent, d.proposal_until, d.owner_accepts FROM disputes d JOIN seats s ON s.id = d.seat_id WHERE s.product_id = ? AND d.status = 'open'`, [p.id])).map((d) => [d.seat_id, d])) : new Map();
+  const threads = new Map<string, Awaited<ReturnType<typeof listMessages>>>();
+  if (isOwner) for (const s of seats) if (s.judge_id) threads.set(s.id, await listMessages(s.id, user!.id));
+  // Private tables keep a log of who opened them, shown to the creator.
+  if (p.visibility === 'private' && user && !isOwner && !admin) await logTableView(p.id, user.id);
+  const views = isOwner && p.visibility === 'private' ? await tableViews(p.id, 20) : [];
+  const sequential = p.work_order === 'sequential';
+  const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '');
 
   const blocked = !user
     ? { text: 'Sign in to take a seat.', href: `/login?next=${encodeURIComponent(back)}`, cta: 'Sign in' }
@@ -91,8 +116,15 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
           {p.status === 'awaiting_funding'
             ? 'Your table is set. Fund the rewards to open the paid seats.'
             : 'Your table is open. Share the link: reviewers can take a seat right away.'}
+          {sp.fill && p.status !== 'awaiting_funding' ? ` Based on past tables, ${sp.fill.slice(0, 120)}` : ''}
         </p>
       ) : null}
+      {warning && !isOwner ? (
+        <p className="notice notice-warn small" style={{ marginBottom: 20 }}>
+          Heads up: this creator {warning}. <Link className="link" href={`/u/${owner.handle}`}>See their record</Link>.
+        </p>
+      ) : null}
+      {sequential ? <p className="notice small" style={{ marginBottom: 20 }}>This table works in order: each role starts after the one before it is approved, and reads their summary first.</p> : null}
 
       <header className="row row-wrap pg-head" style={{ ['--gap' as string]: '20px', alignItems: 'flex-start', marginBottom: 36 }}>
         <Tile name={p.name} seed={p.id} large />
@@ -172,7 +204,37 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             </div>
             <div className={isOwner || admin ? 'stack' : 'seat-grid'} style={{ ['--gap' as string]: '12px' }}>
               {seats.map((s) => (
-                <SeatCard key={s.id} seat={s} funded={funded} take={takes.get(s.id)} followup={followups.get(s.id)} ownerView={isOwner || admin} canDecide={isOwner} canPass={isOwner && !top} mine={Boolean(user && s.judge_id === user.id)} />
+                <div key={s.id}>
+                  <SeatCard seat={s} funded={funded} take={takes.get(s.id)} followup={followups.get(s.id)} ownerView={isOwner || admin} canDecide={isOwner} canPass={isOwner && !top} mine={Boolean(user && s.judge_id === user.id)} />
+                  {isOwner ? (
+                    <div className="stack" style={{ ['--gap' as string]: '10px', marginTop: 10 }}>
+                      {s.status === 'open' && sequential ? <SkipButton seatId={s.id} back={back} skipped={Boolean(s.skipped_at)} /> : null}
+                      {s.status === 'submitted' && s.approve_ext_at ? <p className="tiny muted">You took the extra 3 days. The take approves itself on {day(autoApproveAt(s)?.toISOString() ?? null)} if you do not decide.</p> : null}
+                      {s.status === 'submitted' && !s.approve_ext_at ? <ExtendReviewForm seatId={s.id} until={day(autoApproveAt(s)?.toISOString() ?? null)} /> : null}
+                      {disputes.get(s.id)?.stage === 'settle' ? <CreatorDisputeForm seatId={s.id} disputeId={disputes.get(s.id).id} untilLabel={day(disputes.get(s.id).settle_until)} /> : null}
+                      {disputes.get(s.id)?.stage === 'mediation' ? (
+                        <ProposalForm seatId={s.id} disputeId={disputes.get(s.id).id} text={disputes.get(s.id).proposal} percent={disputes.get(s.id).proposal_percent} untilLabel={day(disputes.get(s.id).proposal_until)} mine={disputes.get(s.id).owner_accepts === null ? null : disputes.get(s.id).owner_accepts === 1} />
+                      ) : null}
+                      {s.status === 'approved' && s.judge_id ? (
+                        <div className="row row-wrap" style={{ ['--gap' as string]: '12px' }}>
+                          <TipForm seatId={s.id} back={back} />
+                          <SaveReviewerButton reviewerId={s.judge_id} back={back} saved={savedIds.has(s.judge_id)} />
+                        </div>
+                      ) : null}
+                      {s.judge_id && s.status !== 'open' ? (
+                        <details>
+                          <summary className="small strong" style={{ cursor: 'pointer' }}>
+                            Messages with this reviewer ({threads.get(s.id)?.length ?? 0})
+                          </summary>
+                          <div style={{ marginTop: 8 }}>
+                            <MessageThread seatId={s.id} back={back} me={user!.id} messages={threads.get(s.id) ?? []} />
+                          </div>
+                        </details>
+                      ) : null}
+                      {s.status === 'open' && p.status === 'open' ? <InviteSavedForm seatId={s.id} reviewers={saved.map((r) => ({ id: r.id, name: r.name, handle: r.handle }))} /> : null}
+                    </div>
+                  ) : null}
+                </div>
               ))}
             </div>
           </section>
@@ -227,6 +289,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                       <b className="num">{money(p.reward_pool_cents + p.fee_cents)}</b>
                     </div>
                   </div>
+                  {credit >= p.reward_pool_cents + p.fee_cents ? <FundWithCreditForm productId={p.id} balanceLabel={money(credit)} needLabel={money(p.reward_pool_cents + p.fee_cents)} /> : credit > 0 ? <p className="tiny muted">You have {money(credit)} of platform credit. It can fund a table once it covers the full amount.</p> : null}
                   {paymentsConfigured() ? (
                     <ActionForm action={fundAction}>
                       <input type="hidden" name="productId" value={p.id} />
@@ -242,6 +305,16 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                   )}
                 </>
               ) : null}
+              {proof ? <OwnershipPanel productId={p.id} back={back} info={proofRow ? proof : null} /> : null}
+              {p.visibility === 'private' ? (
+                <details>
+                  <summary className="small strong" style={{ cursor: 'pointer' }}>Who has opened this private table ({views.length})</summary>
+                  <ul className="small" style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+                    {views.length ? views.map((v, i) => <li key={i}>{v.name} (@{v.handle}) · {v.created_at.slice(0, 16).replace('T', ' ')} UTC</li>) : <li>Nobody yet.</li>}
+                  </ul>
+                </details>
+              ) : null}
+              <Link className="btn btn-sm btn-ghost" href={`/submit?from=${p.slug}`}>Duplicate this table</Link>
               <div className="stack" style={{ ['--gap' as string]: '8px' }}>
                 <span className="label small">Invite someone to a seat</span>
                 {seats.filter((s) => s.status === 'open').length === 0 ? <p className="tiny muted">All seats are taken.</p> : null}
@@ -292,9 +365,11 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             </div>
           ) : null}
 
+          {!isOwner && user ? <ReportForm kind="table" targetId={p.id} back={back} /> : null}
           <div className="card card-mist small stack" style={{ ['--gap' as string]: '8px' }}>
             <p className="strong">Sitting here means</p>
-            <p style={{ color: 'var(--ink-2)' }}>48 hours to submit a structured take for your seat. Honest beats nice: creators cannot reject a take for being negative. Read the <Link className="link" href="/guidelines">reviewer rules</Link>.</p>
+            {seats.some((x) => x.reward_cents > BADGE_REQUIRED_ABOVE_CENTS) ? <p className="small" style={{ color: 'var(--ink-2)' }}>Seats above {money(BADGE_REQUIRED_ABOVE_CENTS)} need a role badge: 3 approved takes in that role.</p> : null}
+            <p style={{ color: 'var(--ink-2)' }}>Up to 48 hours to submit a structured take for your seat. Honest beats nice: creators cannot reject a take for being negative. Read the <Link className="link" href="/guidelines">reviewer rules</Link>.</p>
           </div>
         </aside>
       </div>

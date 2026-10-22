@@ -1,5 +1,7 @@
 // Profiles and account settings.
 import { getDb } from './db.ts';
+import { encryptSecret, randomId } from './crypto.ts';
+import { payoutFingerprint } from './antiabuse.ts';
 import { cleanName } from './auth.ts';
 import { cleanUrl } from './tables.ts';
 import { isRole, type RoleKey } from './roles.ts';
@@ -13,21 +15,48 @@ export interface Profile {
   skills: RoleKey[];
   portfolio_url: string | null;
   payout_method: string | null;
+  /** Never the real details: "••••1234" when something is saved. The real value is encrypted at rest. */
   payout_details: string | null;
+  payout_set: boolean;
+  legal_name: string | null;
+  country: string | null;
+  identity_verified_at: string | null;
+  match_alerts: number;
+  totp_enabled: boolean;
   notify_email: number;
   created_at: string;
   has_password: boolean;
   has_google: boolean;
 }
 
-type Raw = Omit<Profile, 'skills' | 'has_password' | 'has_google'> & { skills: string; password_hash: string | null; banned_at: string | null };
+type Raw = Omit<Profile, 'skills' | 'has_password' | 'has_google' | 'payout_set' | 'totp_enabled'> & { skills: string; password_hash: string | null; banned_at: string | null; payout_last4: string | null; totp_enabled_at: string | null };
 
 async function hydrate(r: Raw | undefined): Promise<Profile | null> {
   if (!r || r.banned_at) return null;
   const db = await getDb();
   const google = await db.get("SELECT 1 AS x FROM auth_accounts WHERE user_id = ? AND provider = 'google'", [r.id]);
-  const { password_hash, banned_at: _b, skills, ...rest } = r;
-  return { ...rest, skills: skills.split(',').filter(isRole), has_password: Boolean(password_hash), has_google: Boolean(google) };
+  // Pick fields explicitly: SELECT * also returns secrets (password hash, 2FA seed, payout fingerprint) that must never leave this module.
+  return {
+    id: r.id,
+    email: r.email,
+    name: r.name,
+    handle: r.handle,
+    bio: r.bio,
+    skills: r.skills.split(',').filter(isRole),
+    portfolio_url: r.portfolio_url,
+    payout_method: r.payout_method,
+    payout_details: r.payout_last4 ? `••••${r.payout_last4}` : r.payout_details ? '••••' : null,
+    payout_set: Boolean(r.payout_details),
+    legal_name: r.legal_name ?? null,
+    country: r.country ?? null,
+    identity_verified_at: r.identity_verified_at ?? null,
+    match_alerts: Number(r.match_alerts ?? 1),
+    totp_enabled: Boolean(r.totp_enabled_at),
+    notify_email: r.notify_email,
+    created_at: r.created_at,
+    has_password: Boolean(r.password_hash),
+    has_google: Boolean(google),
+  };
 }
 
 export async function getProfile(userId: string): Promise<Profile | null> {
@@ -50,6 +79,9 @@ export interface ProfileInput {
   payoutMethod: unknown;
   payoutDetails: unknown;
   notifyEmail: unknown;
+  legalName?: unknown;
+  country?: unknown;
+  matchAlerts?: unknown;
 }
 
 export async function updateProfile(userId: string, input: ProfileInput): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -64,14 +96,33 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
   if (portfolioRaw && !portfolio) return { ok: false, error: 'The portfolio link is not a valid URL.' };
   const methods = ['', 'paypal', 'wise', 'bank', 'other'];
   const payoutMethod = typeof input.payoutMethod === 'string' && methods.includes(input.payoutMethod) ? input.payoutMethod || null : null;
-  const payoutDetails = typeof input.payoutDetails === 'string' ? input.payoutDetails.trim().slice(0, 300) || null : null;
+  const rawDetails = typeof input.payoutDetails === 'string' ? input.payoutDetails.trim().slice(0, 300) : '';
+  // The form shows "••••1234" for saved details. Leaving that untouched keeps what is stored.
+  const keepDetails = rawDetails.startsWith('••••');
+  const legalName = typeof input.legalName === 'string' ? input.legalName.trim().slice(0, 100) || null : null;
+  const country = typeof input.country === 'string' && /^[A-Za-z]{2}$/.test(input.country.trim()) ? input.country.trim().toUpperCase() : null;
+  if (typeof input.country === 'string' && input.country.trim() && !country) return { ok: false, error: 'Use the two-letter country code of your payout country (for example US, GB, DE).' };
   const db = await getDb();
   const clash = await db.get('SELECT 1 AS x FROM users WHERE handle = ? AND id <> ?', [handle, userId]);
   if (clash) return { ok: false, error: 'That handle is taken.' };
   await db.run(
-    'UPDATE users SET name = ?, handle = ?, bio = ?, skills = ?, portfolio_url = ?, payout_method = ?, payout_details = ?, notify_email = ? WHERE id = ?',
-    [name, handle, bio, skills.join(','), portfolio, payoutMethod, payoutDetails, input.notifyEmail ? 1 : 0, userId],
+    'UPDATE users SET name = ?, handle = ?, bio = ?, skills = ?, portfolio_url = ?, payout_method = ?, notify_email = ?, match_alerts = ?, legal_name = ?, country = ? WHERE id = ?',
+    [name, handle, bio, skills.join(','), portfolio, payoutMethod, input.notifyEmail ? 1 : 0, input.matchAlerts === undefined || input.matchAlerts ? 1 : 0, legalName, country, userId],
   );
+  if (!keepDetails) {
+    if (!rawDetails) await db.run('UPDATE users SET payout_details = NULL, payout_last4 = NULL, payout_hash = NULL WHERE id = ?', [userId]);
+    else {
+      const fp = payoutFingerprint(rawDetails);
+      await db.run('UPDATE users SET payout_details = ?, payout_last4 = ?, payout_hash = ? WHERE id = ?', [encryptSecret(rawDetails), rawDetails.slice(-4), fp, userId]);
+      if (fp) {
+        const twins = await db.all<{ id: string }>('SELECT id FROM users WHERE payout_hash = ? AND id <> ?', [fp, userId]);
+        for (const t of twins) {
+          const [a, b] = t.id < userId ? [t.id, userId] : [userId, t.id];
+          await db.run("INSERT INTO account_links (id, user_a, user_b, kind, created_at) VALUES (?, ?, ?, 'payout', ?) ON CONFLICT (user_a, user_b, kind) DO NOTHING", [randomId(), a, b, new Date().toISOString()]);
+        }
+      }
+    }
+  }
   return { ok: true };
 }
 

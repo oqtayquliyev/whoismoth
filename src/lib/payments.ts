@@ -16,6 +16,8 @@ import { getDb, nowIso } from './db.ts';
 import { randomId, safeEqual, sha256 } from './crypto.ts';
 import type { AppEnv } from './env.ts';
 import { audit } from './audit.ts';
+import { voidTableRewards } from './settlement.ts';
+import { sendMatchAlerts } from './alerts.ts';
 import { notify } from './notify.ts';
 
 const API = 'https://api.gumroad.com/v2';
@@ -129,8 +131,11 @@ export async function markOrderRefunded(saleId: string): Promise<boolean> {
     await db.run("UPDATE orders SET status = 'refunded' WHERE id = ?", [order.id]);
     // Close the table to new claims. Rewards already approved stay owed to judges;
     // an admin settles any shortfall (see README → Refunds).
-    await db.run("UPDATE products SET status = 'closed', updated_at = ? WHERE id = ? AND status = 'open'", [nowIso(), order.product_id]);
-    await audit('payment.refunded', null, { productId: order.product_id, orderId: order.id }, db);
+    // Money that already cleared stays with reviewers (an admin can claw it back for fraud). Money still in
+    // clearing is voided, and the table stops paying: nothing more is owed, so nothing is credited back either.
+    const voided = await voidTableRewards(order.product_id, 'Order refunded: reward voided', new Date(), db);
+    await db.run("UPDATE products SET status = CASE WHEN status IN ('open', 'awaiting_funding') THEN 'closed' ELSE status END, funded_at = NULL, settled_at = ?, updated_at = ? WHERE id = ?", [nowIso(), nowIso(), order.product_id]);
+    await audit('payment.refunded', null, { productId: order.product_id, orderId: order.id, ...voided }, db);
     return true;
   });
 }
@@ -178,6 +183,15 @@ export async function handleGumroadPing(rawBody: string, providedToken: string |
     return { httpStatus: 200, outcome: 'rejected' };
   }
   const outcome = await fulfilOrder(ref, v.sale);
+  if (outcome === 'funded') {
+    // The table just opened: tell reviewers whose skills match. A failure here must never undo a payment.
+    try {
+      const o = await db.get<{ product_id: string }>('SELECT product_id FROM orders WHERE ref = ?', [ref]);
+      if (o) await sendMatchAlerts(o.product_id);
+    } catch {
+      /* alerts are best effort */
+    }
+  }
   const good = outcome === 'funded' || outcome === 'already_funded';
   await finish(good ? outcome : 'rejected', good ? null : outcome);
   return { httpStatus: 200, outcome };

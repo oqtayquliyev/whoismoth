@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { adminUsers } from '@/lib/admin.ts';
-import { banAction } from '@/app/actions/admin.ts';
+import { banAction, identityAction } from '@/app/actions/admin.ts';
 import { shortDate } from '@/components/ui.tsx';
 
 export default async function AdminUsers({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
@@ -39,11 +39,21 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
                 <td className="small">
                   {[u.has_google ? 'Google' : null, u.has_password ? 'Email' : null].filter(Boolean).join(' + ')}
                   {!u.email_verified_at ? <span className="pill pill-warn" style={{ marginLeft: 6 }}>Unverified</span> : null}
+                  {u.email_flag === 'disposable' ? <span className="pill pill-warn" style={{ marginLeft: 6 }}>Disposable email</span> : null}
+                  {Number(u.linked) > 0 ? <span className="pill pill-warn" style={{ marginLeft: 6 }}>{u.linked} linked account{Number(u.linked) > 1 ? 's' : ''}</span> : null}
+                  {u.creator_warned_at ? <span className="pill pill-bad" style={{ marginLeft: 6 }}>Creator warned</span> : null}
+                  {u.totp_enabled_at ? <span className="pill pill-ok" style={{ marginLeft: 6 }}>2FA</span> : null}
+                  {u.identity_verified_at ? <span className="pill pill-ok" style={{ marginLeft: 6 }}>Identity verified</span> : null}
                 </td>
                 <td className="small">{shortDate(u.created_at)}</td>
                 <td>{u.banned_at ? <span className="pill pill-bad">Suspended</span> : <span className="pill pill-ok">Active</span>}</td>
                 <td className="r">
-                  <form action={banAction}>
+                  <form action={identityAction} style={{ display: 'inline-block', marginRight: 6 }}>
+                    <input type="hidden" name="userId" value={u.id} />
+                    <input type="hidden" name="on" value={u.identity_verified_at ? '0' : '1'} />
+                    <button className="btn btn-sm btn-ghost">{u.identity_verified_at ? 'Remove ID badge' : 'Mark ID verified'}</button>
+                  </form>
+                  <form action={banAction} style={{ display: 'inline-block' }}>
                     <input type="hidden" name="userId" value={u.id} />
                     <input type="hidden" name="banned" value={u.banned_at ? '0' : '1'} />
                     <button className={`btn btn-sm ${u.banned_at ? '' : 'btn-danger'}`}>{u.banned_at ? 'Restore' : 'Suspend'}</button>

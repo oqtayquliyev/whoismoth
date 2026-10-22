@@ -4,6 +4,10 @@ import { getProfile } from '@/lib/users.ts';
 import { ROLES, ROLE_KEYS } from '@/lib/roles.ts';
 import { profileAction, passwordAction } from '@/app/actions/account.ts';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
+import { TwoFactorForms, DeleteAccountForm } from '@/components/AccountForms.tsx';
+import { trustFor, badgesFor, LEVELS } from '@/lib/trust.ts';
+import { isAdmin } from '@/lib/session.ts';
+import { COUNTRIES } from '@/lib/countries.ts';
 
 export const metadata: Metadata = { title: 'Settings' };
 export const dynamic = 'force-dynamic';
@@ -12,6 +16,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const { welcome } = await searchParams;
   const user = await requireUser('/settings');
   const p = (await getProfile(user.id))!;
+  const trust = await trustFor(user.id);
+  const badges = await badgesFor(user.id);
+  const admin = await isAdmin(user);
   return (
     <div className="wrap wrap-narrow section stack" style={{ ['--gap' as string]: '28px' }}>
       <h1 className="h2">Settings</h1>
@@ -47,6 +54,12 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <span className="label">Portfolio or LinkedIn (optional)</span>
           <input className="input" name="portfolioUrl" defaultValue={p.portfolio_url ?? ''} maxLength={300} />
         </label>
+        <div className="card card-mist small stack" style={{ ['--gap' as string]: '4px' }}>
+          <p className="strong">Your level: {trust.label}</p>
+          <p className="muted">{LEVELS[trust.level].blurb} You can hold {trust.limits.maxHolds} seats at once; money clears in {trust.limits.clearingDays} days.</p>
+          {trust.next ? <p className="muted">For {trust.next.label}: {trust.next.needs.join('; ')}.</p> : null}
+          {badges.length ? <p>Role badges: {badges.map((b) => ROLES[b as keyof typeof ROLES]?.name ?? b).join(', ')}</p> : null}
+        </div>
         <h2 className="h3" id="payout" style={{ marginTop: 28 }}>
           Payouts
         </h2>
@@ -64,6 +77,27 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <span className="label">Payout details</span>
           <input className="input" name="payoutDetails" defaultValue={p.payout_details ?? ''} maxLength={300} placeholder="PayPal email, Wise email, or IBAN" />
           <span className="hint">Only the WHOISMOTH team sees this, and only to send your payouts.</span>
+        </label>
+        <label className="field">
+          <span className="label">Legal name (for tax records)</span>
+          <input className="input" name="legalName" defaultValue={p.legal_name ?? ''} maxLength={120} autoComplete="name" />
+          <span className="hint">Needed before your first payout. Only the team sees it.</span>
+        </label>
+        <label className="field">
+          <span className="label">Country</span>
+          <select className="select" name="country" defaultValue={p.country ?? ''}>
+            <option value="">Not set</option>
+            {COUNTRIES.map(([code, name]) => (
+              <option key={code} value={code}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <span className="hint">We cannot pay out to some countries because of sanctions law.</span>
+        </label>
+        <label className="check" style={{ marginTop: 18 }}>
+          <input type="checkbox" name="matchAlerts" defaultChecked={Boolean(p.match_alerts)} />
+          <span>Email me when a new table matches the seats I am good at (at most one a day)</span>
         </label>
         <label className="check" style={{ marginTop: 18 }}>
           <input type="checkbox" name="notifyEmail" defaultChecked={Boolean(p.notify_email)} />
@@ -99,10 +133,25 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         </div>
       </ActionForm>
 
+      <section className="card stack" id="security">
+        <h2 className="h3">Two-factor authentication</h2>
+        <TwoFactorForms enabled={p.totp_enabled} />
+        {admin && !p.totp_enabled ? <p className="notice notice-warn small">You are an admin: turn this on before you handle payouts.</p> : null}
+      </section>
+
+      <section className="card stack" id="data">
+        <h2 className="h3">Your data</h2>
+        <p className="small muted">Download everything we hold about you as a file, or delete your account.</p>
+        <a className="btn btn-sm" href="/account/export" style={{ alignSelf: 'flex-start' }}>
+          Download my data (JSON)
+        </a>
+        <DeleteAccountForm />
+      </section>
+
       <div className="card card-mist small stack" style={{ ['--gap' as string]: '6px' }}>
         <p className="strong">Privacy</p>
         <p style={{ color: 'var(--ink-2)' }}>
-          Your name, handle, bio, seats and approved takes count on your public profile. Take contents are visible only to you, the table’s creator, people they share the report with, and admins. To delete your account, email us from the address on file (see Contact).
+          Your name, handle, bio, seats and approved takes count on your public profile. Take contents are visible only to you, the table’s creator, people they share the report with, and admins.
         </p>
       </div>
     </div>

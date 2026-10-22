@@ -2,6 +2,8 @@
 import { startTransition, useActionState, type FormEvent } from 'react';
 import { ActionForm, SubmitButton } from './FormKit.tsx';
 import { saveTakeAction, appealAction, answerFollowupAction } from '@/app/actions/tables.ts';
+import { ImagePicker } from './ImagePicker.tsx';
+import { checklistItems } from '@/lib/checklist.ts';
 import { AI_USE, EVIDENCE, type AiUse, type EvidenceKey, type ModeKey, type Role } from '@/lib/roles.ts';
 
 export interface TakeDraft {
@@ -16,11 +18,15 @@ export interface TakeDraft {
   observations: string;
   ai_use: AiUse;
   ai_note: string;
+  evidence_image_id?: string | null;
+  checklist?: string;
 }
 
-export function TakeForm({ seatId, role, draft, mode, evidence }: { seatId: string; role: Role; draft: TakeDraft | null; mode: ModeKey; evidence: EvidenceKey }) {
+export function TakeForm({ seatId, role, draft, mode, evidence, criteria = '' }: { seatId: string; role: Role; draft: TakeDraft | null; mode: ModeKey; evidence: EvidenceKey; criteria?: string }) {
   const aiChoices: AiUse[] = mode === 'human_only' ? ['none'] : mode === 'human_led' ? ['none', 'editing'] : ['collab'];
   const needsLink = evidence === 'link' || evidence === 'both';
+  const items = checklistItems(criteria);
+  const ticked = new Set((draft?.checklist ?? '').split(',').filter(Boolean).map(Number));
   const needsSteps = evidence === 'steps' || evidence === 'both';
   // React 19 resets a form after every form action, which would wipe the take whenever a validation error comes back.
   // So this form submits manually: the fields stay exactly as the reviewer left them.
@@ -94,6 +100,19 @@ export function TakeForm({ seatId, role, draft, mode, evidence }: { seatId: stri
         <input className="input" name="evidenceUrl" maxLength={300} defaultValue={draft?.evidence_url ?? ''} placeholder="Loom, screenshot folder, Figma…" />
         <span className="hint">{EVIDENCE[evidence].detail} Only share what you are comfortable sharing, and nothing private.</span>
       </label>
+      <ImagePicker name="evidenceImageId" purpose="evidence" label="Evidence screenshot (optional, only the creator sees it)" initialId={draft?.evidence_image_id ?? null} />
+      {items.length ? (
+        <fieldset className="card card-mist card-tight stack" style={{ ['--gap' as string]: '8px', border: '1px solid var(--line)' }}>
+          <legend className="label" style={{ padding: '0 6px' }}>Definition of done: tick each one you delivered</legend>
+          {items.map((it, i) => (
+            <label className="check" key={i}>
+              <input type="checkbox" name="checklist" value={i} defaultChecked={ticked.has(i)} />
+              <span>{it}</span>
+            </label>
+          ))}
+          <span className="hint">You cannot submit until every box is honestly ticked. The creator sees this list next to your take.</span>
+        </fieldset>
+      ) : null}
       <div className="card card-mist card-tight stack" style={{ ['--gap' as string]: '10px' }}>
         <label className="field" style={{ marginTop: 0 }}>
           <span className="label">How did you use AI on this take?</span>

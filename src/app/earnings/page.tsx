@@ -6,6 +6,10 @@ import { getProfile } from '@/lib/users.ts';
 import { payoutHistory } from '@/lib/admin.ts';
 import { money } from '@/lib/roles.ts';
 import { shortDate } from '@/components/ui.tsx';
+import { creditBalance, creditHistory } from '@/lib/settlement.ts';
+import { nextPayoutDate } from '@/lib/payouts.ts';
+import { env } from '@/lib/env.ts';
+import { RefundRequestForm } from '@/components/AccountForms.tsx';
 
 export const metadata: Metadata = { title: 'Earnings' };
 export const dynamic = 'force-dynamic';
@@ -14,7 +18,8 @@ const KIND = { reward: 'Reward', reversal: 'Reversal', payout: 'Payout', payout_
 
 export default async function Earnings() {
   const user = await requireUser('/earnings');
-  const [b, ledger, profile, payouts] = await Promise.all([balances(user.id), ledgerFor(user.id), getProfile(user.id), payoutHistory(user.id)]);
+  const [b, ledger, profile, payouts, credit, creditRows] = await Promise.all([balances(user.id), ledgerFor(user.id), getProfile(user.id), payoutHistory(user.id), creditBalance(user.id), creditHistory(user.id, 20)]);
+  const minPayout = env().payoutMinCents;
   return (
     <div className="wrap section stack" style={{ ['--gap' as string]: '28px' }}>
       <h1 className="h2">Earnings</h1>
@@ -24,8 +29,12 @@ export default async function Earnings() {
           <span>Payable now</span>
         </div>
         <div className="stat">
+          <b>{money(b.clearingCents)}</b>
+          <span>Clearing{b.nextClearsAt ? `, next on ${b.nextClearsAt.slice(0, 10)}` : ''}</span>
+        </div>
+        <div className="stat">
           <b>{money(b.pendingCents)}</b>
-          <span>Pending creator approval</span>
+          <span>Waiting for creator approval</span>
         </div>
         <div className="stat">
           <b>{money(b.earnedCents)}</b>
@@ -37,7 +46,7 @@ export default async function Earnings() {
         </div>
       </div>
       <div className="notice small">
-        Payouts are sent by the WHOISMOTH team, usually weekly, to the method in your settings.{' '}
+        Money becomes payable after a short clearing window (7, 5, 3 or 2 days depending on your level) so refunds and fraud can be caught. Payouts go out every Friday (next: {nextPayoutDate()}) once you have at least {money(minPayout)} payable, a legal name and a country in your settings.{' '}
         {profile?.payout_method ? (
           <>
             Current method: <b>{profile.payout_method}</b>.
@@ -49,6 +58,24 @@ export default async function Earnings() {
           {profile?.payout_method ? 'Change it' : 'Add one'}
         </Link>
       </div>
+      {credit > 0 || creditRows.length ? (
+        <section className="card stack" id="credit">
+          <h2 className="h3">Platform credit: {money(credit)}</h2>
+          <p className="small muted">Credit comes from seats nobody filled, rejected seats that were reversed, tips and refunds. It funds your next table. It is not a payout.</p>
+          {creditRows.length ? (
+            <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+              {creditRows.map((c) => (
+                <li key={c.id}>
+                  {shortDate(c.created_at)} · {c.amount_cents < 0 ? '−' : '+'}
+                  {money(Math.abs(c.amount_cents))} · {c.memo}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {credit > 0 ? <RefundRequestForm maxLabel={money(credit)} /> : null}
+          <Link className="link small" href="/refunds">Refund rules</Link>
+        </section>
+      ) : null}
       <section>
         <h2 className="h3" style={{ marginBottom: 12 }}>
           Ledger

@@ -1,5 +1,6 @@
 // GET /api/health — tells you whether the database is reachable and on the current schema.
 import { getDb } from '@/lib/db.ts';
+import { EXPECTED_SCHEMA, compareSchema, currentSchema } from '@/lib/schema.ts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,5 +36,19 @@ export async function GET() {
       { status: 503 },
     );
   }
-  return Response.json({ ok: true });
+  const current = await currentSchema(db);
+  // SQLite (local) always runs every migration; only Postgres can lag behind the code.
+  const check = db.kind === 'sqlite' ? ({ ok: true, version: current ?? EXPECTED_SCHEMA } as const) : compareSchema(current);
+  if (!check.ok) {
+    return Response.json(
+      {
+        ok: false,
+        problem: check.problem,
+        schema: { current: check.current, expected: check.expected },
+        fix: 'Run npm run db:migrate (it runs automatically on deploy unless SKIP_MIGRATE=1), or paste the newer files from supabase/migrations into the Supabase SQL Editor.',
+      },
+      { status: 503 },
+    );
+  }
+  return Response.json({ ok: true, schema: { current: check.version, expected: EXPECTED_SCHEMA } });
 }
