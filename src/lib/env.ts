@@ -16,7 +16,14 @@ export interface AppEnv {
     accessToken: string | null;
     allowTestPurchases: boolean;
   };
-  rewards: { minCents: number; maxCents: number; feePercent: number };
+  rewards: { minCents: number; maxCents: number; feePercent: number; minHourlyCents: number };
+  /** Cloudflare Turnstile. Both keys unset means the check is skipped (local development). */
+  turnstile: { siteKey: string; secretKey: string } | null;
+  /** Supabase Storage for uploads. Unset means uploads stay in the database. */
+  storage: { url: string; serviceKey: string; bucket: string } | null;
+  /** Payouts at or above this amount need a second admin to approve. */
+  payoutApprovalCents: number;
+  payoutMinCents: number;
 }
 
 export class EnvError extends Error {}
@@ -79,6 +86,9 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   const feePercent = int(source, 'PLATFORM_FEE_PERCENT', 10, problems);
   if (minCents < 100) problems.push('REWARD_MIN_CENTS must be at least 100');
   if (maxCents < minCents) problems.push('REWARD_MAX_CENTS must be at least REWARD_MIN_CENTS');
+  const minHourlyCents = int(source, 'MIN_HOURLY_CENTS', 1200, problems);
+  const payoutApprovalCents = int(source, 'PAYOUT_APPROVAL_CENTS', 20_000, problems);
+  const payoutMinCents = int(source, 'PAYOUT_MIN_CENTS', 2000, problems);
   if (feePercent > 50) problems.push('PLATFORM_FEE_PERCENT must be 50 or less');
 
   if (problems.length) throw new EnvError(`Invalid configuration: ${problems.join('; ')}`);
@@ -98,7 +108,14 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
       accessToken: source.GUMROAD_ACCESS_TOKEN || null,
       allowTestPurchases: bool(source.GUMROAD_ALLOW_TEST_PURCHASES),
     },
-    rewards: { minCents, maxCents, feePercent },
+    rewards: { minCents, maxCents, feePercent, minHourlyCents },
+    turnstile: source.TURNSTILE_SITE_KEY && source.TURNSTILE_SECRET_KEY ? { siteKey: source.TURNSTILE_SITE_KEY, secretKey: source.TURNSTILE_SECRET_KEY } : null,
+    storage:
+      source.SUPABASE_URL && source.SUPABASE_SERVICE_ROLE_KEY
+        ? { url: source.SUPABASE_URL.replace(/\/+$/, ''), serviceKey: source.SUPABASE_SERVICE_ROLE_KEY, bucket: source.SUPABASE_STORAGE_BUCKET || 'uploads' }
+        : null,
+    payoutApprovalCents,
+    payoutMinCents,
   };
 }
 

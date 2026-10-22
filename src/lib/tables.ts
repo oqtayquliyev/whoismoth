@@ -10,7 +10,8 @@ import { audit } from './audit.ts';
 import { logEvent, resetSeatRecord, termsSnapshot, termsSummary } from './protocol.ts';
 
 export const HOLD_MS = 48 * 60 * 60_000;
-export const AUTO_APPROVE_MS = 7 * 24 * 60 * 60_000;
+export const AUTO_APPROVE_MS = 5 * 24 * 60 * 60_000;
+export const AUTO_APPROVE_EXT_MS = 3 * 24 * 60 * 60_000;
 
 export type ProductStatus = 'awaiting_funding' | 'open' | 'closed' | 'hidden';
 export type SeatStatus = 'open' | 'taken' | 'submitted' | 'revision' | 'approved' | 'rejected';
@@ -40,6 +41,9 @@ export interface ProductRow {
   visibility: 'public' | 'private';
   anonymous: number;
   image_id: string | null;
+  work_order: 'parallel' | 'sequential';
+  extended_at: string | null;
+  settled_at: string | null;
   created_at: string;
 }
 
@@ -63,6 +67,12 @@ export interface SeatRow {
   criteria: string;
   terms_accepted_at: string | null;
   terms_snapshot: string;
+  skipped_at: string | null;
+  paused_at: string | null;
+  paused_reason: string | null;
+  approve_ext_at: string | null;
+  hold_ms: number | null;
+  first_seen_at: string | null;
 }
 
 export interface SeatView extends SeatRow {
@@ -102,6 +112,7 @@ export interface TableInput {
   visibility?: unknown;
   anonymous?: unknown;
   imageId?: unknown;
+  workOrder?: unknown;
   seats: SeatInput[];
 }
 
@@ -134,7 +145,7 @@ export function feeFor(poolCents: number, e: AppEnv): number {
 export type CreateResult = { ok: true; id: string; slug: string; needsFunding: boolean } | { ok: false; error: string; field?: string };
 
 export function validateTable(input: TableInput, e: AppEnv, paidAllowed: boolean):
-  | { ok: true; value: Omit<ProductRow, 'id' | 'slug' | 'owner_id' | 'status' | 'funded_at' | 'deadline_at' | 'report_token' | 'upvote_count' | 'created_at' | 'image_id'> & { imageId: string | null } & { deadlineDays: number; seats: { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string }[] } }
+  | { ok: true; value: Omit<ProductRow, 'id' | 'slug' | 'owner_id' | 'status' | 'funded_at' | 'deadline_at' | 'report_token' | 'upvote_count' | 'created_at' | 'image_id' | 'extended_at' | 'settled_at'> & { imageId: string | null } & { deadlineDays: number; seats: { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string }[] } }
   | { ok: false; error: string; field?: string } {
   const name = text(input.name, 1, 60);
   if (!name) return { ok: false, field: 'name', error: 'Give the product a name (up to 60 characters).' };
@@ -205,6 +216,7 @@ export function validateTable(input: TableInput, e: AppEnv, paidAllowed: boolean
       test_scope: testScope,
       visibility,
       anonymous,
+      work_order: input.workOrder === 'sequential' ? ('sequential' as const) : ('parallel' as const),
       imageId,
       reward_pool_cents: pool,
       fee_cents: feeFor(pool, e),
@@ -241,8 +253,8 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
     await db.run(
       `INSERT INTO products (id, slug, owner_id, name, tagline, url, description, category, audience, stage, question, instructions,
         competitors, test_scope, status, reward_pool_cents, fee_cents, deadline_at, report_token, created_at, updated_at,
-        visibility, anonymous, image_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        visibility, anonymous, image_id, work_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         slug,
@@ -268,6 +280,7 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
         t.visibility,
         t.anonymous,
         t.imageId,
+        t.work_order,
       ],
     );
     if (t.imageId) await db.run('UPDATE uploads SET attached = 1 WHERE id = ?', [t.imageId]);

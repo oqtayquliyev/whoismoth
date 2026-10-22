@@ -112,8 +112,12 @@ test('full review flow on a funded table: submit, revise, approve, bottle, ledge
   assert.equal((await decideTake(owner, s0, { kind: 'approve' })).ok, true);
   assert.equal((await decideTake(owner, s0, { kind: 'approve' })).ok, false, 'no double approval');
 
+  const later = new Date(Date.now() + 8 * 86_400_000);
   let b = await balances(judge);
-  assert.deepEqual(b, { pendingCents: 0, availableCents: 1000, earnedCents: 1000, paidCents: 0 });
+  assert.deepEqual({ ...b, nextClearsAt: null }, { pendingCents: 0, clearingCents: 1000, availableCents: 0, earnedCents: 1000, paidCents: 0, nextClearsAt: null }, 'approved money is in clearing first');
+  assert.ok(b.nextClearsAt, 'shows when it clears');
+  b = await balances(judge, later);
+  assert.deepEqual({ ...b, nextClearsAt: null }, { pendingCents: 0, clearingCents: 0, availableCents: 1000, earnedCents: 1000, paidCents: 0, nextClearsAt: null }, 'payable after the clearing window');
 
   assert.equal((await passBottle(owner, s0)).ok, true);
   assert.equal((await passBottle(owner, s0)).ok, false, 'one bottle per table');
@@ -122,14 +126,15 @@ test('full review flow on a funded table: submit, revise, approve, bottle, ledge
   assert.equal(rep.byRole[0].role, 'analyst');
 
   const admin = await makeUser();
-  assert.equal((await recordPayout(admin, judge, 2000, 'paypal', 'TX1', '')).ok, false, 'cannot pay more than balance');
-  const po = await recordPayout(admin, judge, 1000, 'paypal', 'TX1', '');
+  assert.equal((await recordPayout(admin, judge, 2000, 'paypal', 'TX1', '', later)).ok, false, 'cannot pay more than balance');
+  assert.equal((await recordPayout(admin, judge, 1000, 'paypal', 'TX0', '')).ok, false, 'cannot pay money that is still clearing');
+  const po = await recordPayout(admin, judge, 1000, 'paypal', 'TX1', '', later);
   assert.ok(po.ok);
-  b = await balances(judge);
+  b = await balances(judge, later);
   assert.equal(b.availableCents, 0);
   assert.equal(b.paidCents, 1000);
   if (po.ok) assert.equal(await markPayoutFailed(admin, po.id), true);
-  b = await balances(judge);
+  b = await balances(judge, later);
   assert.equal(b.availableCents, 1000, 'failed payout returns to balance');
   assert.equal((await ledgerFor(judge)).length, 3, 'reward, payout, payout_return');
 });
@@ -166,11 +171,11 @@ test('rejection needs a published reason; appeal overturned by admin pays out', 
   assert.equal((await appeal(judge, s0, 'My take covers the exact product with three concrete fixes.')).ok, false, 'one appeal');
   const d = await db.get<{ id: string }>('SELECT id FROM disputes');
   assert.equal((await resolveDispute(admin, d!.id, 'overturn', 'Take is on topic.')).ok, true);
-  assert.equal((await balances(judge)).availableCents, 500);
+  assert.equal((await balances(judge, new Date(Date.now() + 8 * 86_400_000))).availableCents, 500);
   assert.equal((await resolveDispute(admin, d!.id, 'overturn', 'again')).ok, false);
 });
 
-test('stale submissions auto-approve after 7 days', async () => {
+test('stale submissions auto-approve after 5 days', async () => {
   freshDb();
   const e = testEnv();
   const owner = await makeUser();
