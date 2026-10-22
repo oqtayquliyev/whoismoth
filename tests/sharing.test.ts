@@ -79,7 +79,10 @@ test('a link or a screenshot is required, and the screenshot must be yours', asy
   const theirs = await saveUpload(other, PNG);
   assert.ok(mine.ok && theirs.ok);
   assert.equal((await createTable(owner, tableInput({ url: '', imageId: theirs.id }), e, false)).ok, false, 'cannot attach someone else’s upload');
-  assert.equal((await createTable(owner, tableInput({ url: '', imageId: mine.id }), e, false)).ok, true);
+  const noBreaker = (extra: Record<string, unknown>) => tableInput({ ...extra, seats: (['analyst', 'copywriter', 'designer', 'strategist', 'human'] as const).map((role) => ({ role, rewardCents: 0 })) });
+  const breakerOnly = await createTable(owner, tableInput({ url: '', imageId: mine.id }), e, false);
+  assert.equal(breakerOnly.ok, false, 'a Security tester seat needs a real link');
+  assert.equal((await createTable(owner, noBreaker({ url: '', imageId: mine.id }), e, false)).ok, true);
 });
 
 test('onboarding sends new people to pick roles once, then on their way', async () => {

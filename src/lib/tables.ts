@@ -4,12 +4,19 @@ import crypto from 'node:crypto';
 import { getDb, nowIso, type Db } from './db.ts';
 import { randomId } from './crypto.ts';
 import type { AppEnv } from './env.ts';
-import { CATEGORIES, DEFAULT_MODE, SEATS_PER_TABLE, STAGES, defaultEvidence, inWorkingOrder, isEvidence, isMode, isRole, type EvidenceKey, type ModeKey, type RoleKey } from './roles.ts';
+import { ROLES, CATEGORIES, DEFAULT_MODE, SEATS_PER_TABLE, STAGES, defaultEvidence, inWorkingOrder, isEvidence, isMode, isRole, type EvidenceKey, type ModeKey, type RoleKey } from './roles.ts';
 import { notify } from './notify.ts';
 import { audit } from './audit.ts';
 import { logEvent, resetSeatRecord, termsSnapshot, termsSummary } from './protocol.ts';
+import { BADGE_REQUIRED_ABOVE_CENTS, LEVELS, hasRoleBadge, trustFor } from './trust.ts';
+import { areLinked } from './antiabuse.ts';
+import { isHostVerified, proofHost } from './ownership.ts';
+import { linkProblem } from './links.ts';
+import { floorFor, dollars } from './pricing.ts';
 
 export const HOLD_MS = 48 * 60 * 60_000;
+/** Bump when the private-table confidentiality terms change; reviewers accept the current version when they take a seat. */
+export const CONTRACTOR_TERMS_VERSION = '2026-10';
 export const AUTO_APPROVE_MS = 5 * 24 * 60 * 60_000;
 export const AUTO_APPROVE_EXT_MS = 3 * 24 * 60 * 60_000;
 
@@ -237,11 +244,41 @@ function slugify(s: string): string {
   );
 }
 
+type Validated = Extract<ReturnType<typeof validateTable>, { ok: true }>['value'];
+
+/** Limits that depend on who is asking: trust level, fair-pay floor, link safety, security-testing requirements. */
+async function createGate(db: Db, ownerId: string, t: Validated, e: AppEnv, now: Date): Promise<{ ok: false; error: string; field?: string } | null> {
+  const trust = await trustFor(ownerId, now, db);
+  const day = await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM products WHERE owner_id = ? AND created_at >= ?', [ownerId, nowIso(new Date(now.getTime() - 86_400_000))]);
+  if (Number(day?.n ?? 0) >= trust.limits.tablesPerDay) {
+    return { ok: false, error: `You have put up ${trust.limits.tablesPerDay} tables in the last day, which is the limit at the ${trust.label} level. Try again tomorrow.` };
+  }
+  if (t.url) {
+    const bad = linkProblem(t.url);
+    if (bad) return { ok: false, field: 'url', error: bad };
+  }
+  const cap = trust.limits.maxSeatCents;
+  for (const s of t.seats) {
+    if (s.rewardCents <= 0) continue;
+    if (cap !== null && s.rewardCents > cap) return { ok: false, field: 'seats', error: `At the ${trust.label} level a seat can pay up to ${dollars(cap)}. Higher prices unlock as you complete work on the platform.` };
+    const floor = floorFor(s.role, e.rewards.minHourlyCents);
+    if (e.rewards.minHourlyCents > 0 && s.rewardCents < floor) {
+      return { ok: false, field: 'seats', error: `A ${ROLES[s.role].name} seat takes about ${ROLES[s.role].minutes} minutes, so it has to pay at least ${dollars(floor)} to be fair. Raise the price or make the seat free.` };
+    }
+  }
+  if (t.seats.some((s) => s.role === 'breaker')) {
+    if (!t.url || !proofHost(t.url)) return { ok: false, field: 'url', error: 'A Security tester seat needs a link to the product on its own domain, so you can prove it is yours. Add the link.' };
+  }
+  return null;
+}
+
 export async function createTable(ownerId: string, input: TableInput, e: AppEnv, paidAllowed: boolean, now = new Date()): Promise<CreateResult> {
   const v = validateTable(input, e, paidAllowed);
   if (!v.ok) return v;
   const t = v.value;
   return (await getDb()).tx(async (db) => {
+    const gate = await createGate(db, ownerId, t, e, now);
+    if (gate) return gate;
     if (t.imageId) {
       const up = await db.get<{ id: string }>('SELECT id FROM uploads WHERE id = ? AND owner_id = ? AND attached = 0', [t.imageId, ownerId]);
       if (!up) return { ok: false as const, field: 'image', error: 'That screenshot is no longer available. Upload it again.' };
@@ -401,7 +438,7 @@ export async function toggleUpvote(productId: string, userId: string, now = new 
 
 // ---------- claiming seats ----------
 
-export type ClaimError = 'not_found' | 'not_open' | 'own_table' | 'already_seated' | 'seat_taken' | 'deadline_passed' | 'terms_required';
+export type ClaimError = 'not_found' | 'not_open' | 'own_table' | 'already_seated' | 'seat_taken' | 'deadline_passed' | 'terms_required' | 'hold_limit' | 'badge_required' | 'linked_account' | 'ownership_unverified' | 'wait_turn' | 'skipped' | 'contractor_terms';
 export type ClaimResult = { ok: true; seatId: string } | { ok: false; error: ClaimError };
 
 export const CLAIM_MESSAGES: Record<ClaimError, string> = {
@@ -412,7 +449,25 @@ export const CLAIM_MESSAGES: Record<ClaimError, string> = {
   seat_taken: 'Someone just took that seat. Spin again or pick another.',
   deadline_passed: 'This table has passed its deadline.',
   terms_required: 'Read and accept the seat terms (contribution mode, evidence, reward and deadline) before taking the seat.',
+  hold_limit: 'You are holding as many seats as your level allows. Submit one or leave one before taking another.',
+  badge_required: 'Seats above $50 need a role badge: three approved takes in this role.',
+  linked_account: 'You cannot sit at a table owned by an account linked to yours.',
+  ownership_unverified: 'The creator has not yet proven they own this product, so security testing is not open. Ask them to verify the domain.',
+  wait_turn: 'This table works in order. An earlier role has to finish (or be skipped) first.',
+  skipped: 'The creator skipped this seat.',
+  contractor_terms: 'Accept the confidentiality terms for private tables to take this seat.',
 };
+
+/** Hold length: 48 hours, shorter after repeated lapses, so a seat is not parked by someone who keeps not delivering. */
+export function holdMsFor(lapses30d: number): number {
+  if (lapses30d >= 4) return 12 * 60 * 60_000;
+  if (lapses30d >= 2) return 24 * 60 * 60_000;
+  return HOLD_MS;
+}
+
+export async function recordLapse(db: Db, userId: string, seatId: string, now: Date): Promise<void> {
+  await db.run('INSERT INTO hold_lapses (id, user_id, seat_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (seat_id) DO NOTHING', [randomId(), userId, seatId, nowIso(now)]);
+}
 
 export async function claimSeat(userId: string, seatId: string, viaSpin: boolean, now = new Date(), acceptedTerms = false): Promise<ClaimResult> {
   if (!acceptedTerms) return { ok: false, error: 'terms_required' };
@@ -424,22 +479,40 @@ export async function claimSeat(userId: string, seatId: string, viaSpin: boolean
     if (p.status !== 'open') return { ok: false as const, error: 'not_open' as const };
     if (p.deadline_at <= nowIso(now)) return { ok: false as const, error: 'deadline_passed' as const };
     if (p.owner_id === userId) return { ok: false as const, error: 'own_table' as const };
+    if (seat.skipped_at) return { ok: false as const, error: 'skipped' as const };
     const mine = await db.get<{ id: string; status: string; hold_expires_at: string | null }>(
       'SELECT id, status, hold_expires_at FROM seats WHERE product_id = ? AND judge_id = ?',
       [p.id, userId],
     );
     if (mine && effectiveStatus(mine as SeatRow, now) !== 'open') return { ok: false as const, error: 'already_seated' as const };
+    if (await areLinked(userId, p.owner_id, db)) return { ok: false as const, error: 'linked_account' as const };
+    const trust = await trustFor(userId, now, db);
+    const holding = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM seats WHERE judge_id = ? AND status IN ('taken', 'revision') AND (hold_expires_at IS NULL OR hold_expires_at > ?)", [userId, nowIso(now)]);
+    if (Number(holding?.n ?? 0) >= trust.limits.maxHolds) return { ok: false as const, error: 'hold_limit' as const };
+    if (seat.reward_cents > BADGE_REQUIRED_ABOVE_CENTS && !(await hasRoleBadge(userId, seat.role, db))) return { ok: false as const, error: 'badge_required' as const };
+    if (seat.role === 'breaker' && !(await isHostVerified(p.owner_id, proofHost(p.url)))) return { ok: false as const, error: 'ownership_unverified' as const };
+    if (p.work_order === 'sequential') {
+      const before = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM seats WHERE product_id = ? AND position < ? AND skipped_at IS NULL AND status <> 'approved'", [p.id, seat.position]);
+      if (Number(before?.n ?? 0) > 0) return { ok: false as const, error: 'wait_turn' as const };
+    }
     if (mine) {
       // The viewer's own lapsed hold elsewhere at this table: release it first.
+      await recordLapse(db, userId, mine.id, now);
       await db.run("UPDATE seats SET status = 'open', judge_id = NULL, via_spin = 0, claimed_at = NULL, hold_expires_at = NULL, terms_accepted_at = NULL, terms_snapshot = '' WHERE id = ?", [mine.id]);
       await db.run('DELETE FROM takes WHERE seat_id = ?', [mine.id]);
     }
-    const holdEnds = new Date(Math.min(now.getTime() + HOLD_MS, new Date(p.deadline_at).getTime()));
+    if (seat.status === 'taken' && seat.judge_id && seat.hold_expires_at && seat.hold_expires_at <= nowIso(now)) await recordLapse(db, seat.judge_id, seat.id, now);
+    const lapses = await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM hold_lapses WHERE user_id = ? AND created_at >= ?', [userId, nowIso(new Date(now.getTime() - 30 * 86_400_000))]);
+    const holdLen = holdMsFor(Number(lapses?.n ?? 0));
+    const holdEnds = new Date(Math.min(now.getTime() + holdLen, new Date(p.deadline_at).getTime()));
+    if (p.visibility === 'private') {
+      await db.run('INSERT INTO contractor_terms (user_id, version, accepted_at) VALUES (?, ?, ?) ON CONFLICT (user_id, version) DO NOTHING', [userId, CONTRACTOR_TERMS_VERSION, nowIso(now)]);
+    }
     // Single conditional UPDATE: at most one claimer can win an open (or lapsed) seat.
     const changed = await db.run(
-      `UPDATE seats SET status = 'taken', judge_id = ?, via_spin = ?, claimed_at = ?, hold_expires_at = ?, terms_accepted_at = ?, terms_snapshot = ?
+      `UPDATE seats SET status = 'taken', judge_id = ?, via_spin = ?, claimed_at = ?, hold_expires_at = ?, terms_accepted_at = ?, terms_snapshot = ?, hold_ms = ?, paused_at = NULL, paused_reason = NULL
        WHERE id = ? AND (status = 'open' OR (status = 'taken' AND hold_expires_at <= ?))`,
-      [userId, viaSpin ? 1 : 0, nowIso(now), nowIso(holdEnds), nowIso(now), termsSnapshot(seat, p), seatId, nowIso(now)],
+      [userId, viaSpin ? 1 : 0, nowIso(now), nowIso(holdEnds), nowIso(now), termsSnapshot(seat, p), holdLen, seatId, nowIso(now)],
     );
     if (!changed) return { ok: false as const, error: 'seat_taken' as const };
     // A previous holder's abandoned draft never carries over to the new judge.
