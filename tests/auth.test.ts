@@ -113,8 +113,8 @@ test('Google code exchange validates issuer, audience and expiry', async () => {
 });
 
 test('env validation refuses unsafe settings', () => {
-  assert.throws(() => readEnv({ NODE_ENV: 'production', APP_URL: 'http://x.com', APP_SECRET: 'x'.repeat(40) } as NodeJS.ProcessEnv), EnvError);
-  assert.throws(() => readEnv({ APP_SECRET: 'short' } as NodeJS.ProcessEnv), EnvError);
-  assert.throws(() => readEnv({ APP_SECRET: 'x'.repeat(40), NODE_ENV: 'production', APP_URL: 'https://x.com', AUTH_DEV_PRINT_EMAILS: 'true' } as NodeJS.ProcessEnv), EnvError);
-  assert.throws(() => readEnv({ APP_SECRET: 'x'.repeat(40), REWARD_MIN_CENTS: '50' } as NodeJS.ProcessEnv), EnvError);
+  assert.throws(() => readEnv({ NODE_ENV: 'production', APP_URL: 'http://x.com', APP_SECRET: 'x'.repeat(40) } as unknown as NodeJS.ProcessEnv), EnvError);
+  assert.throws(() => readEnv({ APP_SECRET: 'short' } as unknown as NodeJS.ProcessEnv), EnvError);
+  assert.throws(() => readEnv({ APP_SECRET: 'x'.repeat(40), NODE_ENV: 'production', APP_URL: 'https://x.com', AUTH_DEV_PRINT_EMAILS: 'true' } as unknown as NodeJS.ProcessEnv), EnvError);
+  assert.throws(() => readEnv({ APP_SECRET: 'x'.repeat(40), REWARD_MIN_CENTS: '50' } as unknown as NodeJS.ProcessEnv), EnvError);
 });
