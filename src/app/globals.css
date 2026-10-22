@@ -1169,3 +1169,55 @@ p {
     text-decoration: none;
   }
 }
+
+/* ---------- landing: tables running right now ---------- */
+
+.showcase {
+  border-bottom: 1px solid var(--line);
+  background: var(--mist);
+  padding: 48px 0 56px;
+}
+.showcase-lead {
+  margin: 8px 0 26px;
+}
+.showcase-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+@media (max-width: 920px) {
+  .showcase-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.showcase-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px;
+}
+.showcase-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.showcase-card .rt {
+  max-width: 400px;
+  margin: 18px auto 14px;
+}
+.showcase-tbl {
+  width: 100%;
+  border-collapse: collapse;
+}
+.showcase-tbl td:first-child {
+  min-width: 220px;
+}
+.showcase-take {
+  margin-top: 2px;
+  font-style: italic;
+}
+
+.showcase-tbl td.r {
+  white-space: nowrap;
+}

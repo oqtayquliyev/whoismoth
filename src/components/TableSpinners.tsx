@@ -39,15 +39,14 @@ function SeatBrief({ seat, funded }: { seat: TableSeat; funded: boolean }) {
 export function HeroTable({ seats }: { seats: TableSeat[] }) {
   const { rotation, spinning, spinTo } = useBottle(28);
   const [landed, setLanded] = useState<number | null>(null);
-  const open = seats.map((s, i) => (s.open ? i : -1)).filter((i) => i >= 0);
   const spin = () => {
     setLanded(null);
-    const pick = open[Math.floor(Math.random() * open.length)];
+    const pick = Math.floor(Math.random() * seats.length);
     spinTo(pick, seats.length, () => setLanded(pick));
   };
   return (
     <div>
-      <RoundTableSvg seats={seats} rotation={rotation} lit={landed} label="Example table with five seats" />
+      <RoundTableSvg seats={seats} rotation={rotation} lit={landed} label="Review table with five seats" portraits idPrefix="hero" />
       <div className="rt-controls" style={{ gap: 10, flexWrap: 'wrap' }}>
         <button className="btn btn-ink" onClick={spin} disabled={spinning}>
           <IconBottle /> {spinning ? 'Spinning…' : landed === null ? 'Spin the bottle' : 'Spin again'}
@@ -56,7 +55,8 @@ export function HeroTable({ seats }: { seats: TableSeat[] }) {
       <p className="small muted" style={{ textAlign: 'center', marginTop: 10, minHeight: 24 }} aria-live="polite">
         {landed !== null ? (
           <>
-            It points at the <b style={{ color: ROLES[seats[landed].role].color }}>{ROLES[seats[landed].role].name}</b> seat.{' '}
+            It points at <b style={{ color: ROLES[seats[landed].role].color }}>{seats[landed].person}</b>, your{' '}
+            <b style={{ color: ROLES[seats[landed].role].color }}>{ROLES[seats[landed].role].name}</b>.{' '}
             <Link className="link" href="/spin">
               Spin for a real one
             </Link>

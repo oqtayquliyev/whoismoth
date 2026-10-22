@@ -1,7 +1,7 @@
 // The seats a creator can put at their table. Five seats per table; each seat
 // is one role. Pure data, safe to import from client components.
 
-export type RoleKey = 'designer' | 'copywriter' | 'analyst' | 'breaker' | 'human' | 'developer' | 'marketer' | 'investor';
+export type RoleKey = 'designer' | 'copywriter' | 'analyst' | 'breaker' | 'human' | 'developer' | 'marketer' | 'investor' | 'user' | 'tester' | 'humanizer';
 
 export interface Role {
   key: RoleKey;
@@ -135,6 +135,51 @@ export const ROLES: Record<RoleKey, Role> = {
       fixes: 'Reasons I would pass, biggest first',
       suggestion: 'The milestone that would make me say yes',
       suggestionHint: 'A number, a customer, or a proof point.',
+    },
+  },
+  user: {
+    key: 'user',
+    name: 'User',
+    asks: 'Does it fit into my day?',
+    looksAt: ['Daily workflow fit', 'Setup effort', 'Missing features', 'Compared with what I use now', 'Pricing for my situation', 'What I would tell a colleague'],
+    deliverable: 'A week-in-the-life account: what you would use, what you would skip and what would make you switch.',
+    minutes: 30,
+    color: '#E8590C',
+    form: {
+      works: 'What fits my routine',
+      fixes: 'What gets in my way, biggest first',
+      suggestion: 'The one feature I would ask for',
+      suggestionHint: 'Describe the moment you needed it.',
+    },
+  },
+  tester: {
+    key: 'tester',
+    name: 'Tester',
+    asks: 'Does it do what it says?',
+    looksAt: ['Core flows end to end', 'Test cases and coverage', 'Cross-device and browser checks', 'Forms and validation', 'Regression risks', 'Release readiness'],
+    deliverable: 'A test report: cases run, pass/fail, devices used and a go/no-go note.',
+    minutes: 40,
+    color: '#7048E8',
+    form: {
+      works: 'Flows that passed',
+      fixes: 'Failed cases: device, steps and expected vs actual',
+      suggestion: 'The test I would automate first',
+      suggestionHint: 'Only test what the creator authorized.',
+    },
+  },
+  humanizer: {
+    key: 'humanizer',
+    name: 'Humanizer',
+    asks: 'Does it sound like a person wrote it?',
+    looksAt: ['AI-sounding phrases', 'Rhythm and warmth', 'Brand voice', 'Emails and chat replies', 'Empty filler', 'Trust'],
+    deliverable: 'Line-by-line rewrites that keep the meaning and lose the robotic tone.',
+    minutes: 20,
+    color: '#C2255C',
+    form: {
+      works: 'Lines that already sound human',
+      fixes: 'Lines that read as machine-written, with your rewrite',
+      suggestion: 'The one rule for the voice guide',
+      suggestionHint: 'For example: never open with “I hope this finds you well”.',
     },
   },
 };

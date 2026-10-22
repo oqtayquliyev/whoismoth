@@ -1,19 +1,23 @@
 import Link from 'next/link';
 import { listTables, upvotedSet } from '@/lib/tables.ts';
 import { currentUser } from '@/lib/session.ts';
-import { CATEGORIES, DEFAULT_TABLE, ROLES } from '@/lib/roles.ts';
+import { CATEGORIES, DEFAULT_TABLE, ROLES, ROLE_KEYS } from '@/lib/roles.ts';
 import { TableRow } from '@/components/TableRow.tsx';
 import { Sidebar } from '@/components/Sidebar.tsx';
 import { HeroTable } from '@/components/TableSpinners.tsx';
+import { Showcase } from '@/components/Showcase.tsx';
 
 export const dynamic = 'force-dynamic';
 
+const HERO_PEOPLE = ['Mira Okafor', 'Theo Lind', 'Carmen Ruiz', 'Dev Malhotra', 'Josh Whitaker'];
+const HERO_REWARDS = [2500, 1500, 3000, 2000, 1000];
 const DEMO = DEFAULT_TABLE.map((role, i) => ({
   id: `demo-${i}`,
   role,
-  open: i !== 0 && i !== 3,
-  judgeName: i === 0 ? 'Mira Okafor' : i === 3 ? 'Theo Lind' : null,
-  rewardCents: i === 2 ? 1500 : i === 4 ? 800 : 0,
+  open: true,
+  judgeName: HERO_PEOPLE[i],
+  person: HERO_PEOPLE[i],
+  rewardCents: HERO_REWARDS[i],
 }));
 
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -40,8 +44,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
             <div>
               <h1 className="h1">Put your product on the table.</h1>
               <p className="lead" style={{ marginTop: 18 }}>
-                Pick five seats: a designer, a copywriter, a business analyst, a breaker, a real human. People pull up a chair and tell you what
-                they actually think.
+                Pick five seats from eleven roles: designer, copywriter, business analyst, breaker, real human, user, tester, humanizer and more.
+                People pull up a chair, get paid in USD, and tell you what they actually think.
               </p>
               <div className="hero-cta">
                 <Link href="/submit" className="btn btn-ember btn-lg">
@@ -51,8 +55,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                   Take a seat
                 </Link>
               </div>
-              <div className="seat-legend" aria-label="Default seats">
-                {DEFAULT_TABLE.map((r) => (
+              <div className="seat-legend" aria-label="Seats you can fill">
+                {ROLE_KEYS.map((r) => (
                   <span key={r}>
                     <span className="role-dot" style={{ background: ROLES[r].color }} />
                     {ROLES[r].name}
@@ -64,6 +68,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           </div>
         </section>
       ) : null}
+
+      {!q && !category ? <Showcase /> : null}
 
       <div className="wrap section grid-main">
         <section aria-labelledby="list-title">
