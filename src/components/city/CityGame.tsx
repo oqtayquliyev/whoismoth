@@ -18,9 +18,13 @@ import { startVoice, voiceSupported, type Voice, type VoiceState } from './voice
 import { INTERIOR_OFFSET, buildInterior, type Interior } from './interior.ts';
 import { ChatPanel } from './ChatPanel.tsx';
 import { AvatarEditor, DealDialog, NpcDialog, type NpcInfo } from './CityPanels.tsx';
+import { StatusDialog, PoolDialog, PlayerCard, SettingsDialog, STATUS_COLOR } from './CityExtras.tsx';
+import type { Status } from '@/lib/city/status.ts';
+import type { RoleKey } from '@/lib/roles.ts';
 
-type Viewer = { name: string; handle: string } | null;
-type DialogState = null | { kind: 'seat'; seat: CityStore['seats'][number] } | { kind: 'creator' } | { kind: 'npc'; npc: NpcInfo };
+type Viewer = { name: string; handle: string; status?: Status } | null;
+type PlayerInfo = { name: string; handle: string; title: string; status: Status };
+type DialogState = null | { kind: 'seat'; seat: CityStore['seats'][number] } | { kind: 'creator' } | { kind: 'npc'; npc: NpcInfo } | { kind: 'pool'; role: RoleKey } | { kind: 'status' } | { kind: 'settings' } | { kind: 'player'; player: PlayerInfo };
 type Target =
   | { kind: 'door'; store: number; label: string; blocked: boolean }
   | { kind: 'seat'; seat: CityStore['seats'][number]; label: string }
@@ -28,7 +32,9 @@ type Target =
   | { kind: 'table'; label: string }
   | { kind: 'exit'; label: string }
   | { kind: 'portal'; day: string | null; label: string }
-  | { kind: 'npc'; npc: NpcInfo; label: string };
+  | { kind: 'npc'; npc: NpcInfo; label: string }
+  | { kind: 'pool'; role: RoleKey; label: string }
+  | { kind: 'settings'; label: string };
 
 export interface CityProps {
   stores: CityStore[];
@@ -38,6 +44,8 @@ export interface CityProps {
   startSeat?: string;
   /** A place link: stand here in the street (metres). */
   startAt?: { x: number; z: number };
+  /** From the website: go into the store and open its chat, or sit down for the team meeting. */
+  auto?: 'chat' | 'meet';
   /** The site's own address, used to build links people can share. */
   siteUrl: string;
   day: string;
@@ -56,9 +64,14 @@ export interface RoomRequest {
   name: string;
   status: string;
   mine: boolean;
+  note?: string;
+  link?: string;
+  imageUrl?: string | null;
 }
 
 const LOOK_KEY = 'wm_city_look';
+const RESUME_KEY = 'wm_city_resume';
+const RESUME_MS = 24 * 3600_000;
 const PR = 0.42;
 const WALK = 3.4;
 const RUN = 7.6;
@@ -93,7 +106,7 @@ const TIPS = [
   'Walk into the glowing portals to visit yesterday’s city.',
 ];
 
-export default function CityGame({ stores, viewer, start, startSeat, startAt, siteUrl, day, today, prevDay, nextDay, myStores, hour }: CityProps) {
+export default function CityGame({ stores, viewer, start, startSeat, startAt, auto, siteUrl, day, today, prevDay, nextDay, myStores, hour }: CityProps) {
   const router = useRouter();
   const mount = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
@@ -116,8 +129,15 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
   const [shareOpen, setShareOpen] = useState(false);
   const [deciding, setDeciding] = useState<string | null>(null);
   const [meet, setMeet] = useState<{ name: string; voice: VoiceState | null; note: string } | null>(null);
+  const [myStatus, setMyStatus] = useState<Status>(viewer?.status ?? { kind: '', text: '', role: '' });
+  const [limits, setLimits] = useState<Record<string, number>>({});
+  const [openReq, setOpenReq] = useState<string | null>(null);
+  const statusRef = useRef(myStatus);
+  statusRef.current = myStatus;
+  const limitsRef = useRef(limits);
+  limitsRef.current = limits;
 
-  const api = useRef<{ interact(): void; teleport(i: number): void; setLook(l: AvatarLook): void; wave(): void; exit(): void; say(t: string): void; setLocked(id: string, v: boolean): void; leaveIfLocked(id: string): void; where(): { x: number; z: number; inside: boolean }; hear(handle: string, text: string): void; go(href: string): boolean; setRequests(list: RoomRequest[]): void; refreshRoom(next: CityStore): void; sit(): void; stand(): void; setMic(muted: boolean): void; setSound(deaf: boolean): void } | null>(null);
+  const api = useRef<{ interact(): void; teleport(i: number): void; setLook(l: AvatarLook): void; wave(): void; exit(): void; say(t: string): void; setLocked(id: string, v: boolean): void; leaveIfLocked(id: string): void; where(): { x: number; z: number; inside: boolean }; hear(handle: string, text: string): void; go(href: string): boolean; setRequests(list: RoomRequest[]): void; refreshRoom(next: CityStore): void; sit(): void; stand(): void; setMic(muted: boolean): void; setSound(deaf: boolean): void; setStatus(s: Status): void; insideSlug(): string } | null>(null);
   const modal = useRef(false);
   const guest = !viewer;
   const [signupAsk, setSignupAsk] = useState(false);
@@ -237,6 +257,9 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
     const titleOf = (o: OutfitKey): string | undefined => (o === 'casual' ? undefined : OUTFIT_LABEL[o]);
     let player: Character = createCharacter(playerLook, viewer?.name ?? 'You', titleOf(playerLook.outfit), '#e8553d', true);
     scene.add(player.group);
+    const statusLine = (s: Status) => (s.text ? s.text : '');
+    const applyStatus = (ch: Character, s: Status) => ch.setStatus(statusLine(s), STATUS_COLOR[s.kind] ?? '#5b6475');
+    applyStatus(player, statusRef.current);
     const pos = new THREE.Vector3(0, 0, 9.5);
     let heading = Math.PI;
     let yaw = 0;
@@ -418,7 +441,28 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
       yaw = s.rotY;
     };
     const si = start ? list.findIndex((s) => s.slug === start) : -1;
+    // coming back from a normal web page: continue where you left the city
+    let resume: { x: number; z: number; store: string } | null = null;
+    if (!start && !startAt && !startSeat) {
+      try {
+        const r = JSON.parse(localStorage.getItem(RESUME_KEY) ?? 'null') as { day: string; x: number; z: number; store: string; ts: number } | null;
+        if (r && r.day === day && Date.now() - r.ts < RESUME_MS && Number.isFinite(r.x) && Number.isFinite(r.z)) resume = r;
+      } catch {
+        /* nothing saved */
+      }
+    }
     if (si >= 0) placeAt(si);
+    else if (resume) {
+      const rs = list.findIndex((x) => x.slug === resume!.store);
+      if (rs >= 0) placeAt(rs);
+      else {
+        pos.set(Math.max(ext.minX, Math.min(ext.maxX, resume.x)), 0, Math.max(ext.minZ, Math.min(ext.maxZ, resume.z)));
+        const r = resolve(pos.x, pos.z, 0.42, boxes);
+        pos.set(r.x, 0, r.z);
+        heading = Math.PI;
+        yaw = 0;
+      }
+    }
     else if (startAt) {
       // a shared place: land there, a little way from any building
       pos.set(startAt.x, 0, startAt.z);
@@ -494,6 +538,33 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
     const pu = () => {
       dragging = false;
     };
+    // clicking another player opens their card (name, status, profile)
+    let cx0 = 0;
+    let cy0 = 0;
+    const cd = (e: PointerEvent) => {
+      cx0 = e.clientX;
+      cy0 = e.clientY;
+    };
+    const ray = new THREE.Raycaster();
+    const cu = (e: PointerEvent) => {
+      if (guestRef.current || modal.current || meetView || Math.hypot(e.clientX - cx0, e.clientY - cy0) > 6) return;
+      const rect = el.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
+      const hits = ray.intersectObjects([...remotes.values()].filter((r) => r.ch.group.visible).map((r) => r.ch.group), true);
+      if (!hits.length) return;
+      let o: THREE.Object3D | null = hits[0].object;
+      while (o) {
+        for (const [handle, r] of remotes) {
+          if (r.ch.group === o) {
+            setDialog({ kind: 'player', player: { name: r.name, handle, title: r.title, status: r.status } });
+            return;
+          }
+        }
+        o = o.parent;
+      }
+    };
+    el.addEventListener('pointerdown', cd);
+    el.addEventListener('pointerup', cu);
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       dist = Math.max(4, Math.min(30, dist + e.deltaY * 0.015));
@@ -582,6 +653,7 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
           const blocked = isLocked(st) && !st.member;
           consider(d, 3.6, { kind: 'door', store: i, blocked, label: blocked ? `🔒 ${st.name} is locked by the client` : `Enter ${st.name}` });
         }
+        for (const pl of world.pools) consider(Math.hypot(pos.x - pl.x, pos.z - pl.z), 3.5, { kind: 'pool', role: pl.role, label: `🏊 ${pl.label} · who is open to work` });
         for (const p of world.portals) consider(Math.hypot(pos.x - p.x, pos.z - p.z), 3.2, { kind: 'portal', day: p.day, label: p.day ? `Travel to ${dayLabel(p.day)}` : p.label });
         for (const n of npcs) {
           if (!n.ch.group.visible) continue;
@@ -596,11 +668,20 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         }
         consider(Math.hypot(pos.x - interior.creator.pos.x, pos.z - interior.creator.pos.z), 2.4, { kind: 'creator', label: 'Talk to the client' });
         if (list[insideIdx]?.member && !list[insideIdx]?.demo) consider(Math.hypot(pos.x - INTERIOR_OFFSET.x, pos.z + 0.5) + 0.8, 4.6, { kind: 'table', label: 'Sit at the table · start a meeting' });
+        if (list[insideIdx]?.mine && !list[insideIdx]?.demo) consider(Math.hypot(pos.x - interior.settings.pos.x, pos.z - interior.settings.pos.z), 2.6, { kind: 'settings', label: '⚙️ Room settings' });
         consider(Math.hypot(pos.x - interior.exit.x, pos.z - interior.exit.z), 1.7, { kind: 'exit', label: 'Leave the store' });
       }
       return best ? (best as { d: number; t: Target }).t : null;
     };
 
+    const roomIsFull = (i: number): boolean => {
+      const st = list[i];
+      if (!st || st.member || st.demo) return false;
+      const cap = limitsRef.current[st.id] ?? st.roomLimit;
+      let n = 0;
+      for (const p of lastPlayers) if (p.inside === st.id || p.inside === `${st.id}-m`) n++;
+      return n >= cap;
+    };
     const fadeTo = (fn: () => void) => {
       setFade(true);
       window.setTimeout(() => {
@@ -643,6 +724,7 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         interior?.dispose();
         interior = buildInterior(st);
         scene.add(interior.group);
+        interior.settings.showArrow(Boolean(st.mine && !st.demo));
         world.group.visible = false;
         for (const n of npcs) n.ch.group.visible = false;
         where = 'inside';
@@ -748,12 +830,15 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
       if (!t) return;
       if (t.kind === 'door') {
         if (t.blocked) sayRef.current('The client locked this door. Only people seated at the table can come in.');
+        else if (roomIsFull(t.store)) sayRef.current('This room is full right now. Try again in a moment.');
         else enter(t.store);
       } else if (t.kind === 'exit') leave();
       else if (t.kind === 'seat') setDialog({ kind: 'seat', seat: t.seat });
       else if (t.kind === 'table') sitDown();
       else if (t.kind === 'creator') setDialog({ kind: 'creator' });
       else if (t.kind === 'npc') setDialog({ kind: 'npc', npc: t.npc });
+      else if (t.kind === 'pool') setDialog({ kind: 'pool', role: t.role });
+      else if (t.kind === 'settings') setDialog({ kind: 'settings' });
       else if (t.kind === 'portal') {
         if (!t.day) sayRef.current('Tomorrow’s city is not built yet. Come back after midnight (UTC).');
         else {
@@ -781,7 +866,10 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         player.group.position.copy(p);
         player.group.rotation.y = r;
         scene.add(player.group);
+        applyStatus(player, statusRef.current);
       },
+      setStatus: (st) => applyStatus(player, st),
+      insideSlug: () => (where === 'inside' ? (list[insideIdx]?.slug ?? '') : ''),
       wave: () => player.wave(),
       sit: sitDown,
       stand: () => standUp(),
@@ -859,9 +947,12 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
       th: number;
       inside: string;
       key: string;
+      name: string;
+      title: string;
+      status: Status;
     }
     const remotes = new Map<string, Remote>();
-    let lastPlayers: { handle: string; name: string; x: number; z: number; h: number; inside: string; look: AvatarLook }[] = [];
+    let lastPlayers: { handle: string; name: string; x: number; z: number; h: number; inside: string; look: AvatarLook; status: Status }[] = [];
     const hereId = () => (where === 'inside' ? (list[insideIdx]?.id ?? '') : '');
     const dropRemote = (id: string) => {
       const r = remotes.get(id);
@@ -877,7 +968,7 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
       for (const p of lastPlayers) {
         if (p.inside !== here) continue;
         want.add(p.handle);
-        const key = JSON.stringify(p.look);
+        const key = JSON.stringify(p.look) + '|' + (p.status?.text ?? '') + (p.status?.kind ?? '');
         let r = remotes.get(p.handle);
         if (r && r.key !== key) {
           dropRemote(p.handle);
@@ -885,9 +976,10 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         }
         if (!r) {
           const ch = createCharacter(p.look, p.name, titleOf(p.look.outfit), '#3b5bdb');
+          if (p.status?.text) applyStatus(ch, p.status);
           ch.group.position.set(p.x, 0, p.z);
           scene.add(ch.group);
-          r = { ch, tx: p.x, tz: p.z, th: p.h, inside: p.inside, key };
+          r = { ch, tx: p.x, tz: p.z, th: p.h, inside: p.inside, key, name: p.name, title: titleOf(p.look.outfit) ?? 'Visitor', status: p.status ?? { kind: '', text: '', role: '' } };
           remotes.set(p.handle, r);
         }
         r.tx = p.x;
@@ -930,8 +1022,14 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
           body: JSON.stringify({ day, x: +pos.x.toFixed(2), z: +pos.z.toFixed(2), h: +heading.toFixed(2), inside: meetView ? `${hereId()}-m` : hereId(), look: playerLook }),
         });
         if (!r.ok) return;
-        const j = (await r.json()) as { ok: boolean; players?: typeof lastPlayers };
-        if (disposed || !j.ok || !j.players) return;
+        const j = (await r.json()) as { ok: boolean; players?: typeof lastPlayers; full?: number };
+        if (disposed) return;
+        if (j.ok && j.full && where === 'inside') {
+          sayRef.current(`This room is full (${j.full} people at once).`);
+          leave();
+          return;
+        }
+        if (!j.ok || !j.players) return;
         lastPlayers = j.players.map((p) => ({ ...p, look: sanitizeLook(p.look, lookFor(p.handle)) }));
         syncRemotes();
       } catch {
@@ -961,6 +1059,25 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
       }
     }
     if (startSeat || startAt) setPanel(null);
+    if (resume?.store || (auto && si >= 0)) {
+      const ti = auto ? si : list.findIndex((x) => x.slug === resume?.store);
+      const st = list[ti];
+      if (st && !(isLocked(st) && !st.member) && !roomIsFull(ti)) {
+        setPanel(null);
+        window.setTimeout(() => {
+          if (disposed) return;
+          enter(ti);
+          if (auto) {
+            window.setTimeout(() => {
+              if (disposed) return;
+              if (auto === 'meet') sitDown();
+              else chatCtl.current.open();
+            }, 900);
+          }
+        }, 900);
+      }
+    }
+    if (resume) setPanel(null);
 
     // ---- size, minimap ----
     const resize = () => {
@@ -1311,6 +1428,41 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
     return () => window.removeEventListener('keydown', esc);
   }, []);
 
+  // remember where you stood, so coming back from a normal web page continues from there
+  useEffect(() => {
+    // not until the city has been on screen a moment: a page that is about to redirect must not overwrite the saved spot
+    let armed = false;
+    const arm = window.setTimeout(() => (armed = true), 2500);
+    const save = () => {
+      const w = api.current?.where();
+      if (!armed || !w || !viewer) return;
+      try {
+        localStorage.setItem(RESUME_KEY, JSON.stringify({ day, x: +w.x.toFixed(1), z: +w.z.toFixed(1), store: api.current?.insideSlug() ?? '', ts: Date.now() }));
+      } catch {
+        /* storage blocked */
+      }
+    };
+    const id = window.setInterval(save, 2000);
+    window.addEventListener('pagehide', save);
+    return () => {
+      window.clearInterval(id);
+      window.clearTimeout(arm);
+      window.removeEventListener('pagehide', save);
+      save();
+    };
+  }, [day, viewer]);
+  // opened /city with no place and no day, but you were last in another day's city: go back there
+  useEffect(() => {
+    if (start || startSeat || startAt || day !== today) return;
+    try {
+      const r = JSON.parse(localStorage.getItem(RESUME_KEY) ?? 'null') as { day: string; ts: number } | null;
+      if (r && r.day !== day && /^\d{4}-\d{2}-\d{2}$/.test(r.day) && Date.now() - r.ts < 6 * 3600_000 && !window.location.search) router.replace(`/city?day=${r.day}`);
+    } catch {
+      /* ignore */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const closeHelp = () => {
     setPanel(null);
     try {
@@ -1406,6 +1558,11 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
           )}
         </div>
         <div className="city-actions">
+          {!guest ? (
+            <button type="button" className="city-chip" onClick={() => setDialog({ kind: 'status' })} title="What you say above your head">
+              {myStatus.text ? '✏️ Status' : '💬 Set status'}
+            </button>
+          ) : null}
           {inside === null ? (
             <button type="button" className="city-chip" onClick={() => setPanel(panel === 'directory' ? null : 'directory')}>
               Stores ({stores.length})
@@ -1415,6 +1572,16 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
               {current && !current.demo && (current.mine || current.seats.some((x) => x.mine)) ? (
                 <button type="button" className="city-chip" onClick={() => api.current?.sit()}>
                   🪑 Sit at the table
+                </button>
+              ) : null}
+              {current ? (
+                <a className="city-chip" href={current.demo ? `/${current.slug}` : `/p/${current.slug}`} target="_blank" rel="noopener">
+                  📄 Project details ↗
+                </a>
+              ) : null}
+              {current?.mine && !current.demo ? (
+                <button type="button" className="city-chip" onClick={() => setDialog({ kind: 'settings' })}>
+                  ⚙️ Room settings
                 </button>
               ) : null}
               {current?.mine && !current.demo ? (
@@ -1474,7 +1641,29 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
             ? roomReq.pending.slice(0, 3).map((r) => (
                 <div key={r.id} className="city-req">
                   <span>
-                    <b>{r.name}</b> asks for the <b style={{ color: ROLES[r.role as keyof typeof ROLES]?.color }}>{ROLES[r.role as keyof typeof ROLES]?.name ?? r.role}</b> seat
+                    <b>{r.name}</b> proposes for the <b style={{ color: ROLES[r.role as keyof typeof ROLES]?.color }}>{ROLES[r.role as keyof typeof ROLES]?.name ?? r.role}</b> seat{' '}
+                    {r.note || r.link || r.imageUrl ? (
+                      <button type="button" className="city-chip" onClick={() => setOpenReq(openReq === r.id ? null : r.id)} aria-expanded={openReq === r.id}>
+                        {openReq === r.id ? 'Hide' : 'Read proposal'}
+                      </button>
+                    ) : null}
+                    {openReq === r.id ? (
+                      <span style={{ display: 'block', marginTop: 6, whiteSpace: 'pre-wrap', fontSize: 13 }}>
+                        {r.note}
+                        {r.link ? (
+                          <>
+                            <br />
+                            <a href={r.link} target="_blank" rel="noopener noreferrer nofollow ugc">🔗 {r.link}</a>
+                          </>
+                        ) : null}
+                        {r.imageUrl ? (
+                          <>
+                            <br />
+                            <a href={r.imageUrl} target="_blank" rel="noopener">🖼 Attached image ↗</a>
+                          </>
+                        ) : null}
+                      </span>
+                    ) : null}
                   </span>
                   <button type="button" className="city-req-yes" disabled={deciding === r.id} onClick={() => decide(r, true)}>
                     Accept
@@ -1705,7 +1894,11 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
       {panel === 'avatar' ? <AvatarEditor look={look} setLook={setLook} onClose={() => setPanel(null)} reset={() => setLook(defaultLook)} signedIn={Boolean(viewer)} /> : null}
 
       {dialog?.kind === 'npc' ? <NpcDialog npc={dialog.npc} onClose={() => setDialog(null)} /> : null}
-      {dialog && dialog.kind !== 'npc' && current ? <DealDialog store={current} dialog={dialog} onClose={() => setDialog(null)} locked={currentLocked} onToggleLock={toggleLock} lockBusy={lockBusy} siteUrl={siteUrl} myRequest={dialog.kind === 'seat' ? (roomReq.mine.find((r) => r.seatId === dialog.seat.id && r.status !== 'cancelled' && r.status !== 'declined') ?? null) : null} onShareChat={toChat} /> : null}
+      {dialog?.kind === 'status' ? <StatusDialog current={myStatus} onClose={() => setDialog(null)} onSaved={(st) => { setMyStatus(st); api.current?.setStatus(st); say(st.text ? 'Your status is showing above your head.' : 'Status cleared.'); }} /> : null}
+      {dialog?.kind === 'pool' ? <PoolDialog role={dialog.role} guest={guest} myStatus={myStatus} onClose={() => setDialog(null)} onPickMine={() => setDialog({ kind: 'status' })} /> : null}
+      {dialog?.kind === 'player' ? <PlayerCard player={dialog.player} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === 'settings' && current && current.mine ? <SettingsDialog productId={current.id} slug={current.slug} limit={limits[current.id] ?? current.roomLimit} locked={currentLocked} onToggleLock={toggleLock} lockBusy={lockBusy} onLimit={(n) => setLimits((l) => ({ ...l, [current.id]: n }))} onClose={() => setDialog(null)} /> : null}
+      {dialog && (dialog.kind === 'seat' || dialog.kind === 'creator') && current ? <DealDialog store={current} dialog={dialog} onClose={() => setDialog(null)} locked={currentLocked} onToggleLock={toggleLock} lockBusy={lockBusy} siteUrl={siteUrl} myRequest={dialog.kind === 'seat' ? (roomReq.mine.find((r) => r.seatId === dialog.seat.id && r.status !== 'cancelled' && r.status !== 'declined') ?? null) : null} onShareChat={toChat} /> : null}
     </div>
   );
 }

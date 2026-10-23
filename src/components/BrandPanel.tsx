@@ -3,7 +3,8 @@
 // ask before they sit.
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { setBrandAction, decideRequestAction, requestSeatAction } from '@/app/actions/city.ts';
+import { setBrandAction, decideRequestAction } from '@/app/actions/city.ts';
+import { ProposalForm } from '@/components/city/CityExtras.tsx';
 import { shrinkImage } from './ImagePicker.tsx';
 
 export function BrandPanel({ productId, back, logoUrl, color, approveSeats }: { productId: string; back: string; logoUrl: string | null; color: string; approveSeats: boolean }) {
@@ -91,7 +92,7 @@ export function BrandPanel({ productId, back, logoUrl, color, approveSeats }: { 
   );
 }
 
-export function RequestRow({ id, who, role, ago }: { id: string; who: string; role: string; ago: string }) {
+export function RequestRow({ id, who, role, ago, note, link, imageUrl }: { id: string; who: string; role: string; ago: string; note?: string; link?: string; imageUrl?: string | null }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
@@ -104,7 +105,18 @@ export function RequestRow({ id, who, role, ago }: { id: string; who: string; ro
   return (
     <li className="rq">
       <span className="small">
-        <b>{who}</b> asks for the <b>{role}</b> seat <span className="muted">· {ago}</span>
+        <b>{who}</b> proposes for the <b>{role}</b> seat <span className="muted">· {ago}</span>
+        {note ? <span style={{ display: 'block', whiteSpace: 'pre-wrap', marginTop: 4 }}>{note}</span> : null}
+        {link ? (
+          <a className="link" href={link} target="_blank" rel="noopener noreferrer nofollow ugc" style={{ display: 'block' }}>
+            🔗 {link}
+          </a>
+        ) : null}
+        {imageUrl ? (
+          <a className="link" href={imageUrl} target="_blank" rel="noopener" style={{ display: 'block' }}>
+            🖼 Attached image ↗
+          </a>
+        ) : null}
       </span>
       <span className="row" style={{ ['--gap' as string]: '6px' }}>
         <button type="button" className="btn btn-sm btn-ember" disabled={pending} onClick={() => decide(true)}>
@@ -124,22 +136,13 @@ export function AskSeats({ seats, signedIn, loginHref }: { seats: { id: string; 
   const [pending, start] = useTransition();
   const [state, setState] = useState<Record<string, string>>({});
   const [err, setErr] = useState<string | null>(null);
-  const ask = (id: string) =>
-    start(async () => {
-      setErr(null);
-      const r = await requestSeatAction(id);
-      if (!r.ok) setErr(r.error);
-      else {
-        setState((s) => ({ ...s, [id]: r.status }));
-        router.refresh();
-      }
-    });
+  const [openId, setOpenId] = useState<string | null>(null);
   return (
     <div className="stack" style={{ ['--gap' as string]: '8px' }}>
       {seats.map((s) => {
         const st = state[s.id] ?? s.status;
         return (
-          <div key={s.id} className="row spread">
+          <div key={s.id} className="row spread" style={{ flexWrap: 'wrap' }}>
             <span className="small">
               <b>{s.name}</b> · ${s.cents / 100}
             </span>
@@ -152,10 +155,15 @@ export function AskSeats({ seats, signedIn, loginHref }: { seats: { id: string; 
             ) : st === 'approved' ? (
               <span className="pill pill-ok">Approved · take the seat above</span>
             ) : (
-              <button type="button" className="btn btn-sm" disabled={pending} onClick={() => ask(s.id)}>
-                Ask for this seat
+              <button type="button" className="btn btn-sm" onClick={() => setOpenId(openId === s.id ? null : s.id)} aria-expanded={openId === s.id}>
+                Send a proposal
               </button>
             )}
+            {openId === s.id && st === 'none' ? (
+              <div style={{ flexBasis: '100%' }}>
+                <ProposalForm seatId={s.id} onSent={() => { setState((x) => ({ ...x, [s.id]: 'pending' })); setOpenId(null); router.refresh(); }} />
+              </div>
+            ) : null}
           </div>
         );
       })}

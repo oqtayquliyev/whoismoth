@@ -2,6 +2,9 @@
 import { revalidatePath } from 'next/cache';
 import { currentUser, isAdmin } from '@/lib/session.ts';
 import { postMessage, setLocked, type ChatMessage } from '@/lib/city/chat.ts';
+import { setStatus, talentFor, type Status, type Talent } from '@/lib/city/status.ts';
+import { setRoomLimit } from '@/lib/city/room.ts';
+import type { RoleKey } from '@/lib/roles.ts';
 import { requestSeat, cancelRequest, decideRequest } from '@/lib/city/requests.ts';
 import { addTask, updateTask, deleteTask, setBrand, type TaskInput, type BrandInput } from '@/lib/tasks.ts';
 import { hitRateLimit } from '@/lib/ratelimit.ts';
@@ -18,10 +21,10 @@ export async function setDoorLockAction(productId: string, locked: boolean): Pro
   return setLocked(user.id, await isAdmin(user), String(productId), Boolean(locked));
 }
 
-export async function requestSeatAction(seatId: string): Promise<{ ok: true; status: string } | { ok: false; error: string }> {
+export async function requestSeatAction(seatId: string, proposal?: { text: string; link?: string; uploadId?: string | null }): Promise<{ ok: true; status: string } | { ok: false; error: string }> {
   const user = await currentUser();
   if (!user) return { ok: false, error: 'Sign in to ask for a seat.' };
-  const r = await requestSeat(user.id, String(seatId));
+  const r = await requestSeat(user.id, String(seatId), proposal ? { text: String(proposal.text ?? ''), link: typeof proposal.link === 'string' ? proposal.link : '', uploadId: proposal.uploadId ? String(proposal.uploadId) : null } : undefined);
   return r.ok ? { ok: true, status: r.request.status } : r;
 }
 
@@ -73,4 +76,20 @@ export async function setBrandAction(productId: string, input: BrandInput, back?
   const r = await setBrand(user.id, await isAdmin(user), String(productId), input);
   if (r.ok && back) revalidatePath(back);
   return r;
+}
+
+export async function setStatusAction(input: { kind: string; text: string; role?: string }): Promise<{ ok: true; status: Status } | { ok: false; error: string }> {
+  const user = await currentUser();
+  if (!user) return { ok: false, error: 'Sign in to set a status.' };
+  return setStatus(user.id, input);
+}
+
+export async function setRoomLimitAction(productId: string, limit: number): Promise<{ ok: true; limit: number } | { ok: false; error: string }> {
+  const user = await currentUser();
+  if (!user) return { ok: false, error: 'Sign in first.' };
+  return setRoomLimit(user.id, await isAdmin(user), String(productId), limit);
+}
+
+export async function talentAction(role: string): Promise<Talent[]> {
+  return talentFor(String(role) as RoleKey);
 }

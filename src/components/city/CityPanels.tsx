@@ -7,7 +7,8 @@ import { PLAYER_OUTFITS, OUTFIT_LABEL } from '@/lib/city/outfits.ts';
 import { ROLES, money } from '@/lib/roles.ts';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
 import { claimSeatAction } from '@/app/actions/tables.ts';
-import { requestSeatAction, cancelRequestAction } from '@/app/actions/city.ts';
+import { cancelRequestAction } from '@/app/actions/city.ts';
+import { ProposalForm } from './CityExtras.tsx';
 
 export interface NpcInfo {
   title: string;
@@ -201,15 +202,6 @@ export function DealDialog({ store, dialog, onClose, locked, onToggleLock, lockB
       window.prompt('Copy this link', seatLink);
     }
   };
-  const ask = async () => {
-    setBusy(true);
-    const r = await requestSeatAction(seat.id);
-    setBusy(false);
-    if (r.ok) {
-      setLocal({ id: req?.id ?? '', status: r.status });
-      setNote('Sent! The client sees you waiting by the door and can accept.');
-    } else setNote(r.error);
-  };
   const cancel = async () => {
     if (!req?.id) return;
     setBusy(true);
@@ -251,20 +243,17 @@ export function DealDialog({ store, dialog, onClose, locked, onToggleLock, lockB
       )}
       {needsApproval ? (
         <div>
-          <p className="muted" style={{ margin: '0 0 8px' }}>
-            The client chooses who sits here. Ask first: you appear at the door with a speech bubble and they can accept.
-          </p>
           {reqStatus === 'pending' ? (
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <span className="chip">Waiting for the client…</span>
+              <span className="chip">Proposal sent. Waiting for the client…</span>
               <button type="button" className="btn btn-ghost" onClick={cancel} disabled={busy}>
-                Cancel request
+                Withdraw proposal
               </button>
             </div>
+          ) : req && req.status === 'declined' ? (
+            <p className="muted">The client passed on your proposal. One proposal per table is allowed.</p>
           ) : (
-            <button type="button" className="btn btn-ember" onClick={ask} disabled={busy}>
-              {busy ? 'Asking…' : 'Ask the client for this seat'}
-            </button>
+            <ProposalForm seatId={seat.id} onSent={() => { setLocal({ id: req?.id ?? '', status: 'pending' }); setNote('Sent! The client sees your proposal and can accept.'); }} />
           )}
         </div>
       ) : open ? (

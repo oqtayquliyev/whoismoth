@@ -3,6 +3,7 @@
 import { getDb, nowIso } from '../db.ts';
 import { lookFor, sanitizeLook } from './look.ts';
 import type { AvatarLook } from './types.ts';
+import { statusFromRow, type Status } from './status.ts';
 
 export const PRESENCE_TTL_MS = 9000;
 const MAX_PLAYERS = 60;
@@ -24,6 +25,7 @@ export interface Player {
   h: number;
   inside: string;
   look: AvatarLook;
+  status: Status;
 }
 
 const num = (v: unknown, lim: number): number => {
@@ -50,8 +52,8 @@ export async function updatePresence(user: { id: string; name: string; handle: s
     [user.id, input.day, input.x, input.z, input.h, input.inside, JSON.stringify(look), nowIso(now)],
   );
   if (Math.random() < 0.03) await db.run('DELETE FROM city_presence WHERE seen_at < ?', [nowIso(new Date(now.getTime() - 3_600_000))]);
-  const rows = await db.all<{ x: number; z: number; heading: number; inside: string; look: string; name: string; handle: string }>(
-    `SELECT p.x, p.z, p.heading, p.inside, p.look, u.name, u.handle FROM city_presence p JOIN users u ON u.id = p.user_id
+  const rows = await db.all<{ x: number; z: number; heading: number; inside: string; look: string; name: string; handle: string; city_status: string; city_status_kind: string; city_status_role: string }>(
+    `SELECT p.x, p.z, p.heading, p.inside, p.look, u.name, u.handle, u.city_status, u.city_status_kind, u.city_status_role FROM city_presence p JOIN users u ON u.id = p.user_id
      WHERE p.day = ? AND p.seen_at > ? AND p.user_id <> ? ORDER BY p.seen_at DESC LIMIT ${MAX_PLAYERS}`,
     [input.day, nowIso(new Date(now.getTime() - PRESENCE_TTL_MS)), user.id],
   );
@@ -62,6 +64,6 @@ export async function updatePresence(user: { id: string; name: string; handle: s
     } catch {
       /* default look */
     }
-    return { handle: r.handle, name: r.name, x: Number(r.x), z: Number(r.z), h: Number(r.heading), inside: r.inside, look: sanitizeLook(l, lookFor(r.handle)) };
+    return { handle: r.handle, name: r.name, x: Number(r.x), z: Number(r.z), h: Number(r.heading), inside: r.inside, look: sanitizeLook(l, lookFor(r.handle)), status: statusFromRow(r) };
   });
 }

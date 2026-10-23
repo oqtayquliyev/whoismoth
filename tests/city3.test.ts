@@ -6,6 +6,7 @@ import { checkMessage, cityLinks } from '../src/lib/city/chat-filter.ts';
 import { claimSeat } from '../src/lib/tables.ts';
 import { addTask, updateTask, deleteTask, listTasks, maskTask, setBrand, cleanDue, MAX_TASKS } from '../src/lib/tasks.ts';
 import { requestSeat, decideRequest, requestsFor, cancelRequest } from '../src/lib/city/requests.ts';
+const PROP = { text: 'I can do this well and finish within the week.' };
 
 async function open(ownerCount = 1) {
   freshDb();
@@ -78,12 +79,12 @@ test('seat requests go to the client first; approval is required on tables that 
   const { owner, t, db, seats } = await open();
   const maya = await makeUser('Maya Mason');
   const noah = await makeUser('Noah Noble');
-  assert.equal((await requestSeat(owner, seats[0])).ok, false, 'not on your own table');
-  const r1 = await requestSeat(maya, seats[0]);
+  assert.equal((await requestSeat(owner, seats[0], PROP)).ok, false, 'not on your own table');
+  const r1 = await requestSeat(maya, seats[0], PROP);
   assert.equal(r1.ok && r1.request.status, 'pending');
-  const again = await requestSeat(maya, seats[0]);
-  assert.equal(again.ok && again.request.id, r1.ok && r1.request.id, 'asking twice is the same request');
-  const r2 = await requestSeat(noah, seats[0]);
+  const again = await requestSeat(maya, seats[0], PROP);
+  assert.equal(again.ok, false, 'a proposal can be sent only once per table');
+  const r2 = await requestSeat(noah, seats[0], PROP);
   assert.equal(r2.ok, true);
   // the client sees names; strangers see only that someone asked
   const ownerView = await requestsFor(t.id, owner, false);
@@ -107,14 +108,14 @@ test('seat requests go to the client first; approval is required on tables that 
   const lou = await makeUser('Lou Lane');
   assert.equal((await claimSeat(lou, seats[1], true, new Date(), true)).ok, true);
   // a declined person waits before asking again; a taken seat cannot be asked for
-  assert.equal((await requestSeat(noah, seats[0])).ok, false);
+  assert.equal((await requestSeat(noah, seats[0], PROP)).ok, false);
   const pat = await makeUser('Pat Pine');
-  const rp = await requestSeat(pat, seats[2]);
+  const rp = await requestSeat(pat, seats[2], PROP);
   assert.equal((await decideRequest(owner, false, rp.ok ? rp.request.id : '', false)).ok, true);
-  const retry = await requestSeat(pat, seats[2]);
+  const retry = await requestSeat(pat, seats[2], PROP);
   assert.equal(retry.ok, false);
   const quiet = await makeUser('Quinn Quiet');
-  const rq = await requestSeat(quiet, seats[3]);
+  const rq = await requestSeat(quiet, seats[3], PROP);
   assert.equal(await cancelRequest(quiet, rq.ok ? rq.request.id : ''), true);
   const notes = await db.all<{ text: string }>('SELECT text FROM notifications WHERE user_id = ?', [maya]);
   assert.ok(notes.some((n) => /approved your request/.test(n.text)));
@@ -183,3 +184,66 @@ test('table voice: only the client and seated people can join, and signals reach
   assert.equal(a4!.peers.length, 0);
   assert.deepEqual(cleanSignals([{ kind: 'evil' }, { kind: 'offer', to: 'bad handle!', payload: 'x' }]), [{ kind: 'offer', to: '', payload: 'x' }]);
 });
+
+test('status line: friendly text only, a role for talent pools, and clearing', async () => {
+  freshDb();
+  const id = await makeUser('Sia Status');
+  const { setStatus, talentFor, cleanStatus } = await import('../src/lib/city/status.ts');
+  assert.equal((await setStatus(id, { kind: 'work', text: 'Open to work, ping me at me@x.com', role: 'designer' })).ok, false, 'no contact details');
+  assert.equal((await setStatus(id, { kind: 'work', text: 'x'.repeat(81), role: 'designer' })).ok, false, 'too long');
+  const ok = await setStatus(id, { kind: 'work', text: 'Open to work: brand design', role: 'designer' });
+  assert.equal(ok.ok, true);
+  assert.equal((await talentFor('designer')).length, 1);
+  assert.equal((await talentFor('developer')).length, 0);
+  assert.equal(cleanStatus({ kind: 'work', text: '  ' }).ok, true);
+  await setStatus(id, { kind: 'work', text: '' });
+  assert.equal((await talentFor('designer')).length, 0);
+});
+
+test('room capacity: default 8, only the client changes it, members always get in', async () => {
+  const { owner, t, db, seats } = await open();
+  const { setRoomLimit, roomFullFor, cleanLimit } = await import('../src/lib/city/room.ts');
+  const { updatePresence } = await import('../src/lib/city/presence.ts');
+  const worker = await makeUser('Wendy Worker');
+  assert.equal((await claimSeat(worker, seats[0], true, new Date(), true)).ok, true);
+  const stranger = await makeUser('Sam Stranger');
+  assert.equal((await db.get<{ room_limit: number }>('SELECT room_limit FROM products WHERE id = ?', [t.id]))!.room_limit, 8);
+  assert.equal((await setRoomLimit(stranger, false, t.id, 3)).ok, false);
+  assert.equal((await setRoomLimit(owner, false, t.id, 1)).ok, false);
+  assert.equal(cleanLimit('abc'), null);
+  assert.equal((await setRoomLimit(owner, false, t.id, 2)).ok, true);
+  const now = new Date();
+  for (let i = 0; i < 2; i++) {
+    const uid = await makeUser(`Guest ${i}`);
+    const u = (await db.get<{ id: string; name: string; handle: string }>('SELECT id, name, handle FROM users WHERE id = ?', [uid]))!;
+    await updatePresence(u, { day: '2026-10-23', x: 0, z: 0, h: 0, inside: t.id, look: {} }, now);
+  }
+  assert.deepEqual(await roomFullFor(stranger, t.id, now), { limit: 2 });
+  assert.equal(await roomFullFor(worker, t.id, now), null, 'seated people always get in');
+  assert.equal(await roomFullFor(owner, `${t.id}-m`, now), null, 'the client always gets in');
+});
+
+test('proposals: one per person per table, length and link limits, safe attachment', async () => {
+  const { owner, t, db, seats } = await open();
+  const maya = await makeUser('Maya Proposer');
+  const { cleanProposalLink, requestsFor } = await import('../src/lib/city/requests.ts');
+  assert.equal(cleanProposalLink('http://x.com').ok, false, 'https only');
+  assert.equal(cleanProposalLink('https://t.me/someone').ok, false, 'no chat shortcuts');
+  assert.equal(cleanProposalLink('https://10.0.0.1/x').ok, false, 'no raw addresses');
+  assert.equal(cleanProposalLink('https://user:pw@site.com').ok, false, 'no logins');
+  assert.deepEqual(cleanProposalLink('https://mayo.design/work'), { ok: true, link: 'https://mayo.design/work' });
+  assert.equal((await requestSeat(maya, seats[0], { text: 'too short' })).ok, false);
+  assert.equal((await requestSeat(maya, seats[0], { text: 'x'.repeat(601) })).ok, false);
+  assert.equal((await requestSeat(maya, seats[0], { text: 'Email me at a@b.com about this please, thanks' })).ok, false);
+  assert.equal((await requestSeat(maya, seats[0], { text: 'I have six years of product design and can start today.', uploadId: 'not-mine-123456' })).ok, false, 'attachment must be yours');
+  const ok = await requestSeat(maya, seats[0], { text: 'I have six years of product design and can start today.', link: 'https://mayo.design/work' });
+  assert.equal(ok.ok, true);
+  assert.equal((await requestSeat(maya, seats[1], { text: 'Second proposal to the same table should be refused.' })).ok, false, 'only once');
+  const view = await requestsFor(t.id, owner, false);
+  assert.equal(view!.pending[0].note.startsWith('I have six years'), true);
+  assert.equal(view!.pending[0].link, 'https://mayo.design/work');
+  const other = await requestsFor(t.id, await makeUser('Nosy Nate'), false);
+  assert.equal(other!.pending[0].note, '', 'others cannot read it');
+  void db;
+});
+

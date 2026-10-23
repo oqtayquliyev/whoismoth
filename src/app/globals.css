@@ -2509,7 +2509,7 @@ body:has(.city) .footer { display: none; }
 .city-share button { text-align: left; background: transparent; border: 0; border-radius: 10px; padding: 9px 10px; font: inherit; font-size: 13px; font-weight: 700; color: #1b1a21; cursor: pointer; }
 .city-share button:hover, .city-share button:focus-visible { background: rgba(232,85,61,.12); }
 .city-share .muted { font-size: 12px; margin: 2px 6px 4px; }
-.city-reqs { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 25; display: grid; gap: 6px; width: min(520px, calc(100% - 24px)); }
+.city-reqs { position: absolute; bottom: 70px; left: 50%; transform: translateX(-50%); z-index: 6; display: grid; gap: 6px; width: min(520px, calc(100% - 24px)); }
 .city-req { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: rgba(255,250,241,.97); border: 1px solid rgba(0,0,0,.1); border-radius: 14px; padding: 8px 12px; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
 .city-req > span { flex: 1 1 200px; }
 .city-req button { border: 0; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; min-height: 32px; }
@@ -2542,3 +2542,8 @@ body:has(.city) .footer { display: none; }
 .city-meet-hint { position: absolute; bottom: 78px; margin: 0; color: rgba(251,232,200,.75); font-size: 12px; font-weight: 600; text-shadow: 0 1px 4px #000; pointer-events: none; }
 @media (max-width: 700px) { .city-meet-people { top: 60px; font-size: 13px; } .city-meet-bar button { padding: 10px 12px; font-size: 14px; } }
 .city-seated .city-reqs { top: auto !important; bottom: 92px !important; z-index: 6; }
+
+/* inputs inside the 3D city dialogs (status, proposal, settings) */
+.city-modal input:not([type='file']):not([type='checkbox']), .city-modal textarea, .city-modal select { font: inherit; padding: 8px 10px; border: 1px solid #d8cfbf; border-radius: 10px; background: #fff; color: #1b1a21; box-sizing: border-box; }
+.city-modal textarea { resize: vertical; }
+.city-modal .chip { border: 1px solid #e3d9c8; background: #fff; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; color: #1b1a21; }

@@ -1,5 +1,5 @@
 // A Sims-style person: realistic proportions (about seven and a half heads tall), a shaped torso, two-part arms and
-// legs with elbows and knees, a face with eyes, brows, nose and lips, hair styles with volume, and a work outfit with
+// legs with elbows and knees, a face with just eyes, hair styles with volume, and a work outfit with
 // props for every profession. Each body part is merged per material, so a person costs about thirty draw calls.
 // Walks, runs, sits, waves, talks (speech bubbles) and carries a name tag with the profession above the head.
 import * as THREE from 'three';
@@ -16,6 +16,8 @@ export interface Character {
   wave(seconds?: number): void;
   /** The name tag. `title` is the profession, shown on a coloured chip above the name. */
   setLabel(text: string, color?: string, title?: string, titleColor?: string): void;
+  /** A short status line above the name tag ("Open to work"). Empty text clears it. */
+  setStatus(text: string, color?: string): void;
   /** A speech bubble above the head. */
   say(text: string, seconds?: number): void;
   /** Turn the whole body towards a point (world space) over time. */
@@ -203,7 +205,7 @@ function shadeHex(hex: string, amount: number): string {
   return `#${c.getHexString()}`;
 }
 
-function lathe(profile: [number, number][], seg = 10): THREE.BufferGeometry {
+function lathe(profile: [number, number][], seg = 16): THREE.BufferGeometry {
   return new THREE.LatheGeometry(
     profile.map(([r, y]) => new THREE.Vector2(r, y)),
     seg,
@@ -221,7 +223,7 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     const k = `${color}|${rough}|${emissive ?? ''}`;
     let m = cache.get(k);
     if (!m) {
-      m = new THREE.MeshStandardMaterial({ color, roughness: Math.max(rough, 0.65), metalness: 0, flatShading: true, emissive: emissive ?? '#000000', emissiveIntensity: emissive ? 0.7 : 0 });
+      m = new THREE.MeshStandardMaterial({ color, roughness: Math.max(rough, 0.65), metalness: 0, flatShading: false, emissive: emissive ?? '#000000', emissiveIntensity: emissive ? 0.7 : 0 });
       cache.set(k, m);
       mats.push(m);
     }
@@ -246,9 +248,6 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
   const dark = M('#241c1a', 0.4);
   const white = M('#fbfbfb', 0.3);
   const iris = M(IRIS[(look.skin + look.hair) % IRIS.length], 0.3);
-  const lipC = new THREE.Color(SKIN[look.skin]).lerp(new THREE.Color('#c0485a'), 0.55);
-  const lips = M(`#${lipC.getHexString()}`, 0.4);
-  const brow = M(HAIR[look.hair], 0.9);
   // casual: shirt colour under a vest/puffer comes from a second palette entry
   const shirtC = tStyle === 3 ? (look.top % 2 ? '#f4f1ea' : TOP[(look.top + 4) % TOP.length]) : topC;
   const shirt = tStyle === 3 ? M(shirtC, 0.8) : top;
@@ -278,7 +277,7 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     return g;
   };
   const cyl = (rt: number, rb: number, h: number, seg = 8) => new THREE.CylinderGeometry(rt, rb, h, seg);
-  const sph = (r: number, ws = 10, hs = 7) => new THREE.SphereGeometry(r, ws, hs);
+  const sph = (r: number, ws = 14, hs = 10) => new THREE.SphereGeometry(r, ws, hs);
   const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 
   // ---- torso: pelvis (bottoms), chest (top), neck ----
@@ -290,7 +289,7 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
   const chestMat = tStyle === 5 ? top : top;
   kT.add(lathe(chest), chestMat, 0, HIP_Y + 0.18, 0, 0, 0, 0, 1.05 * b.sw * (tStyle === 2 ? 1.07 : 1), 1, CZ * (tStyle === 2 ? 1.08 : 1));
   kT.add(cyl(0.062, 0.068, 0.13), skin, 0, SHOULDER_Y + 0.1, 0.005); // neck
-  kT.add(cyl(0.205, 0.205, 0.028, 10), dark, 0, HIP_Y + 0.17, 0, 0, 0, 0, 1.1 * b.hw, 1, CZ * 0.92); // belt line
+  kT.add(cyl(0.205, 0.205, 0.028, 14), dark, 0, HIP_Y + 0.17, 0, 0, 0, 0, 1.1 * b.hw, 1, CZ * 0.92); // belt line
   const FZ = 0.158 * b.belly; // front surface of the chest, for badges and details
 
   // ---- head ----
@@ -299,18 +298,12 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
   headG.scale.setScalar(HEAD_S);
   body.add(headG);
   const kH = kit();
-  kH.add(sph(0.12, 12, 9), skin, 0, 0.1, 0, 0, 0, 0, 1.02, 1.12, 1.05);
-  kH.add(sph(0.088, 10, 7), skin, 0, 0.03, 0.02, 0, 0, 0, 1.1, 0.9, 1.0); // soft jaw
+  kH.add(sph(0.12, 24, 18), skin, 0, 0.09, 0, 0, 0, 0, 1.0, 1.14, 1.04);
   for (const sx of [-1, 1]) {
-    kH.add(sph(0.026, 10, 7), skin, sx * 0.118, 0.085, 0, 0, 0, 0, 0.55, 1.1, 0.9); // ears
-    kH.add(sph(0.022, 10, 7), white, sx * 0.047, 0.112, 0.105, 0, 0, 0, 1.0, 1.05, 0.55); // eyes
-    kH.add(sph(0.0135, 10, 7), iris, sx * 0.047, 0.11, 0.117, 0, 0, 0, 1, 1, 0.5);
+    kH.add(sph(0.022, 14, 10), white, sx * 0.047, 0.112, 0.105, 0, 0, 0, 1.0, 1.05, 0.55); // eyes
+    kH.add(sph(0.0135, 14, 10), iris, sx * 0.047, 0.11, 0.117, 0, 0, 0, 1, 1, 0.5);
     kH.add(sph(0.007, 8, 6), dark, sx * 0.047, 0.11, 0.122, 0, 0, 0, 1, 1, 0.4);
-    kH.add(box(0.045, 0.01, 0.012), brow, sx * 0.048, 0.15, 0.107, 0, sx * -0.25, sx * 0.1);
-    kH.add(sph(0.02, 10, 7), M(`#${new THREE.Color(SKIN[look.skin]).lerp(new THREE.Color('#ff7a7a'), 0.3).getHexString()}`, 0.7), sx * 0.075, 0.07, 0.1, 0, 0, 0, 1, 0.6, 0.3); // blush
   }
-  kH.add(sph(0.018, 10, 7), skin, 0, 0.088, 0.122, 0, 0, 0, 1, 1.2, 1.3);
-  kH.add(new THREE.TorusGeometry(0.036, 0.0095, 6, 14, Math.PI), lips, 0, 0.058, 0.108, 0, 0, Math.PI);
 
   // hair
   const hairStyle = look.hairStyle;
@@ -321,29 +314,29 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     if (!wearsHat) kH.add(cap(0.13, 0.5), hair, 0, 0.115, -0.012, -0.5, 0, 0, 1.03, 1.14, 1.12);
     if (hairStyle === 'short') {
       if (!wearsHat) {
-        kH.add(sph(0.1, 10, 7), hair, 0.02, 0.215, 0.07, 0.35, 0, -0.15, 1.05, 0.38, 0.85);
+        kH.add(sph(0.1, 14, 10), hair, 0.02, 0.215, 0.07, 0.35, 0, -0.15, 1.05, 0.38, 0.85);
         for (const sx of [-1, 1]) kH.add(sph(0.03, 8, 6), hair, sx * 0.118, 0.1, 0.02, 0, 0, 0, 0.7, 1.6, 1);
       }
     } else if (hairStyle === 'long') {
-      kH.add(sph(0.145, 10, 7), hair, 0, -0.02, -0.07, 0, 0, 0, 1.0, 1.9, 0.62);
+      kH.add(sph(0.145, 14, 10), hair, 0, -0.02, -0.07, 0, 0, 0, 1.0, 1.9, 0.62);
       for (const sx of [-1, 1]) kH.add(new THREE.CapsuleGeometry(0.034, 0.26, 4, 8), hair, sx * 0.128, -0.06, 0.0, 0, 0, sx * 0.04);
-      if (!wearsHat) kH.add(sph(0.1, 10, 7), hair, 0.03, 0.22, 0.07, 0.35, 0, -0.2, 1.05, 0.38, 0.85);
+      if (!wearsHat) kH.add(sph(0.1, 14, 10), hair, 0.03, 0.22, 0.07, 0.35, 0, -0.2, 1.05, 0.38, 0.85);
     } else if (hairStyle === 'bob') {
-      kH.add(sph(0.15, 10, 7), hair, 0, 0.05, -0.07, 0, 0, 0, 1.0, 1.0, 0.85);
-      if (!wearsHat) kH.add(sph(0.1, 10, 7), hair, -0.02, 0.215, 0.07, 0.3, 0, 0.2, 1.1, 0.38, 0.85);
+      kH.add(sph(0.15, 14, 10), hair, 0, 0.05, -0.07, 0, 0, 0, 1.0, 1.0, 0.85);
+      if (!wearsHat) kH.add(sph(0.1, 14, 10), hair, -0.02, 0.215, 0.07, 0.3, 0, 0.2, 1.1, 0.38, 0.85);
     } else if (hairStyle === 'ponytail') {
       kH.add(new THREE.CapsuleGeometry(0.034, 0.22, 4, 8), hair, 0, 0.0, -0.17, 0.55, 0, 0);
       kH.add(sph(0.036, 8, 6), hair, 0, 0.16, -0.12);
-      if (!wearsHat) kH.add(sph(0.1, 10, 7), hair, 0.02, 0.215, 0.07, 0.35, 0, -0.15, 1.05, 0.38, 0.85);
+      if (!wearsHat) kH.add(sph(0.1, 14, 10), hair, 0.02, 0.215, 0.07, 0.35, 0, -0.15, 1.05, 0.38, 0.85);
     } else if (hairStyle === 'bun') {
-      kH.add(sph(0.068, 10, 7), hair, 0, 0.26, -0.06);
-      if (!wearsHat) kH.add(sph(0.1, 10, 7), hair, 0.0, 0.215, 0.07, 0.35, 0, 0, 1.05, 0.38, 0.85);
+      kH.add(sph(0.068, 14, 10), hair, 0, 0.26, -0.06);
+      if (!wearsHat) kH.add(sph(0.1, 14, 10), hair, 0.0, 0.215, 0.07, 0.35, 0, 0, 1.05, 0.38, 0.85);
     } else if (hairStyle === 'curly') {
       for (let i = 0; i < 11; i++) {
         const a = (i / 11) * Math.PI * 2;
-        kH.add(sph(0.062, 10, 7), hair, Math.cos(a) * 0.118, 0.17 + (i % 2) * 0.03, Math.sin(a) * 0.118 - 0.015);
+        kH.add(sph(0.062, 14, 10), hair, Math.cos(a) * 0.118, 0.17 + (i % 2) * 0.03, Math.sin(a) * 0.118 - 0.015);
       }
-      kH.add(sph(0.09, 10, 7), hair, 0, 0.255, 0);
+      kH.add(sph(0.09, 14, 10), hair, 0, 0.255, 0);
     } else if (hairStyle === 'afro') {
       kH.add(cap(0.19, 0.64), hair, 0, 0.1, -0.035, -0.5, 0, 0, 1.0, 1.0, 1.0);
     }
@@ -363,14 +356,14 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     const lensC = M(['#ff7ac8', '#ffb02e', '#2b2f3a', '#3b82f6'][look.skin % 4], 0.15);
     const frame = M('#1c1f26', 0.3);
     for (const sx of [-1, 1]) {
-      kH.add(sph(0.038, 10, 7), lensC, sx * 0.049, 0.112, 0.113, 0, 0, 0, 1.0, 0.85, 0.3);
+      kH.add(sph(0.038, 14, 10), lensC, sx * 0.049, 0.112, 0.113, 0, 0, 0, 1.0, 0.85, 0.3);
       kH.add(box(0.012, 0.008, 0.1), frame, sx * 0.1, 0.12, 0.07);
     }
     kH.add(box(0.03, 0.008, 0.008), frame, 0, 0.12, 0.126);
   } else if (acc === 'headphones') {
     const hp = M('#1f2430', 0.4);
     kH.add(new THREE.TorusGeometry(0.135, 0.012, 8, 24, Math.PI), hp, 0, 0.1, 0);
-    for (const sx of [-1, 1]) kH.add(cyl(0.042, 0.042, 0.038, 10), hp, sx * 0.135, 0.09, 0, 0, 0, Math.PI / 2);
+    for (const sx of [-1, 1]) kH.add(cyl(0.042, 0.042, 0.038, 14), hp, sx * 0.135, 0.09, 0, 0, 0, Math.PI / 2);
   } else if (acc === 'scarf') {
     const sc = M(TOP[(look.top + 5) % TOP.length], 0.9);
     kT.add(new THREE.TorusGeometry(0.1, 0.04, 10, 20), sc, 0, SHOULDER_Y + 0.05, 0.0, Math.PI / 2, 0, 0, 1.2, 1.1, 1);
@@ -378,13 +371,13 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
   } else if (acc === 'beanie') {
     const bc = M(TOP[(look.top + 6) % TOP.length], 0.9);
     kH.add(cap(0.138, 0.58), bc, 0, 0.115, -0.01, -0.2, 0, 0, 1.04, 1.1, 1.1);
-    kH.add(cyl(0.14, 0.14, 0.035, 10), M('#f4f1ea', 0.9), 0, 0.125, -0.005, -0.2, 0, 0, 1.03, 1, 1.1);
-    kH.add(sph(0.034, 10, 7), M('#f4f1ea', 0.9), 0, 0.27, -0.05);
+    kH.add(cyl(0.14, 0.14, 0.035, 14), M('#f4f1ea', 0.9), 0, 0.125, -0.005, -0.2, 0, 0, 1.03, 1, 1.1);
+    kH.add(sph(0.034, 14, 10), M('#f4f1ea', 0.9), 0, 0.27, -0.05);
     for (const sx of [-1, 1]) kH.add(cyl(0.0, 0.035, 0.07, 3), bc, sx * 0.075, 0.26, -0.02, 0, 0, sx * -0.3); // little cat ears
   } else if (acc === 'bucket') {
     const bc = M(['#f4f1ea', '#ffd23f', '#3ec46d', '#ff9f1c'][look.hair % 4], 0.9);
-    kH.add(cyl(0.118, 0.14, 0.12, 10), bc, 0, 0.22, -0.005);
-    kH.add(cyl(0.2, 0.2, 0.014, 10), bc, 0, 0.165, 0.0, 0.1, 0, 0);
+    kH.add(cyl(0.118, 0.14, 0.12, 14), bc, 0, 0.22, -0.005);
+    kH.add(cyl(0.2, 0.2, 0.014, 14), bc, 0, 0.165, 0.0, 0.1, 0, 0);
   }
 
   // ---- limbs ----
@@ -394,8 +387,8 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     body.add(sh);
     const kU = kit();
     const L = b.limb;
-    kU.add(sph(0.068 * L, 14, 10), top, 0, 0, 0);
-    kU.add(cyl(0.062 * L, 0.054 * L, UPPER, 10), sleeveUpper, 0, -UPPER / 2, 0);
+    kU.add(sph(0.063 * L, 14, 10), top, 0, 0, 0);
+    kU.add(cyl(0.062 * L, 0.054 * L, UPPER, 14), sleeveUpper, 0, -UPPER / 2, 0);
     if (tStyle === 2) for (const y of [-0.08, -0.17, -0.25]) kU.add(new THREE.TorusGeometry(0.058 * L, 0.011, 6, 14), dark, 0, y, 0, Math.PI / 2, 0, 0);
     attach(kU, sh);
     const el = new THREE.Group();
@@ -403,11 +396,11 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     sh.add(el);
     const kF = kit();
     kF.add(sph(0.054 * L, 12, 8), sleeveFore, 0, 0, 0);
-    kF.add(cyl(0.053 * L, 0.043 * L, FORE, 10), sleeveFore, 0, -FORE / 2, 0);
-    if (longSleeve) kF.add(cyl(0.047 * L, 0.047 * L, 0.035, 10), tStyle === 2 || tStyle === 6 ? M('#2b3140', 0.8) : top, 0, -FORE + 0.02, 0);
+    kF.add(cyl(0.053 * L, 0.043 * L, FORE, 14), sleeveFore, 0, -FORE / 2, 0);
+    if (longSleeve) kF.add(cyl(0.047 * L, 0.047 * L, 0.035, 14), tStyle === 2 || tStyle === 6 ? M('#2b3140', 0.8) : top, 0, -FORE + 0.02, 0);
     if (tStyle === 2) for (const y of [-0.07, -0.15]) kF.add(new THREE.TorusGeometry(0.05 * L, 0.011, 6, 14), dark, 0, y, 0, Math.PI / 2, 0, 0);
     // mitten hand with a thumb
-    kF.add(sph(0.055, 10, 7), skin, 0, -FORE - 0.045, 0.0, 0, 0, 0, 0.95, 1.2, 0.72);
+    kF.add(sph(0.05, 14, 10), skin, 0, -FORE - 0.04, 0.0, 0, 0, 0, 0.95, 1.2, 0.72);
     kF.add(sph(0.024, 8, 6), skin, side * -0.04, -FORE - 0.04, 0.025, 0, 0, side * 0.5, 0.8, 1.5, 0.8);
     attach(kF, el);
     return { sh, el };
@@ -423,7 +416,7 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     const L = b.limb;
     const kTh = kit();
     const thighMat = bStyle === 1 ? bottom : legC;
-    kTh.add(cyl(0.104 * L, 0.078 * L, THIGH, 10), thighMat, 0, -THIGH / 2, 0);
+    kTh.add(cyl(0.104 * L, 0.078 * L, THIGH, 14), thighMat, 0, -THIGH / 2, 0);
     kTh.add(sph(0.104 * L, 14, 10), bStyle === 3 ? skin : thighMat, 0, 0.0, 0);
     attach(kTh, hip);
     const knee = new THREE.Group();
@@ -431,12 +424,12 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     hip.add(knee);
     const kS = kit();
     kS.add(sph(0.078 * L, 12, 8), bStyle === 1 ? skin : shinC, 0, 0, 0);
-    kS.add(cyl(0.076 * L, 0.056 * L, SHIN - 0.06, 10), shinC, 0, -(SHIN - 0.06) / 2, 0);
-    if (bStyle === 1 || bStyle === 3) kS.add(cyl(0.058 * L, 0.058 * L, 0.08, 10), white, 0, -SHIN + 0.12, 0); // sock
+    kS.add(cyl(0.076 * L, 0.056 * L, SHIN - 0.06, 14), shinC, 0, -(SHIN - 0.06) / 2, 0);
+    if (bStyle === 1 || bStyle === 3) kS.add(cyl(0.058 * L, 0.058 * L, 0.08, 14), white, 0, -SHIN + 0.12, 0); // sock
     // chunky sneaker: rounded upper, thick white sole, contrast toe cap
-    kS.add(sph(0.07, 10, 7), shoes, 0, -SHIN + 0.07, 0.06, 0, 0, 0, 1.0, 0.85, 1.75);
-    kS.add(box(0.13, 0.035, 0.3), sole, 0, -SHIN + 0.02, 0.07, 0, 0, 0);
-    kS.add(sph(0.05, 10, 7), M('#ffffff', 0.5), 0, -SHIN + 0.06, 0.15, 0, 0, 0, 1, 0.7, 0.9);
+    kS.add(sph(0.07, 14, 10), shoes, 0, -SHIN + 0.07, 0.06, 0, 0, 0, 1.0, 0.85, 1.75);
+    kS.add(sph(0.075, 12, 8), sole, 0, -SHIN + 0.025, 0.07, 0, 0, 0, 1.0, 0.32, 2.1);
+    kS.add(sph(0.05, 14, 10), M('#ffffff', 0.5), 0, -SHIN + 0.06, 0.15, 0, 0, 0, 1, 0.7, 0.9);
     attach(kS, knee);
     return { hip, knee };
   };
@@ -463,7 +456,7 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
       kT.add(box(0.025, 0.12, 0.01), M('#ffffff', 0.6), 0, SHOULDER_Y - 0.06, FZ + 0.002);
     } else if (tStyle === 6) {
       // hoodie: hood bunched at the neck, drawstrings, kangaroo pocket
-      kT.add(sph(0.15, 10, 7), top, 0, SHOULDER_Y + 0.02, -0.1, 0, 0, 0, 1.2, 0.7, 0.9);
+      kT.add(sph(0.15, 14, 10), top, 0, SHOULDER_Y + 0.02, -0.1, 0, 0, 0, 1.2, 0.7, 0.9);
       kT.add(new THREE.TorusGeometry(0.1, 0.028, 8, 18), top, 0, SHOULDER_Y + 0.04, 0.0, Math.PI / 2.2, 0, 0);
       for (const sx of [-1, 1]) kT.add(cyl(0.007, 0.007, 0.16), M('#f4f1ea', 0.7), sx * 0.04, SHOULDER_Y - 0.08, FZ + 0.01);
       kT.add(box(0.24, 0.1, 0.014), M(shadeHex(topC, -0.08), 0.85), 0, HIP_Y + 0.3, FZ + 0.004);
@@ -471,7 +464,7 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
       // dress: the top colour flares out to the knee
       const dress: [number, number][] = [[0.33, -0.4], [0.3, -0.26], [0.24, -0.1], [0.17, 0.0], [0.001, 0.0]];
       kT.add(lathe(dress), top, 0, HIP_Y + 0.25, 0, 0, 0, 0, 1.08 * b.hw, 1, CZ * 0.95);
-      kT.add(cyl(0.2 * b.sw, 0.2 * b.sw, 0.04, 10), M('#f4f1ea', 0.6), 0, HIP_Y + 0.2, 0, 0, 0, 0, 1.08, 1, CZ * 0.92);
+      kT.add(cyl(0.2 * b.sw, 0.2 * b.sw, 0.04, 14), M('#f4f1ea', 0.6), 0, HIP_Y + 0.2, 0, 0, 0, 0, 1.08, 1, CZ * 0.92);
     } else if (tStyle === 1) {
       kT.add(box(0.2, 0.03, 0.012), detail, 0, HIP_Y + 0.5, FZ + 0.004); // a stripe across the chest
     }
@@ -515,13 +508,13 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
   };
   if (o === 'designer') {
     const beret = colour('#d9344f', 0.85);
-    kH.add(sph(0.14, 10, 7), beret, 0.03, 0.23, 0, 0, 0, 0.1, 1.05, 0.38, 1.0);
+    kH.add(sph(0.14, 14, 10), beret, 0.03, 0.23, 0, 0, 0, 0.1, 1.05, 0.38, 1.0);
     kH.add(sph(0.02, 8, 6), beret, 0.03, 0.27, 0);
     kBody.add(box(0.32, 0.44, 0.02), colour('#f7f2e8', 0.9), 0, HIP_Y + 0.38, FZ + 0.008);
     for (const sx of [-1, 1]) kBody.add(box(0.025, 0.2, 0.012), colour('#f7f2e8', 0.9), sx * 0.12, SHOULDER_Y - 0.1, FZ - 0.005, 0, 0, sx * 0.1);
     for (const [dx, dy, c] of [[-0.08, 0.42, '#e8553d'], [0.07, 0.32, '#3fa6a0'], [-0.02, 0.26, '#f2d252'], [0.1, 0.45, '#7b5fd1']] as const) kBody.add(sph(0.018, 8, 6), colour(c), dx, HIP_Y + dy, FZ + 0.025);
     const kp = kit();
-    kp.add(cyl(0.11, 0.11, 0.012, 10), colour('#c79a62', 0.7), 0, 0, 0.06, Math.PI / 2.3, 0, 0);
+    kp.add(cyl(0.11, 0.11, 0.012, 14), colour('#c79a62', 0.7), 0, 0, 0.06, Math.PI / 2.3, 0, 0);
     for (const [dx, c] of [[-0.05, '#e8553d'], [0.0, '#3fa6a0'], [0.05, '#f2d252']] as const) kp.add(sph(0.016, 8, 6), colour(c), dx, 0.015, 0.05);
     hold(armL, kp);
     const kb = kit();
@@ -529,9 +522,9 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     kb.add(cyl(0.012, 0.006, 0.05), colour('#3fa6a0', 0.5), 0, -0.07, 0.07, 0.4, 0, 0);
     hold(armR, kb);
   } else if (o === 'developer') {
-    kBody.add(sph(0.13, 10, 7), top, 0, SHOULDER_Y + 0.0, -0.11, 0, 0, 0, 1.2, 0.7, 0.9); // hood bunched at the back
+    kBody.add(sph(0.13, 14, 10), top, 0, SHOULDER_Y + 0.0, -0.11, 0, 0, 0, 1.2, 0.7, 0.9); // hood bunched at the back
     kBody.add(new THREE.TorusGeometry(0.095, 0.02, 8, 18), colour('#14181f', 0.4), 0, SHOULDER_Y + 0.02, 0.0, Math.PI / 2.2, 0, 0);
-    for (const sx of [-1, 1]) kBody.add(cyl(0.04, 0.04, 0.035, 10), colour('#ff5a1f', 0.4), sx * 0.1, SHOULDER_Y - 0.06, 0.04, 0, 0, Math.PI / 2);
+    for (const sx of [-1, 1]) kBody.add(cyl(0.04, 0.04, 0.035, 14), colour('#ff5a1f', 0.4), sx * 0.1, SHOULDER_Y - 0.06, 0.04, 0, 0, Math.PI / 2);
     kBody.add(box(0.2, 0.09, 0.012), colour('#264653', 0.9), 0, HIP_Y + 0.28, FZ + 0.01); // kangaroo pocket
     glasses('#14181f');
     const kl = kit();
@@ -549,11 +542,11 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     const cc = colour('#ffffff', 0.7);
     kH.add(cap(0.133, 0.5), cc, 0, 0.12, -0.012, -0.3, 0, 0, 1.02, 1.1, 1.1);
     kH.add(box(0.13, 0.012, 0.1), cc, 0, 0.17, 0.14, 0.12, 0, 0);
-    kBody.add(cyl(0.025, 0.025, 0.012, 10), colour('#e8553d'), 0, SHOULDER_Y - 0.06, FZ + 0.02, Math.PI / 2, 0, 0);
+    kBody.add(cyl(0.025, 0.025, 0.012, 14), colour('#e8553d'), 0, SHOULDER_Y - 0.06, FZ + 0.02, Math.PI / 2, 0, 0);
     const km = kit();
     const mp = colour('#e8553d', 0.4);
-    km.add(cyl(0.03, 0.03, 0.08, 10), colour('#33363f'), 0, -0.01, 0.04, -1.1, 0, 0);
-    km.add(cyl(0.11, 0.04, 0.2, 10), mp, 0, 0.05, 0.14, -1.1, 0, 0);
+    km.add(cyl(0.03, 0.03, 0.08, 14), colour('#33363f'), 0, -0.01, 0.04, -1.1, 0, 0);
+    km.add(cyl(0.11, 0.04, 0.2, 14), mp, 0, 0.05, 0.14, -1.1, 0, 0);
     km.add(new THREE.TorusGeometry(0.11, 0.01, 6, 16), colour('#f2d252', 0.4), 0, 0.1, 0.24, -1.1 + Math.PI / 2, 0, 0);
     hold(armR, km);
   } else if (o === 'analyst') {
@@ -571,7 +564,7 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
   } else if (o === 'writer') {
     const bean = colour('#d9578f', 0.9);
     kH.add(sph(0.138, 18, 10, ), bean, 0, 0.13, 0, 0, 0, 0, 1.03, 0.78, 1.08);
-    kH.add(cyl(0.136, 0.136, 0.035, 10), colour('#b83b72', 0.9), 0, 0.1, 0, 0, 0, 0, 1.03, 1, 1.08);
+    kH.add(cyl(0.136, 0.136, 0.035, 14), colour('#b83b72', 0.9), 0, 0.1, 0, 0, 0, 0, 1.03, 1, 1.08);
     kH.add(sph(0.032, 8, 6), colour('#f4f1ea'), 0, 0.235, 0);
     kBody.add(new THREE.TorusGeometry(0.085, 0.03, 8, 18), colour('#f2a33a', 0.9), 0, SHOULDER_Y + 0.0, 0.0, Math.PI / 2, 0, 0, 1.2, 1.1, 1);
     kBody.add(box(0.05, 0.2, 0.02), colour('#f2a33a', 0.9), 0.04, SHOULDER_Y - 0.12, FZ);
@@ -596,8 +589,8 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     hold(armR, kg);
   } else if (o === 'hacker') {
     const hood = colour('#1c1c24', 0.9);
-    kH.add(sph(0.15, 10, 7), hood, 0, 0.12, -0.03, 0, 0, 0, 1.02, 1.12, 1.05);
-    kH.add(sph(0.095, 10, 7), skin, 0, 0.09, 0.07, 0, 0, 0, 1.15, 1.35, 1.0);
+    kH.add(sph(0.15, 14, 10), hood, 0, 0.12, -0.03, 0, 0, 0, 1.02, 1.12, 1.05);
+    kH.add(sph(0.095, 14, 10), skin, 0, 0.09, 0.07, 0, 0, 0, 1.15, 1.35, 1.0);
     glasses('#39ff88');
     kBody.add(box(0.2, 0.014, 0.012), basic('#39ff88'), 0, HIP_Y + 0.4, FZ + 0.012);
     const kl = kit();
@@ -607,13 +600,13 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
   } else if (o === 'investor') {
     shirtFront('#e8c25a');
     const hat = colour('#1d1d2b', 0.7);
-    kH.add(cyl(0.1, 0.11, 0.17, 10), hat, 0, 0.31, 0);
-    kH.add(cyl(0.17, 0.17, 0.014, 10), hat, 0, 0.225, 0);
-    kH.add(cyl(0.104, 0.104, 0.03, 10), colour('#e8c25a', 0.4), 0, 0.245, 0);
+    kH.add(cyl(0.1, 0.11, 0.17, 14), hat, 0, 0.31, 0);
+    kH.add(cyl(0.17, 0.17, 0.014, 14), hat, 0, 0.225, 0);
+    kH.add(cyl(0.104, 0.104, 0.03, 14), colour('#e8c25a', 0.4), 0, 0.245, 0);
     kH.add(new THREE.TorusGeometry(0.03, 0.004, 6, 16), colour('#e8c25a', 0.3), 0.045, 0.115, 0.123);
     kH.add(cyl(0.001, 0.001, 0.12), colour('#e8c25a', 0.3), 0.045, 0.045, 0.123);
     const kc = kit();
-    kc.add(cyl(0.07, 0.07, 0.014, 10), colour('#e8c25a', 0.25, '#e8c25a'), 0, 0.02, 0.09, Math.PI / 2, 0, 0);
+    kc.add(cyl(0.07, 0.07, 0.014, 14), colour('#e8c25a', 0.25, '#e8c25a'), 0, 0.02, 0.09, Math.PI / 2, 0, 0);
     hold(armR, kc);
   } else if (o === 'strategist') {
     glasses('#7b5fd1');
@@ -621,16 +614,16 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     for (const sx of [-1, 1]) kBody.add(box(0.07, 0.34, 0.012), top, sx * 0.075, HIP_Y + 0.5, FZ + 0.006, 0, 0, sx * -0.12);
     kBody.add(box(0.045, 0.03, 0.014), colour('#7b5fd1', 0.6), 0.1, HIP_Y + 0.58, FZ + 0.02);
     const kp = kit();
-    kp.add(cyl(0.035, 0.035, 0.3, 10), colour('#f4ecd8', 0.8), 0, -0.02, 0.08, 0, 0, Math.PI / 2.6);
+    kp.add(cyl(0.035, 0.035, 0.3, 14), colour('#f4ecd8', 0.8), 0, -0.02, 0.08, 0, 0, Math.PI / 2.6);
     hold(armL, kp);
     const kr = kit();
-    kr.add(cyl(0.04, 0.05, 0.12, 10), colour('#33363f', 0.4), 0, 0.0, 0.06);
-    kr.add(cyl(0.055, 0.04, 0.04, 10), colour('#33363f', 0.4), 0, 0.08, 0.06);
+    kr.add(cyl(0.04, 0.05, 0.12, 14), colour('#33363f', 0.4), 0, 0.0, 0.06);
+    kr.add(cyl(0.055, 0.04, 0.04, 14), colour('#33363f', 0.4), 0, 0.08, 0.06);
     hold(armR, kr);
   } else if (o === 'support') {
     const hp = colour('#1f2430', 0.4);
     kH.add(new THREE.TorusGeometry(0.135, 0.011, 8, 24, Math.PI), hp, 0, 0.1, 0);
-    for (const sx of [-1, 1]) kH.add(cyl(0.038, 0.038, 0.035, 10), hp, sx * 0.135, 0.09, 0, 0, 0, Math.PI / 2);
+    for (const sx of [-1, 1]) kH.add(cyl(0.038, 0.038, 0.035, 14), hp, sx * 0.135, 0.09, 0, 0, 0, Math.PI / 2);
     kH.add(cyl(0.005, 0.005, 0.14), hp, -0.115, 0.03, 0.07, 1.0, 0.3, 0);
     kH.add(sph(0.016, 8, 6), colour('#ff5a1f'), -0.09, -0.02, 0.12);
     kBody.add(new THREE.TorusGeometry(0.08, 0.008, 6, 14, Math.PI), colour('#ff5a1f'), 0, SHOULDER_Y - 0.01, FZ - 0.01, 0, 0, Math.PI);
@@ -649,9 +642,9 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     const wm = colour('#ff5a1f', 0.6);
     const rim = colour('#fff1d6', 0.8);
     for (const sx of [-1, 1]) {
-      kBody.add(sph(1, 10, 7), wm, sx * 0.3, SHOULDER_Y - 0.1, -0.16, 0.2, sx * 0.5, sx * 0.4, 0.3, 0.26, 0.02);
-      kBody.add(sph(1, 10, 7), rim, sx * 0.3, SHOULDER_Y - 0.1, -0.172, 0.2, sx * 0.5, sx * 0.4, 0.32, 0.28, 0.015);
-      kBody.add(sph(1, 10, 7), colour('#ffb02e', 0.6), sx * 0.24, HIP_Y + 0.42, -0.16, -0.2, sx * 0.4, -sx * 0.5, 0.18, 0.16, 0.02);
+      kBody.add(sph(1, 14, 10), wm, sx * 0.3, SHOULDER_Y - 0.1, -0.16, 0.2, sx * 0.5, sx * 0.4, 0.3, 0.26, 0.02);
+      kBody.add(sph(1, 14, 10), rim, sx * 0.3, SHOULDER_Y - 0.1, -0.172, 0.2, sx * 0.5, sx * 0.4, 0.32, 0.28, 0.015);
+      kBody.add(sph(1, 14, 10), colour('#ffb02e', 0.6), sx * 0.24, HIP_Y + 0.42, -0.16, -0.2, sx * 0.4, -sx * 0.5, 0.18, 0.16, 0.02);
       kH.add(cyl(0.006, 0.006, 0.2), colour('#3a2a22'), sx * 0.06, 0.3, 0.02, 0, 0, -sx * 0.4);
       kH.add(sph(0.022, 8, 6), colour('#ffb02e', 0.4, '#ffb02e'), sx * 0.14, 0.4, 0.02);
     }
@@ -687,10 +680,23 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     tag.position.y = TAG_Y;
     root.add(tag);
   };
+  let statusSp: THREE.Sprite | null = null;
+  const STATUS_H = 0.25;
+  const setStatus = (text: string, color = '#2f9e6b') => {
+    drop(statusSp);
+    statusSp = null;
+    if (text) {
+      statusSp = makeLabel(text.slice(0, 60), '#ffffff', color, 40);
+      statusSp.scale.multiplyScalar(1.0);
+      statusSp.position.y = TAG_Y + tagH + 0.03;
+      root.add(statusSp);
+    }
+    if (bubble) bubble.position.y = TAG_Y + tagH + 0.04 + (statusSp ? STATUS_H + 0.04 : 0);
+  };
   const say = (text: string, seconds = 5) => {
     drop(bubble);
     bubble = makeBubble(text);
-    bubble.position.y = TAG_Y + tagH + 0.04;
+    bubble.position.y = TAG_Y + tagH + 0.04 + (statusSp ? STATUS_H + 0.04 : 0);
     root.add(bubble);
     bubbleLeft = seconds;
   };
@@ -766,6 +772,7 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
       waving = s;
     },
     setLabel,
+    setStatus,
     say,
     faceTowards: (x, z) => {
       turn = { x, z };
@@ -778,6 +785,7 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
       });
       drop(tag);
       drop(bubble);
+      drop(statusSp);
     },
   };
 }

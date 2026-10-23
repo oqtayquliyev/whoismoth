@@ -7,6 +7,7 @@ import { hitRateLimit } from '../ratelimit.ts';
 import { notify } from '../notify.ts';
 import { audit } from '../audit.ts';
 import { ROLES, type RoleKey } from '../roles.ts';
+import { checkMessage } from './chat-filter.ts';
 
 export const APPROVAL_VALID_MS = 48 * 3_600_000;
 const MAX_PENDING_PER_PRODUCT = 25;
@@ -21,6 +22,10 @@ export interface SeatRequest {
   status: 'pending' | 'approved' | 'declined' | 'cancelled';
   at: string;
   mine: boolean;
+  /** The proposal: only the client (and the sender) can read it. */
+  note: string;
+  link: string;
+  imageUrl: string | null;
 }
 
 interface Row {
@@ -31,11 +36,41 @@ interface Row {
   status: SeatRequest['status'];
   created_at: string;
   decided_at: string | null;
+  note: string;
+  link: string;
+  upload_id: string | null;
 }
 
 export type RequestResult = { ok: true; request: { id: string; status: SeatRequest['status'] } } | { ok: false; error: string };
 
-export async function requestSeat(userId: string, seatId: string, now = new Date()): Promise<RequestResult> {
+export const PROPOSAL_MIN = 20;
+export const PROPOSAL_MAX = 600;
+export interface ProposalIn {
+  text: string;
+  link?: string;
+  uploadId?: string | null;
+}
+const BLOCKED_HOSTS = /(^|\.)(t\.me|wa\.me|discord\.gg|discord\.com|paypal\.me|bit\.ly|tinyurl\.com|cutt\.ly|goo\.gl|linktr\.ee)$/i;
+
+/** One https link, no logins in it, no raw IP addresses, no chat or payment shortcuts. Returns '' when empty. */
+export function cleanProposalLink(raw: unknown): { ok: true; link: string } | { ok: false; error: string } {
+  if (raw === undefined || raw === null || raw === '') return { ok: true, link: '' };
+  if (typeof raw !== 'string') return { ok: false, error: 'That link does not look right.' };
+  const t = raw.trim();
+  if (!t) return { ok: true, link: '' };
+  if (t.length > 200 || /\s/.test(t)) return { ok: false, error: 'Use one short link (200 characters at most).' };
+  let u: URL;
+  try {
+    u = new URL(t);
+  } catch {
+    return { ok: false, error: 'Links must start with https://' };
+  }
+  if (u.protocol !== 'https:' || u.username || u.password) return { ok: false, error: 'Links must start with https:// and have no login in them.' };
+  if (!u.hostname.includes('.') || /^[\d.]+$/.test(u.hostname) || u.hostname.includes(':') || BLOCKED_HOSTS.test(u.hostname)) return { ok: false, error: 'That kind of link is not allowed. Link to your portfolio or work.' };
+  return { ok: true, link: u.toString().slice(0, 200) };
+}
+
+export async function requestSeat(userId: string, seatId: string, proposal?: ProposalIn, now = new Date()): Promise<RequestResult> {
   const db = await getDb();
   const seat = await db.get<{ id: string; product_id: string; role: RoleKey; status: string; judge_id: string | null; hold_expires_at: string | null; skipped_at: string | null }>('SELECT id, product_id, role, status, judge_id, hold_expires_at, skipped_at FROM seats WHERE id = ?', [String(seatId)]);
   if (!seat) return { ok: false, error: 'That seat does not exist.' };
@@ -49,6 +84,26 @@ export async function requestSeat(userId: string, seatId: string, now = new Date
   if (!me.email_verified_at) return { ok: false, error: 'Verify your email before asking for a seat.' };
   if (await db.get('SELECT 1 AS x FROM seats WHERE product_id = ? AND judge_id = ? AND status <> ?', [p.id, userId, 'open'])) return { ok: false, error: 'You already have a seat at this table.' };
   if (!(await hitRateLimit(`seatreq:${userId}`, 12, 3600, now.getTime())).allowed) return { ok: false, error: 'You are asking for seats very quickly. Wait a little.' };
+  let note = '';
+  let link = '';
+  let uploadId: string | null = null;
+  if (!proposal) return { ok: false, error: 'Write a short proposal for the client first.' };
+  {
+    const chk = checkMessage(proposal.text, null, null, PROPOSAL_MAX);
+    if (!chk.ok) return { ok: false, error: chk.error };
+    if (chk.text.length < PROPOSAL_MIN) return { ok: false, error: `Tell the client a bit more: at least ${PROPOSAL_MIN} characters.` };
+    note = chk.text;
+    const l = cleanProposalLink(proposal.link);
+    if (!l.ok) return l;
+    link = l.link;
+    if (proposal.uploadId) {
+      const up = await db.get<{ owner_id: string; purpose: string; attached: number }>('SELECT owner_id, purpose, attached FROM uploads WHERE id = ?', [String(proposal.uploadId)]);
+      if (!up || up.owner_id !== userId || up.purpose !== 'proposal' || up.attached) return { ok: false, error: 'That attachment is not valid. Upload it again.' };
+      uploadId = String(proposal.uploadId);
+    }
+    // one proposal per person per table, ever: no resending, no spamming a client
+    if (await db.get("SELECT 1 AS x FROM seat_requests WHERE product_id = ? AND user_id = ? AND note <> ''", [p.id, userId])) return { ok: false, error: 'You already sent a proposal to this table. You can only send one.' };
+  }
   const existing = await db.get<Row>('SELECT * FROM seat_requests WHERE seat_id = ? AND user_id = ?', [seat.id, userId]);
   if (existing?.status === 'pending') return { ok: true, request: { id: existing.id, status: 'pending' } };
   if (existing?.status === 'approved' && existing.decided_at && existing.decided_at > nowIso(new Date(now.getTime() - APPROVAL_VALID_MS))) return { ok: true, request: { id: existing.id, status: 'approved' } };
@@ -58,8 +113,9 @@ export async function requestSeat(userId: string, seatId: string, now = new Date
   const theirs = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM seat_requests WHERE product_id = ? AND status = 'pending'", [p.id]);
   if (Number(theirs?.n ?? 0) >= MAX_PENDING_PER_PRODUCT) return { ok: false, error: 'This client has a lot of requests waiting. Try again later.' };
   const id = existing?.id ?? randomId();
-  if (existing) await db.run("UPDATE seat_requests SET status = 'pending', created_at = ?, decided_at = NULL WHERE id = ?", [nowIso(now), id]);
-  else await db.run("INSERT INTO seat_requests (id, seat_id, product_id, user_id, status, note, created_at) VALUES (?, ?, ?, ?, 'pending', '', ?)", [id, seat.id, p.id, userId, nowIso(now)]);
+  if (existing) await db.run("UPDATE seat_requests SET status = 'pending', created_at = ?, decided_at = NULL, note = ?, link = ?, upload_id = ? WHERE id = ?", [nowIso(now), note || existing.note, link || existing.link, uploadId ?? existing.upload_id, id]);
+  else await db.run("INSERT INTO seat_requests (id, seat_id, product_id, user_id, status, note, link, upload_id, created_at) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?)", [id, seat.id, p.id, userId, note, link, uploadId, nowIso(now)]);
+  if (uploadId) await db.run('UPDATE uploads SET attached = 1 WHERE id = ?', [uploadId]);
   await notify(p.owner_id, `${me.name} asked for the ${ROLES[seat.role]?.name ?? 'open'} seat at ${p.name}.`, `/city?store=${encodeURIComponent(p.slug)}`, db);
   await audit('seat.requested', userId, { productId: p.id, seatId: seat.id }, db);
   return { ok: true, request: { id, status: 'pending' } };
@@ -122,7 +178,7 @@ export async function requestsFor(productId: string, viewerId: string | null, ad
      WHERE r.product_id = ? AND (r.status = 'pending' OR (r.user_id = ? AND r.decided_at > ?)) ORDER BY r.created_at ASC LIMIT 60`,
     [productId, viewerId ?? '', nowIso(new Date(now.getTime() - APPROVAL_VALID_MS))],
   );
-  const view = (r: (typeof rows)[number], reveal: boolean): SeatRequest => ({ id: r.id, seatId: r.seat_id, role: r.role, handle: reveal ? r.handle : '', name: reveal ? r.name : 'Someone', status: r.status, at: r.created_at, mine: r.user_id === viewerId });
+  const view = (r: (typeof rows)[number], reveal: boolean): SeatRequest => ({ id: r.id, seatId: r.seat_id, role: r.role, handle: reveal ? r.handle : '', name: reveal ? r.name : 'Someone', status: r.status, at: r.created_at, mine: r.user_id === viewerId, note: reveal ? r.note : '', link: reveal ? r.link : '', imageUrl: reveal && r.upload_id ? `/api/uploads/${r.upload_id}` : null });
   return {
     pending: rows.filter((r) => r.status === 'pending').map((r) => view(r, isOwner || r.user_id === viewerId)),
     mine: rows.filter((r) => r.user_id === viewerId).map((r) => view(r, true)),

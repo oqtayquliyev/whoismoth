@@ -32,6 +32,8 @@ export interface Interior {
   spots: SeatSpot[];
   creator: { pos: THREE.Vector3; character: Character };
   exit: THREE.Vector3;
+  /** The client's settings desk. The glowing arrow above it shows only to the client. */
+  settings: { pos: THREE.Vector3; showArrow(v: boolean): void };
   spawn: THREE.Vector3;
   people: Character[];
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -437,6 +439,36 @@ export function buildInterior(initial: CityStore): Interior {
   exitLbl.scale.multiplyScalar(1.6);
   root.add(exitLbl);
 
+  // the client's settings desk: a small console with a screen, and a bobbing glowing arrow (shown to the client only)
+  const SDX = 8.6;
+  const SDZ = -3.6;
+  const deskMat = std('#3b4252', 0.5);
+  const desk = new THREE.Mesh(new RoundedBoxGeometry(1.8, 1.0, 0.8, 2, 0.05), deskMat);
+  desk.position.set(SDX, 0.5, SDZ);
+  root.add(desk);
+  const screenMat = new THREE.MeshStandardMaterial({ color: '#0f2a3a', emissive: '#37c8ff', emissiveIntensity: 0.9, roughness: 0.3 });
+  const screen = new THREE.Mesh(new RoundedBoxGeometry(1.5, 0.9, 0.08, 2, 0.03), screenMat);
+  screen.position.set(SDX, 1.5, SDZ - 0.2);
+  screen.rotation.x = -0.12;
+  root.add(screen);
+  const sLbl = makeLabel('⚙ Room settings', '#fff', 'rgba(40,60,90,0.92)', 44);
+  sLbl.position.set(SDX, 2.45, SDZ - 0.2);
+  sLbl.scale.multiplyScalar(1.3);
+  root.add(sLbl);
+  const arrowMat = new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#ffb300', emissiveIntensity: 1.6, roughness: 0.4 });
+  const arrow = new THREE.Group();
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.6, 4), arrowMat);
+  tip.rotation.x = Math.PI; // points down at the desk
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.55, 0.2), arrowMat);
+  shaft.position.y = 0.5;
+  arrow.add(tip, shaft);
+  const arrowGlow = new THREE.PointLight('#ffc43a', 4, 4.5);
+  arrowGlow.position.y = 0.2;
+  arrow.add(arrowGlow);
+  arrow.position.set(SDX, 3.3, SDZ - 0.2);
+  arrow.visible = false;
+  root.add(arrow);
+
   // windows on the side walls
   const glass = new THREE.MeshStandardMaterial({ color: '#bfe3f7', emissive: '#bfe3f7', emissiveIntensity: 0.5 });
   for (const sx of [-1, 1]) {
@@ -760,12 +792,19 @@ export function buildInterior(initial: CityStore): Interior {
     spots,
     creator: { pos: cpos.clone().add(INTERIOR_OFFSET), character: creator },
     exit: new THREE.Vector3(0, 0, ROOM_D / 2 - 1.1).add(INTERIOR_OFFSET),
+    settings: {
+      pos: new THREE.Vector3(SDX, 0, SDZ).add(INTERIOR_OFFSET),
+      showArrow(v) {
+        arrow.visible = v;
+      },
+    },
     spawn: new THREE.Vector3(0, 0, ROOM_D / 2 - 3.2).add(INTERIOR_OFFSET),
     people,
     meeting,
     bounds: { minX: INTERIOR_OFFSET.x - half.x, maxX: INTERIOR_OFFSET.x + half.x, minZ: -half.z, maxZ: half.z },
     blockers: [
       { x: INTERIOR_OFFSET.x, z: TZ, r: 1.95 },
+      { x: INTERIOR_OFFSET.x + SDX, z: SDZ, r: 0.95 },
       { x: INTERIOR_OFFSET.x - PXc, z: -ROOM_D / 2 + 1.2, r: 0.5 },
       { x: INTERIOR_OFFSET.x + PXc, z: -ROOM_D / 2 + 1.2, r: 0.5 },
       { x: INTERIOR_OFFSET.x - PXc, z: ROOM_D / 2 - 1.2, r: 0.5 },
@@ -803,6 +842,11 @@ export function buildInterior(initial: CityStore): Interior {
       for (const p of people) p.update(dt, 0);
       for (const v of visitors.values()) v.ch.update(dt, 0);
       logo3d.update(t);
+      if (arrow.visible) {
+        arrow.position.y = 3.3 + Math.sin(t * 3) * 0.22;
+        arrow.rotation.y = t * 1.6;
+        arrowMat.emissiveIntensity = 1.3 + Math.sin(t * 4) * 0.5;
+      }
       logo3d.group.position.y = logoBase.y + Math.sin(t * 1.2) * 0.12;
       {
         const a = t * 0.9;

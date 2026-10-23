@@ -55,6 +55,8 @@ export interface CityStore {
   brand: string;
   /** People ask the client before they sit. */
   approveSeats: boolean;
+  /** Most people allowed in the room at once (the client sets it; 8 by default). */
+  roomLimit: number;
   stage: string;
   audience: string;
   /** Host of the product's website, for the board. */

@@ -36,11 +36,11 @@ export function cityLinks(text: string, host: string | null): { start: number; e
 export type ChatCheck = { ok: true; text: string } | { ok: false; error: string; strike: boolean };
 
 /** `previous` is this person's last message in the channel, to stop copy-paste flooding. */
-export function checkMessage(raw: unknown, previous?: string | null, siteHost: string | null = null): ChatCheck {
+export function checkMessage(raw: unknown, previous?: string | null, siteHost: string | null = null, max = CHAT_MAX): ChatCheck {
   if (typeof raw !== 'string') return { ok: false, error: 'Write a message first.', strike: false };
   const text = raw.replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!text) return { ok: false, error: 'Write a message first.', strike: false };
-  if (text.length > CHAT_MAX) return { ok: false, error: `Keep it under ${CHAT_MAX} characters.`, strike: false };
+  if (text.length > max) return { ok: false, error: `Keep it under ${max} characters.`, strike: false };
   // The site's own city links (a place, a store, a seat) are fine; they are taken out before the other checks.
   const links = cityLinks(text, siteHost);
   const rest = links.length ? links.reduceRight((acc, l) => `${acc.slice(0, l.start)} ${acc.slice(l.end)}`, text).replace(/\s+/g, ' ').trim() : text;

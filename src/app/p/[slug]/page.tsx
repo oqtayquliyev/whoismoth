@@ -158,14 +158,24 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <span>For {p.audience}</span>
           </div>
         </div>
-        <div className="row" style={{ ['--gap' as string]: '10px' }}>
+        <div className="row" style={{ ['--gap' as string]: '10px', flexWrap: 'wrap' }}>
+          {isOwner || mySeat ? (
+            <>
+              <Link className="btn btn-city" href={`/city?store=${encodeURIComponent(p.slug)}&chat=1`}>
+                💬 Chat with the team
+              </Link>
+              <Link className="btn btn-city" href={`/city?store=${encodeURIComponent(p.slug)}&meet=1`}>
+                🎥 Team meeting
+              </Link>
+            </>
+          ) : null}
           {p.url ? (
             <a className="btn" href={p.url} target="_blank" rel="noopener noreferrer nofollow">
               Visit <IconExternal />
             </a>
           ) : null}
           <Link className="btn btn-city" href={`/city?store=${encodeURIComponent(p.slug)}`}>
-            <IconCity size={18} /> Open in city
+            <IconCity size={18} /> Open in 3D
           </Link>
           <UpvoteButton productId={p.id} count={p.upvote_count} on={upvoted} back={back} large />
         </div>
@@ -362,7 +372,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                   <span className="label small">Seat requests ({reqs.pending.length})</span>
                   <ul className="stack" style={{ ['--gap' as string]: '8px', margin: 0, padding: 0 }}>
                     {reqs.pending.map((r) => (
-                      <RequestRow key={r.id} id={r.id} who={r.name} role={ROLES[r.role].name} ago={r.at.slice(0, 16).replace('T', ' ') + ' UTC'} />
+                      <RequestRow key={r.id} id={r.id} who={r.name} role={ROLES[r.role].name} ago={r.at.slice(0, 16).replace('T', ' ') + ' UTC'} note={r.note} link={r.link} imageUrl={r.imageUrl} />
                     ))}
                   </ul>
                 </div>

@@ -1,4 +1,4 @@
--- WhoIsMoth clean reinstall for Supabase: drops every WhoIsMoth table, then applies 010 to 017.
+-- WhoIsMoth clean reinstall for Supabase: drops every WhoIsMoth table, then applies 010 to 018.
 -- DESTRUCTIVE for WhoIsMoth tables only (Supabase Auth users in the auth schema are untouched).
 DROP TABLE IF EXISTS voice_signals, city_presence, seat_requests, product_tasks, city_locks, city_messages, bug_reports, error_log, payout_requests, contractor_terms, table_views, idempotency_keys, creator_ratings, saved_reviewers, account_links, match_alert_log, role_badges, seat_reminders, hold_lapses, reports, messages, domain_proofs, refund_requests, credit_entries, invites, uploads, integrity_signals, followups, contribution_events, rate_limits, audit_events, notifications, disputes, ledger_entries, payouts, payment_events, orders, xp_events, upvotes, takes, seats, products, email_tokens, sessions, auth_accounts, users, schema_migrations CASCADE;
 
@@ -743,4 +743,28 @@ BEGIN
   END LOOP;
 END $$;
 
-INSERT INTO schema_migrations (name, applied_at) VALUES ('010_whoismoth_tables.sql', now()::text), ('011_contribution_protocol.sql', now()::text), ('012_visibility_invites_uploads.sql', now()::text), ('013_trust_money_disputes.sql', now()::text), ('014_city.sql', now()::text), ('015_tasks_requests_brand.sql', now()::text), ('016_city_presence.sql', now()::text), ('017_voice_signals.sql', now()::text) ON CONFLICT (name) DO NOTHING;
+-- ===== 018_status_limits_proposals =====
+-- Marketplace City, part 5: a status line above your head, room capacity set by the client, and proposals
+-- (a seat request carries a short message, one optional link and one optional image).
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS city_status TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS city_status_kind TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS city_status_role TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS city_status_at TEXT;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS room_limit INTEGER NOT NULL DEFAULT 8;
+ALTER TABLE seat_requests ADD COLUMN IF NOT EXISTS link TEXT NOT NULL DEFAULT '';
+ALTER TABLE seat_requests ADD COLUMN IF NOT EXISTS upload_id TEXT;
+
+-- these tables are already locked down; stating it again keeps every migration self-checking
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['users','products','seat_requests']
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON public.%I FROM anon, authenticated', t);
+  END LOOP;
+END $$;
+
+INSERT INTO schema_migrations (name, applied_at) VALUES ('010_whoismoth_tables.sql', now()::text), ('011_contribution_protocol.sql', now()::text), ('012_visibility_invites_uploads.sql', now()::text), ('013_trust_money_disputes.sql', now()::text), ('014_city.sql', now()::text), ('015_tasks_requests_brand.sql', now()::text), ('016_city_presence.sql', now()::text), ('017_voice_signals.sql', now()::text), ('018_status_limits_proposals.sql', now()::text) ON CONFLICT (name) DO NOTHING;

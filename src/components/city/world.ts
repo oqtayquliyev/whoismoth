@@ -8,6 +8,7 @@ import type { CityStore } from '@/lib/city/types.ts';
 import { dayLabel, type Sky } from '@/lib/city/time.ts';
 import { STORE_W, STORE_D, ROAD_HALF, PLAZA_HALF, avenueZ, cityExtent, storeBoxes, type Slot } from '@/lib/city/layout.ts';
 import { rng } from '@/lib/city/look.ts';
+import { ROLES, type RoleKey } from '@/lib/roles.ts';
 import { makeLabel } from './character.ts';
 import { createMoth, type Moth } from './moth.ts';
 import { buildStore, type BuiltStore } from './buildings.ts';
@@ -39,6 +40,8 @@ export interface World {
   stores: (BuiltStore | null)[];
   obstacles: Obstacle[];
   portals: PortalSpot[];
+  /** Talent pools on the plaza, one per profession. */
+  pools: { role: RoleKey; x: number; z: number; label: string }[];
   booths: BoothSpot[];
   extent: ReturnType<typeof cityExtent>;
   /** Moves things, streams stores in and out around the player. */
@@ -172,6 +175,48 @@ export function buildWorld(o: WorldOptions): World {
   plazaLabel.scale.multiplyScalar(2.4);
   root.add(plazaLabel);
   const obstacles: Obstacle[] = [{ x: 0, z: 0, r: 5.6 }];
+
+  // ---------- talent pools: one little swimming pool per profession, side by side round the fountain ----------
+  const POOL_ROLES: RoleKey[] = ['designer', 'developer', 'copywriter', 'tester', 'analyst', 'strategist'];
+  const pools: World['pools'] = [];
+  {
+    const pk = new Kit();
+    const water = mat('#4cc9f0', 0.12, '#1b8fc4', 0.35);
+    const tile = mat('#f6f1e4', 0.8);
+    const R = 7.5;
+    POOL_ROLES.forEach((role, i) => {
+      // spread over the north side of the plaza; the south stays open for the way in
+      const a = Math.PI * (1.12 + (i / (POOL_ROLES.length - 1)) * 0.76);
+      const x = Math.cos(a) * R;
+      const z = Math.sin(a) * R;
+      const color = ROLES[role].color;
+      pk.box(3.0, 0.3, 3.0, tile, x, 0.25, z, 0.08);
+      pk.box(2.5, 0.06, 2.5, mat('#2aa7d6', 0.2), x, 0.41, z, 0.02);
+      pk.box(2.45, 0.02, 2.45, water, x, 0.43, z, 0.01);
+      pk.box(3.1, 0.06, 0.16, mat(color, 0.6), x, 0.42, z + 1.5, 0.02); // a stripe in the role's colour
+      // a rubber duck and a ladder
+      pk.sphere(0.2, mat('#ffd23f', 0.5), x - 0.4, 0.55, z + 0.3, 1, 0.9, 1.1, 10);
+      pk.sphere(0.11, mat('#ffd23f', 0.5), x - 0.4, 0.78, z + 0.38, 1, 1, 1, 8);
+      pk.box(0.5, 0.06, 0.16, mat('#ff8a3d', 0.5), x - 0.4, 0.55, z + 0.55, 0.01);
+      for (const sx of [-0.14, 0.14]) pk.cyl(0.025, 0.025, 0.7, mat('#b7bcc6', 0.3), x + 1.35, 0.6, z + sx + 0.6, 6);
+      // a board on two posts
+      pk.box(2.4, 0.8, 0.12, mat('#fff8ea', 0.7), x, 1.5, z - 1.7, 0.04);
+      pk.box(2.4, 0.18, 0.14, mat(color, 0.6), x, 1.82, z - 1.7, 0.03);
+      pk.cyl(0.06, 0.06, 1.3, mat('#5b3a21', 0.8), x - 1.1, 0.8, z - 1.7, 6);
+      pk.cyl(0.06, 0.06, 1.3, mat('#5b3a21', 0.8), x + 1.1, 0.8, z - 1.7, 6);
+      const lbl = makeLabel(`${ROLES[role].name}s`, '#1b1a21', 'rgba(255,248,234,0.97)', 54);
+      lbl.position.set(x, 1.5, z - 1.6);
+      lbl.scale.multiplyScalar(1.35);
+      root.add(lbl);
+      const sub = makeLabel('Talent pool', '#ffffff', color, 40);
+      sub.position.set(x, 2.2, z - 1.6);
+      sub.scale.multiplyScalar(1.0);
+      root.add(sub);
+      pools.push({ role, x, z, label: `${ROLES[role].name} talent pool` });
+      obstacles.push({ x, z, r: 1.55 });
+    });
+    root.add(pk.build());
+  }
 
   // a few small moths flutter around the statue
   const flock: { m: Moth; r: number; h: number; s: number; p: number }[] = [];
@@ -581,6 +626,7 @@ export function buildWorld(o: WorldOptions): World {
     slots,
     stores,
     obstacles,
+    pools,
     portals,
     booths,
     extent: ext,

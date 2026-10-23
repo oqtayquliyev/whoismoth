@@ -26,7 +26,7 @@ function objectUrl(e: AppEnv, id: string): string {
   return `${e.storage!.url}/storage/v1/object/${e.storage!.bucket}/${id}`;
 }
 
-export type UploadPurpose = 'table' | 'evidence' | 'message' | 'logo';
+export type UploadPurpose = 'table' | 'evidence' | 'message' | 'logo' | 'proposal';
 
 export async function saveUpload(ownerId: string, bytes: Uint8Array, now = new Date(), purpose: UploadPurpose = 'table'): Promise<{ ok: true; id: string } | { ok: false; error: string; status: number }> {
   if (!bytes.length) return { ok: false, error: 'That file is empty.', status: 400 };
@@ -110,6 +110,8 @@ export async function mayOpenUpload(id: string, user: { id: string } | null, adm
     return { allowed: await canViewProduct(product, user, admin), isPublic: product.visibility === 'public' };
   }
   if (!user) return { allowed: false, isPublic: false };
+  const proposal = await db.get<{ owner_id: string }>('SELECT p.owner_id AS owner_id FROM seat_requests r JOIN products p ON p.id = r.product_id WHERE r.upload_id = ?', [id]);
+  if (proposal) return { allowed: proposal.owner_id === user.id, isPublic: false };
   const take = await db.get<{ seat_id: string }>('SELECT seat_id FROM takes WHERE evidence_image_id = ?', [id]);
   const seatId = take?.seat_id ?? (await db.get<{ seat_id: string }>('SELECT seat_id FROM messages WHERE attachment_id = ?', [id]))?.seat_id;
   if (seatId) return { allowed: await canSeeThread(seatId, user.id, admin), isPublic: false };
