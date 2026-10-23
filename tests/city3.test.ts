@@ -1,0 +1,132 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { freshDb, makeUser, testEnv, makeTable } from './helpers.ts';
+import { getDb } from '../src/lib/db.ts';
+import { checkMessage, cityLinks } from '../src/lib/city/chat-filter.ts';
+import { claimSeat } from '../src/lib/tables.ts';
+import { addTask, updateTask, deleteTask, listTasks, maskTask, setBrand, cleanDue, MAX_TASKS } from '../src/lib/tasks.ts';
+import { requestSeat, decideRequest, requestsFor, cancelRequest } from '../src/lib/city/requests.ts';
+
+async function open(ownerCount = 1) {
+  freshDb();
+  const e = testEnv();
+  const owner = await makeUser('Olive Owner');
+  const t = await makeTable(owner, e);
+  const db = await getDb();
+  await db.run("UPDATE products SET status = 'open', funded_at = ? WHERE id = ?", [new Date().toISOString(), t.id]);
+  const seats = await db.all<{ id: string }>('SELECT id FROM seats WHERE product_id = ? ORDER BY position', [t.id]);
+  void ownerCount;
+  return { e, owner, t, db, seats: seats.map((s) => s.id) };
+}
+
+test('chat allows the site’s own city links and nothing else', () => {
+  const host = 'whoismoth.com';
+  assert.equal(checkMessage('Meet me here https://whoismoth.com/city?day=2026-10-23&at=12.5,-4.2', null, host).ok, true);
+  assert.equal(checkMessage('/city?store=lamp-notes&seat=abc123', null, host).ok, true);
+  assert.equal(checkMessage('https://evil.example/city?day=2026-10-23', null, host).ok, false);
+  assert.equal(checkMessage('https://whoismoth.com/city?evil=1', null, host).ok, false);
+  assert.equal(checkMessage('https://whoismoth.com/city?day=2026-10-23 and also https://scam.io', null, host).ok, false);
+  assert.equal(checkMessage('pay me on paypal https://whoismoth.com/city?day=2026-10-23', null, host).ok, false);
+  assert.equal(checkMessage('see https://whoismoth.com/city?day=2026-10-23 https://whoismoth.com/city?day=2026-10-22 https://whoismoth.com/city?day=2026-10-21', null, host).ok, false);
+  assert.equal(cityLinks('go /city?store=a-b&seat=xyz now', host).length, 1);
+  assert.equal(cityLinks('foo/city?store=a', host).length, 0);
+});
+
+test('the client adds tasks, hands them to a seat and changes the payment later', async () => {
+  const { owner, t, db, seats } = await open();
+  const other = await makeUser('Sam Stranger');
+  assert.equal((await addTask(other, false, t.id, { title: 'Sneaky' })).ok, false);
+  assert.equal((await addTask(owner, false, t.id, { title: 'x' })).ok, false, 'title too short');
+  assert.equal((await addTask(owner, false, t.id, { title: 'Write the launch email', dueAt: 'tomorrow' })).ok, false);
+  assert.equal((await addTask(owner, false, t.id, { title: 'Write the launch email', rewardCents: 9_999_999 })).ok, false);
+  assert.equal((await addTask(owner, false, t.id, { title: 'Write the launch email', seatId: 'not-a-seat' })).ok, false);
+  const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  const r = await addTask(owner, false, t.id, { title: 'Write the launch email', details: 'Three short paragraphs.', dueAt: day, rewardCents: 0 });
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  assert.equal(r.task.reward_cents, 0, 'payment can be left for later');
+  // someone sits at seat 0; the client hands the task to that seat and sets the payment
+  const worker = await makeUser('Wren Worker');
+  assert.equal((await claimSeat(worker, seats[0], true, new Date(), true)).ok, true);
+  const u = await updateTask(owner, false, r.task.id, { seatId: seats[0], rewardCents: 2500 });
+  assert.equal(u.ok && u.task.reward_cents, 2500);
+  assert.equal(u.ok && u.task.seat_id, seats[0]);
+  // the worker may move it forward but not finish it or touch the money
+  assert.equal((await updateTask(worker, false, r.task.id, { status: 'doing' })).ok, true);
+  assert.equal((await updateTask(worker, false, r.task.id, { status: 'done' })).ok, false);
+  const sneaky = await updateTask(worker, false, r.task.id, { rewardCents: 99999, title: 'Mine now' });
+  assert.equal(sneaky.ok && sneaky.task.reward_cents, 2500, 'money is the client’s');
+  assert.equal(sneaky.ok && sneaky.task.title, 'Write the launch email');
+  assert.equal((await updateTask(other, false, r.task.id, { status: 'doing' })).ok, false);
+  assert.equal((await updateTask(owner, false, r.task.id, { status: 'done' })).ok, true);
+  const notes = await db.all<{ text: string }>('SELECT text FROM notifications WHERE user_id = ?', [worker]);
+  assert.ok(notes.some((n) => /task was given to your seat/.test(n.text)));
+  assert.ok(notes.some((n) => /planned payment/.test(n.text)));
+  // the planned payment is hidden from people who are not on the task
+  const [row] = await listTasks(t.id);
+  assert.equal(maskTask(row, false).reward_cents, 0);
+  assert.equal(maskTask(row, true).reward_cents, 2500);
+  assert.equal((await deleteTask(worker, false, r.task.id)).ok, false);
+  assert.equal((await deleteTask(owner, false, r.task.id)).ok, true);
+  assert.equal((await listTasks(t.id)).length, 0);
+  assert.equal(cleanDue('2026-02-30'), undefined);
+  for (let i = 0; i < MAX_TASKS; i++) await addTask(owner, false, t.id, { title: `Task number ${i}` });
+  assert.equal((await addTask(owner, false, t.id, { title: 'One too many' })).ok, false);
+});
+
+test('seat requests go to the client first; approval is required on tables that ask for it', async () => {
+  const { owner, t, db, seats } = await open();
+  const maya = await makeUser('Maya Mason');
+  const noah = await makeUser('Noah Noble');
+  assert.equal((await requestSeat(owner, seats[0])).ok, false, 'not on your own table');
+  const r1 = await requestSeat(maya, seats[0]);
+  assert.equal(r1.ok && r1.request.status, 'pending');
+  const again = await requestSeat(maya, seats[0]);
+  assert.equal(again.ok && again.request.id, r1.ok && r1.request.id, 'asking twice is the same request');
+  const r2 = await requestSeat(noah, seats[0]);
+  assert.equal(r2.ok, true);
+  // the client sees names; strangers see only that someone asked
+  const ownerView = await requestsFor(t.id, owner, false);
+  assert.equal(ownerView?.pending.length, 2);
+  assert.ok(ownerView?.pending.every((p) => p.name !== 'Someone'));
+  const strangerView = await requestsFor(t.id, noah, false);
+  assert.equal(strangerView?.pending.find((p) => !p.mine)?.name, 'Someone');
+  assert.equal(strangerView?.mine.length, 1);
+  // table asks for approval
+  await db.run('UPDATE products SET approve_seats = 1 WHERE id = ?', [t.id]);
+  assert.deepEqual(await claimSeat(maya, seats[0], false, new Date(), true), { ok: false, error: 'approval_required' });
+  assert.equal((await decideRequest(maya, false, r1.ok ? r1.request.id : '', true)).ok, false, 'only the client decides');
+  const ok = await decideRequest(owner, false, r1.ok ? r1.request.id : '', true);
+  assert.deepEqual(ok, { ok: true, status: 'approved' });
+  // approving one closes the others for that seat
+  const view = await requestsFor(t.id, owner, false);
+  assert.equal(view?.pending.length, 0);
+  assert.deepEqual(await claimSeat(noah, seats[0], false, new Date(), true), { ok: false, error: 'approval_required' });
+  assert.equal((await claimSeat(maya, seats[0], false, new Date(), true)).ok, true);
+  // the spin-the-bottle draw is exempt
+  const lou = await makeUser('Lou Lane');
+  assert.equal((await claimSeat(lou, seats[1], true, new Date(), true)).ok, true);
+  // a declined person waits before asking again; a taken seat cannot be asked for
+  assert.equal((await requestSeat(noah, seats[0])).ok, false);
+  const pat = await makeUser('Pat Pine');
+  const rp = await requestSeat(pat, seats[2]);
+  assert.equal((await decideRequest(owner, false, rp.ok ? rp.request.id : '', false)).ok, true);
+  const retry = await requestSeat(pat, seats[2]);
+  assert.equal(retry.ok, false);
+  const quiet = await makeUser('Quinn Quiet');
+  const rq = await requestSeat(quiet, seats[3]);
+  assert.equal(await cancelRequest(quiet, rq.ok ? rq.request.id : ''), true);
+  const notes = await db.all<{ text: string }>('SELECT text FROM notifications WHERE user_id = ?', [maya]);
+  assert.ok(notes.some((n) => /approved your request/.test(n.text)));
+});
+
+test('brand: logo and colour are the client’s to set', async () => {
+  const { owner, t, db } = await open();
+  const other = await makeUser('Sam Stranger');
+  assert.equal((await setBrand(other, false, t.id, { color: '#ff5a1f' })).ok, false);
+  assert.equal((await setBrand(owner, false, t.id, { color: 'red' })).ok, false);
+  assert.equal((await setBrand(owner, false, t.id, { color: '#FF5A1F', approveSeats: true })).ok, true);
+  const p = await db.get<{ brand_color: string; approve_seats: number; logo_id: string | null }>('SELECT brand_color, approve_seats, logo_id FROM products WHERE id = ?', [t.id]);
+  assert.deepEqual(p, { brand_color: '#ff5a1f', approve_seats: 1, logo_id: null });
+  assert.equal((await setBrand(owner, false, t.id, { logoId: 'someone-elses-upload' })).ok, false);
+});

@@ -6,6 +6,7 @@ import { getDb, nowIso } from '../db.ts';
 import { randomId } from '../crypto.ts';
 import { hitRateLimit } from '../ratelimit.ts';
 import { checkMessage } from './chat-filter.ts';
+import { env } from '../env.ts';
 import { isDay } from './time.ts';
 
 export interface ChatMessage {
@@ -100,7 +101,13 @@ export async function postMessage(user: { id: string; name: string; handle: stri
   if (!(await hitRateLimit(`citychat-h:${user.id}`, 120, 3600, now.getTime())).allowed) return { ok: false, error: 'That is a lot of messages for one hour. Take a break.' };
 
   const last = await db.get<{ body: string }>('SELECT body FROM city_messages WHERE channel = ? AND user_id = ? ORDER BY created_at DESC LIMIT 1', [key(channel), user.id]);
-  const check = checkMessage(body, last?.body ?? null);
+  let host: string | null = null;
+  try {
+    host = new URL(env().appUrl).host;
+  } catch {
+    host = null;
+  }
+  const check = checkMessage(body, last?.body ?? null, host);
   if (!check.ok) {
     if (check.strike) await hitRateLimit(badBucket, 1000, 600, now.getTime());
     return { ok: false, error: check.error };

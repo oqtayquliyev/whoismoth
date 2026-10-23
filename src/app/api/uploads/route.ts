@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   }
   if (!file || typeof file === 'string') return Response.json({ error: 'Choose an image to upload.' }, { status: 400 });
   const asked = new URL(req.url).searchParams.get('purpose');
-  const purpose: UploadPurpose = asked === 'evidence' || asked === 'message' ? asked : 'table';
+  const purpose: UploadPurpose = asked === 'evidence' || asked === 'message' || asked === 'logo' ? asked : 'table';
   const r = await saveUpload(user.id, new Uint8Array(await file.arrayBuffer()), new Date(), purpose);
   if (!r.ok) return Response.json({ error: r.error }, { status: r.status });
   return Response.json({ id: r.id, url: `/api/uploads/${r.id}` });

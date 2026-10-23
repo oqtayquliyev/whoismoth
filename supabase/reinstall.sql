@@ -1,6 +1,6 @@
--- WhoIsMoth clean reinstall for Supabase: drops every WhoIsMoth table, then applies 010, 011, 012, 013.
+-- WhoIsMoth clean reinstall for Supabase: drops every WhoIsMoth table, then applies 010 to 015.
 -- DESTRUCTIVE for WhoIsMoth tables only (Supabase Auth users in the auth schema are untouched).
-DROP TABLE IF EXISTS city_locks, city_messages, bug_reports, error_log, payout_requests, contractor_terms, table_views, idempotency_keys, creator_ratings, saved_reviewers, account_links, match_alert_log, role_badges, seat_reminders, hold_lapses, reports, messages, domain_proofs, refund_requests, credit_entries, invites, uploads, integrity_signals, followups, contribution_events, rate_limits, audit_events, notifications, disputes, ledger_entries, payouts, payment_events, orders, xp_events, upvotes, takes, seats, products, email_tokens, sessions, auth_accounts, users, schema_migrations CASCADE;
+DROP TABLE IF EXISTS seat_requests, product_tasks, city_locks, city_messages, bug_reports, error_log, payout_requests, contractor_terms, table_views, idempotency_keys, creator_ratings, saved_reviewers, account_links, match_alert_log, role_badges, seat_reminders, hold_lapses, reports, messages, domain_proofs, refund_requests, credit_entries, invites, uploads, integrity_signals, followups, contribution_events, rate_limits, audit_events, notifications, disputes, ledger_entries, payouts, payment_events, orders, xp_events, upvotes, takes, seats, products, email_tokens, sessions, auth_accounts, users, schema_migrations CASCADE;
 
 
 -- ===== 010_whoismoth_tables =====
@@ -643,4 +643,56 @@ BEGIN
   END LOOP;
 END $$;
 
-INSERT INTO schema_migrations (name, applied_at) VALUES ('010_whoismoth_tables.sql', now()::text), ('011_contribution_protocol.sql', now()::text), ('012_visibility_invites_uploads.sql', now()::text), ('013_trust_money_disputes.sql', now()::text), ('014_city.sql', now()::text) ON CONFLICT (name) DO NOTHING;
+-- ===== 015_tasks_requests_brand =====
+-- Marketplace City, part 2: extra tasks on a table, seat requests (an invitation to the client first), brand logo and colour.
+-- Timestamps are ISO-8601 strings; flags are 0/1 integers.
+-- Safe to run more than once.
+
+ALTER TABLE products ADD COLUMN IF NOT EXISTS logo_id TEXT;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS brand_color TEXT NOT NULL DEFAULT '';
+-- 1 = people must ask the client first; the client approves who sits (the spin-the-bottle draw is exempt).
+ALTER TABLE products ADD COLUMN IF NOT EXISTS approve_seats INTEGER NOT NULL DEFAULT 0;
+
+-- The client can add more tasks to a table after it opened. A task may belong to one seat (its holder works on it).
+-- reward_cents is the planned payment, adjustable later; it is not part of the funded pool.
+CREATE TABLE IF NOT EXISTS product_tasks (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  seat_id TEXT REFERENCES seats(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  details TEXT NOT NULL DEFAULT '',
+  due_at TEXT,
+  reward_cents INTEGER NOT NULL DEFAULT 0 CHECK (reward_cents >= 0),
+  status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo', 'doing', 'review', 'done')),
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS product_tasks_product_idx ON product_tasks (product_id, position);
+
+-- Someone who wants a seat asks the client first. The client approves or declines.
+CREATE TABLE IF NOT EXISTS seat_requests (
+  id TEXT PRIMARY KEY,
+  seat_id TEXT NOT NULL REFERENCES seats(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'declined', 'cancelled')),
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  decided_at TEXT,
+  UNIQUE (seat_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS seat_requests_product_idx ON seat_requests (product_id, status);
+
+DO $$
+DECLARE t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['product_tasks','seat_requests']
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON public.%I FROM anon, authenticated', t);
+  END LOOP;
+END $$;
+
+
+INSERT INTO schema_migrations (name, applied_at) VALUES ('010_whoismoth_tables.sql', now()::text), ('011_contribution_protocol.sql', now()::text), ('012_visibility_invites_uploads.sql', now()::text), ('013_trust_money_disputes.sql', now()::text), ('014_city.sql', now()::text), ('015_tasks_requests_brand.sql', now()::text) ON CONFLICT (name) DO NOTHING;

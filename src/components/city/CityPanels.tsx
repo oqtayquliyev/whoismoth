@@ -1,11 +1,13 @@
 'use client';
+import { useState } from 'react';
 import Link from 'next/link';
 import type { AvatarLook, CitySeat, CityStore } from '@/lib/city/types.ts';
-import { SKIN, HAIR, TOP, BOTTOM, SHOES, HAIR_STYLES, ACCESSORIES } from '@/lib/city/look.ts';
+import { SKIN, HAIR, TOP, BOTTOM, SHOES, HAIR_STYLES, ACCESSORIES, BUILDS } from '@/lib/city/look.ts';
 import { PLAYER_OUTFITS, OUTFIT_LABEL } from '@/lib/city/outfits.ts';
 import { ROLES, money } from '@/lib/roles.ts';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
 import { claimSeatAction } from '@/app/actions/tables.ts';
+import { requestSeatAction, cancelRequestAction } from '@/app/actions/city.ts';
 
 export interface NpcInfo {
   title: string;
@@ -49,6 +51,16 @@ export function AvatarEditor({ look, setLook, onClose, reset, signedIn }: { look
         </div>
       </div>
       <Swatches label="Skin" colors={SKIN} value={look.skin} onPick={(i) => set({ skin: i })} />
+      <div className="av-row">
+        <span>Build</span>
+        <div className="av-pills">
+          {BUILDS.map((b, i) => (
+            <button key={b} type="button" aria-pressed={look.build === i} onClick={() => set({ build: i })}>
+              {b}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="av-row">
         <span>Hair style</span>
         <div className="av-pills">
@@ -112,7 +124,10 @@ export function NpcDialog({ npc, onClose }: { npc: NpcInfo; onClose: () => void 
   );
 }
 
-export function DealDialog({ store, dialog, onClose, locked, onToggleLock, lockBusy }: { store: CityStore; dialog: { kind: 'seat'; seat: CitySeat } | { kind: 'creator' }; onClose: () => void; locked: boolean; onToggleLock: () => void; lockBusy: boolean }) {
+export function DealDialog({ store, dialog, onClose, locked, onToggleLock, lockBusy, siteUrl, myRequest, onShareChat }: { store: CityStore; dialog: { kind: 'seat'; seat: CitySeat } | { kind: 'creator' }; onClose: () => void; locked: boolean; onToggleLock: () => void; lockBusy: boolean; siteUrl: string; myRequest: { id: string; status: string } | null; onShareChat: (text: string) => void }) {
+  const [local, setLocal] = useState<{ id: string; status: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   const page = store.demo ? `/${store.slug}` : `/p/${store.slug}`;
   const back = `/city?day=${store.day}&store=${encodeURIComponent(store.slug)}`;
   if (dialog.kind === 'creator') {
@@ -154,6 +169,35 @@ export function DealDialog({ store, dialog, onClose, locked, onToggleLock, lockB
   const seat = dialog.seat;
   const role = ROLES[seat.role];
   const open = seat.status === 'open' && store.state === 'open' && !store.demo && !store.mine;
+  const req = local ?? myRequest;
+  const reqStatus = req && req.status !== 'cancelled' && req.status !== 'declined' ? req.status : null;
+  const needsApproval = store.approveSeats && open && reqStatus !== 'approved';
+  const seatLink = `${siteUrl.replace(/\/$/, '')}/city?day=${store.day}&store=${encodeURIComponent(store.slug)}&seat=${encodeURIComponent(seat.id)}`;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(seatLink);
+      setNote('Seat link copied. Send it to someone to invite them to this seat.');
+    } catch {
+      window.prompt('Copy this link', seatLink);
+    }
+  };
+  const ask = async () => {
+    setBusy(true);
+    const r = await requestSeatAction(seat.id);
+    setBusy(false);
+    if (r.ok) {
+      setLocal({ id: req?.id ?? '', status: r.status });
+      setNote('Sent! The client sees you waiting by the door and can accept.');
+    } else setNote(r.error);
+  };
+  const cancel = async () => {
+    if (!req?.id) return;
+    setBusy(true);
+    await cancelRequestAction(req.id);
+    setBusy(false);
+    setLocal({ id: req.id, status: 'cancelled' });
+    setNote('Request cancelled.');
+  };
   return (
     <div className="city-modal" role="dialog" aria-label={`${role?.name} seat`}>
       <button type="button" className="city-x" onClick={onClose} aria-label="Close">
@@ -185,7 +229,25 @@ export function DealDialog({ store, dialog, onClose, locked, onToggleLock, lockB
           <li>Closes {new Date(store.deadline).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</li>
         </ul>
       )}
-      {open ? (
+      {needsApproval ? (
+        <div>
+          <p className="muted" style={{ margin: '0 0 8px' }}>
+            The client chooses who sits here. Ask first: you appear at the door with a speech bubble and they can accept.
+          </p>
+          {reqStatus === 'pending' ? (
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <span className="chip">Waiting for the client…</span>
+              <button type="button" className="btn btn-ghost" onClick={cancel} disabled={busy}>
+                Cancel request
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="btn btn-ember" onClick={ask} disabled={busy}>
+              {busy ? 'Asking…' : 'Ask the client for this seat'}
+            </button>
+          )}
+        </div>
+      ) : open ? (
         <ActionForm action={claimSeatAction}>
           <input type="hidden" name="seatId" value={seat.id} />
           <input type="hidden" name="back" value={back} />
@@ -204,6 +266,22 @@ export function DealDialog({ store, dialog, onClose, locked, onToggleLock, lockB
           </Link>
         </div>
       )}
+      {reqStatus === 'approved' && open ? <p className="muted" style={{ margin: '8px 0 0' }}>The client approved you. Take the seat within 48 hours.</p> : null}
+      {!store.demo ? (
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+          <button type="button" className="btn btn-ghost" onClick={copy}>
+            🔗 Copy seat link
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => onShareChat(seatLink)}>
+            💬 Share in chat
+          </button>
+        </div>
+      ) : null}
+      {note ? (
+        <p className="muted" role="status" style={{ margin: '8px 0 0', fontSize: 13 }}>
+          {note}
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -6,9 +6,10 @@ import { ROLES } from '@/lib/roles.ts';
 import { STORE_W, STORE_D, type Slot } from '@/lib/city/layout.ts';
 import { hash } from '@/lib/city/look.ts';
 import { Kit, mat, disposeGroup } from './kit.ts';
+import { drawMark, createLogo3D } from './logo.ts';
 
 export const TOY = ['#ff6b4a', '#ffb02e', '#2fc4b2', '#4a8df0', '#9b6bff', '#ff5fa2', '#5bd16a', '#ffd84a'];
-const WALLS = ['#fde7c8', '#d9ecff', '#ffd9e4', '#dcf5df', '#ece0ff', '#fff3b8', '#ffe0cc', '#d6f4f1'];
+const WALLS = ['#d9a37c', '#c98563', '#e6c9a0', '#efe2c6', '#b7c9d6', '#e2b89a', '#cfd8c4', '#d68f6e'];
 const DIM_WALL = '#e4e0d8';
 
 export type Archetype = 'shop' | 'tower' | 'lab' | 'studio' | 'office' | 'megaphone' | 'mall' | 'bank' | 'clinic' | 'library' | 'cafe' | 'arcade';
@@ -329,63 +330,55 @@ export function drawSign(c: HTMLCanvasElement, store: CityStore, accent: string,
   g.beginPath();
   g.roundRect(0, 0, W, 22, [26, 26, 0, 0]);
   g.fill();
-  // logo or initial badge
-  const L = H - 70;
+  // the brand mark (uploaded logo, or a generated one from the store's name and colour)
+  const L = H - 74;
   const lx = 28;
-  const ly = 44;
-  g.save();
-  g.beginPath();
-  g.roundRect(lx, ly, L, L, 24);
-  g.clip();
-  if (logo && logo.naturalWidth) {
-    g.fillStyle = '#ffffff';
-    g.fillRect(lx, ly, L, L);
-    const s = Math.min(L / logo.naturalWidth, L / logo.naturalHeight);
-    g.drawImage(logo, lx + (L - logo.naturalWidth * s) / 2, ly + (L - logo.naturalHeight * s) / 2, logo.naturalWidth * s, logo.naturalHeight * s);
-  } else {
-    g.fillStyle = accent;
-    g.fillRect(lx, ly, L, L);
-    g.fillStyle = '#ffffff';
-    g.font = `800 ${L * 0.62}px Inter, system-ui, sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText((store.name.trim()[0] ?? '?').toUpperCase(), lx + L / 2, ly + L / 2 + 6);
-  }
-  g.restore();
-  // text block
+  const ly = 40;
+  drawMark(g, lx, ly, L, store, logo && logo.naturalWidth ? logo : null);
+  // three fixed zones on the right, so nothing can run into anything else:
+  // name (top), one line of tagline (middle), seats + status (bottom strip)
   const tx = lx + L + 34;
   const tw = W - tx - 30;
+  const stripY = H - 54; // top of the bottom strip
+  const zoneTop = 38;
+  const zoneH = stripY - zoneTop - 10;
   g.textAlign = 'left';
   g.textBaseline = 'alphabetic';
-  let size = 78;
+  const tagText = (store.tagline || store.category).trim();
+  let size = 76;
   let nameLines: string[] = [];
-  for (; size >= 40; size -= 4) {
+  let tagLine = '';
+  for (; size >= 36; size -= 4) {
     g.font = `800 ${size}px Inter, system-ui, sans-serif`;
     nameLines = wrap(g, store.name, tw, 2);
-    if (nameLines.length <= 2 && nameLines.every((l) => g.measureText(l).width <= tw)) break;
+    const fits = nameLines.every((l) => g.measureText(l).width <= tw);
+    const nameH = nameLines.length * size * 1.02;
+    if (fits && nameH + 40 <= zoneH) break;
   }
   g.font = `800 ${size}px Inter, system-ui, sans-serif`;
   nameLines = wrap(g, store.name, tw, 2);
+  const nameH = nameLines.length * size * 1.02;
   g.fillStyle = '#1b1a21';
-  let y = 44 + size * 0.95;
+  let y = zoneTop + size * 0.88;
   for (const l of nameLines) {
     g.fillText(l, tx, y);
     y += size * 1.02;
   }
-  g.fillStyle = '#6a6672';
-  g.font = '500 36px Inter, system-ui, sans-serif';
-  const tag = wrap(g, store.tagline || store.category, tw, nameLines.length > 1 ? 1 : 2);
-  y += 6;
-  for (const l of tag) {
-    g.fillText(l, tx, y + 26);
-    y += 42;
+  if (zoneTop + nameH + 36 <= stripY - 6) {
+    g.font = '500 32px Inter, system-ui, sans-serif';
+    tagLine = wrap(g, tagText, tw, 1)[0] ?? '';
+    g.fillStyle = '#6a6672';
+    g.fillText(tagLine, tx, zoneTop + nameH + 30);
   }
-  // five seat lamps and the category, along the bottom
-  const by = H - 40;
-  store.seats.slice(0, 5).forEach((s, i) => {
+  // seat lamps and the status, along the bottom strip
+  g.fillStyle = 'rgba(27,26,33,0.06)';
+  g.fillRect(tx - 6, stripY - 2, tw + 12, 1.5);
+  const by = stripY + 26;
+  const seats = store.seats.slice(0, 5);
+  seats.forEach((s, i) => {
     const col = ROLES[s.role]?.color ?? '#999';
     g.beginPath();
-    g.arc(tx + 18 + i * 44, by, 15, 0, Math.PI * 2);
+    g.arc(tx + 16 + i * 40, by, 14, 0, Math.PI * 2);
     if (s.status === 'open') {
       g.lineWidth = 5;
       g.strokeStyle = col;
@@ -395,11 +388,70 @@ export function drawSign(c: HTMLCanvasElement, store: CityStore, accent: string,
       g.fill();
     }
   });
-  g.fillStyle = '#6a6672';
-  g.font = '700 28px Inter, system-ui, sans-serif';
-  g.textAlign = 'right';
   const open = store.seats.filter((s) => s.status === 'open').length;
-  g.fillText(store.state === 'open' ? `${open} open · ${store.category}` : store.state === 'soon' ? 'Opening soon' : 'Closed', W - 30, by + 10);
+  const status = store.state === 'open' ? `${open} open` : store.state === 'soon' ? 'Opening soon' : 'Closed';
+  g.fillStyle = store.state === 'open' && open ? '#c2410c' : '#6a6672';
+  g.font = '800 30px Inter, system-ui, sans-serif';
+  g.textAlign = 'right';
+  g.fillText(status, W - 30, by + 10);
+}
+
+/** A wooden board on two posts beside the door: "Roles needed" and the open roles (or "Fully staffed"). */
+function drawRolesBanner(c: HTMLCanvasElement, store: CityStore) {
+  const g = c.getContext('2d')!;
+  const W = c.width;
+  const H = c.height;
+  g.clearRect(0, 0, W, H);
+  // planks
+  const wood = ['#b9824f', '#a9733f', '#c18d58', '#b07a47'];
+  for (let i = 0; i < 4; i++) {
+    g.fillStyle = wood[i];
+    g.fillRect(0, (H / 4) * i, W, H / 4 + 1);
+    g.fillStyle = 'rgba(60,30,10,0.35)';
+    g.fillRect(0, (H / 4) * i, W, 3);
+  }
+  g.strokeStyle = '#5b3a1e';
+  g.lineWidth = 10;
+  g.strokeRect(5, 5, W - 10, H - 10);
+  g.fillStyle = '#5b3a1e';
+  for (const [x, y] of [[26, 26], [W - 26, 26], [26, H - 26], [W - 26, H - 26]]) {
+    g.beginPath();
+    g.arc(x, y, 7, 0, Math.PI * 2);
+    g.fill();
+  }
+  const open = store.seats.filter((s) => s.status === 'open');
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#fff4d6';
+  g.font = '800 46px Inter, system-ui, sans-serif';
+  g.fillText(store.state !== 'open' ? (store.state === 'soon' ? 'OPENING SOON' : 'CLOSED') : open.length ? 'ROLES NEEDED' : 'FULLY STAFFED', W / 2, 52);
+  if (store.state === 'open' && open.length) {
+    const rows = open.slice(0, 4);
+    const rowH = Math.min(46, (H - 110) / rows.length);
+    rows.forEach((s, i) => {
+      const yy = 100 + i * rowH + rowH / 2;
+      g.fillStyle = ROLES[s.role]?.color ?? '#999';
+      g.beginPath();
+      g.arc(54, yy, 11, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = '#fff4d6';
+      g.lineWidth = 3;
+      g.stroke();
+      g.fillStyle = '#fff4d6';
+      g.textAlign = 'left';
+      g.font = '700 32px Inter, system-ui, sans-serif';
+      g.fillText(ROLES[s.role]?.name ?? s.role, 80, yy);
+      g.textAlign = 'right';
+      g.font = '600 26px Inter, system-ui, sans-serif';
+      g.fillText(`$${Math.round(s.cents / 100)}`, W - 36, yy);
+    });
+    if (open.length > rows.length) {
+      g.textAlign = 'center';
+      g.font = '600 24px Inter, system-ui, sans-serif';
+      g.fillStyle = '#fff4d6';
+      g.fillText(`+${open.length - rows.length} more`, W / 2, H - 20);
+    }
+  }
 }
 
 export interface BuiltStore {
@@ -408,6 +460,9 @@ export interface BuiltStore {
   group: THREE.Group;
   door: THREE.Vector3;
   spin: THREE.Object3D[];
+  /** Gentle per-frame motion (the floating 3D logo). */
+  tick(t: number): void;
+  setNight(n: number): void;
   setLocked(v: boolean): void;
   dispose(): void;
 }
@@ -450,7 +505,7 @@ export function buildStore(store: CityStore, slot: Slot): BuiltStore {
   sign.position.set(0, res.signY + SIGN_H / 2 + 0.7, res.signZ);
   sign.rotation.x = -0.1;
   root.add(sign);
-  const back = new THREE.Mesh(new THREE.BoxGeometry(SIGN_W + 0.3, SIGN_H + 0.3, 0.2), mat('#33363f', 0.6));
+  const back = new THREE.Mesh(new THREE.BoxGeometry(SIGN_W + 0.3, SIGN_H + 0.3, 0.2), mat('#d9d3c7', 0.7));
   back.position.set(0, sign.position.y, res.signZ - 0.14);
   back.rotation.x = -0.1;
   root.add(back);
@@ -459,6 +514,39 @@ export function buildStore(store: CityStore, slot: Slot): BuiltStore {
     post.position.set(sx * 3.6, res.signY + 0.4, res.signZ - 0.14);
     root.add(post);
   }
+
+  // wooden banner on posts, just left of the door: which roles this store still needs
+  const bc = document.createElement('canvas');
+  bc.width = 512;
+  bc.height = 320;
+  drawRolesBanner(bc, store);
+  const btex = new THREE.CanvasTexture(bc);
+  btex.colorSpace = THREE.SRGBColorSpace;
+  btex.anisotropy = 4;
+  (btex.userData as { own?: boolean }).own = true;
+  const bmat = new THREE.MeshBasicMaterial({ map: btex, toneMapped: false });
+  const BW = 2.5;
+  const BH = BW * 0.625;
+  const bx = -STORE_W / 2 - 1.5;
+  const bz = STORE_D / 2 + 1.3;
+  const banner = new THREE.Mesh(new THREE.BoxGeometry(BW, BH, 0.1), [mat('#6b4423'), mat('#6b4423'), mat('#6b4423'), mat('#6b4423'), bmat, mat('#6b4423')]);
+  banner.position.set(bx, 2.1 + BH / 2, bz);
+  root.add(banner);
+  for (const sx of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.4, 8), mat('#6b4423', 0.9));
+    post.position.set(bx + sx * (BW / 2 - 0.1), 1.7, bz - 0.02);
+    root.add(post);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), mat('#6b4423', 0.9));
+    cap.position.set(bx + sx * (BW / 2 - 0.1), 3.45, bz - 0.02);
+    root.add(cap);
+  }
+
+  // the company logo, big and in 3D, floating above the billboard
+  const logo3d = createLogo3D(store, 3.2);
+  logo3d.group.position.set(0, res.signY + SIGN_H + 3.0, res.signZ);
+  const logoBase = logo3d.group.position.y;
+  logo3d.setNight(0);
+  root.add(logo3d.group);
 
   // load the logo, if the client uploaded one
   let alive = true;
@@ -513,6 +601,13 @@ export function buildStore(store: CityStore, slot: Slot): BuiltStore {
     group: root,
     door: new THREE.Vector3(slot.doorX, 0, slot.doorZ),
     spin,
+    tick(t) {
+      logo3d.update(t);
+      logo3d.group.position.y = logoBase + Math.sin(t * 1.2) * 0.12;
+    },
+    setNight(n) {
+      logo3d.setNight(n);
+    },
     setLocked(v) {
       store.locked = v;
       lock.visible = v;
@@ -521,6 +616,9 @@ export function buildStore(store: CityStore, slot: Slot): BuiltStore {
     dispose() {
       alive = false;
       tex.dispose();
+      btex.dispose();
+      bmat.dispose();
+      logo3d.dispose();
       signMat.dispose();
       disposeGroup(root);
     },

@@ -26,7 +26,7 @@ function objectUrl(e: AppEnv, id: string): string {
   return `${e.storage!.url}/storage/v1/object/${e.storage!.bucket}/${id}`;
 }
 
-export type UploadPurpose = 'table' | 'evidence' | 'message';
+export type UploadPurpose = 'table' | 'evidence' | 'message' | 'logo';
 
 export async function saveUpload(ownerId: string, bytes: Uint8Array, now = new Date(), purpose: UploadPurpose = 'table'): Promise<{ ok: true; id: string } | { ok: false; error: string; status: number }> {
   if (!bytes.length) return { ok: false, error: 'That file is empty.', status: 400 };
@@ -104,7 +104,7 @@ export async function mayOpenUpload(id: string, user: { id: string } | null, adm
   const up = await db.get<{ owner_id: string }>('SELECT owner_id FROM uploads WHERE id = ?', [id]);
   if (!up) return { allowed: false, isPublic: false };
   if (user && (user.id === up.owner_id || admin)) return { allowed: true, isPublic: false };
-  const product = await db.get<ProductRow>('SELECT * FROM products WHERE image_id = ?', [id]);
+  const product = await db.get<ProductRow>('SELECT * FROM products WHERE image_id = ? OR logo_id = ?', [id, id]);
   if (product) {
     if (product.status === 'hidden') return { allowed: false, isPublic: false };
     return { allowed: await canViewProduct(product, user, admin), isPublic: product.visibility === 'public' };

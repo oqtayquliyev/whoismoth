@@ -8,7 +8,8 @@ export const HAIR = ['#1b1512', '#3d2a1e', '#6b4226', '#a8742f', '#d6b25e', '#b5
 export const TOP = ['#e8553d', '#f2a33a', '#f2d252', '#58b26a', '#3fa6a0', '#4a7bd6', '#7b5fd1', '#d9578f', '#f4f1ea', '#33363f'];
 export const BOTTOM = ['#2d3a55', '#3f4a62', '#6b5a48', '#8a8f99', '#33363f', '#a9a28f', '#4d6b4b', '#7a3f3f'];
 export const SHOES = ['#f4f1ea', '#33363f', '#8a5530', '#e8553d', '#4a7bd6'];
-export const HAIR_STYLES: AvatarLook['hairStyle'][] = ['short', 'long', 'bun', 'curly', 'bald', 'cap'];
+export const HAIR_STYLES: AvatarLook['hairStyle'][] = ['short', 'long', 'bob', 'ponytail', 'bun', 'curly', 'afro', 'bald', 'cap'];
+export const BUILDS = ['Slender', 'Regular', 'Broad'] as const;
 export const ACCESSORIES: AvatarLook['accessory'][] = ['none', 'glasses', 'headphones', 'scarf'];
 
 /** FNV-1a: a small, stable string hash. */
@@ -46,6 +47,7 @@ export function lookFor(seed: string): AvatarLook {
     shoes: idx(SHOES),
     accessory: r() < 0.35 ? pick(ACCESSORIES.slice(1)) : 'none',
     outfit: 'casual',
+    build: Math.floor(r() * BUILDS.length),
   };
 }
 
@@ -63,5 +65,6 @@ export function sanitizeLook(raw: unknown, fallback: AvatarLook): AvatarLook {
     hairStyle: HAIR_STYLES.includes(o.hairStyle as never) ? (o.hairStyle as AvatarLook['hairStyle']) : fallback.hairStyle,
     accessory: ACCESSORIES.includes(o.accessory as never) ? (o.accessory as AvatarLook['accessory']) : fallback.accessory,
     outfit: PLAYER_OUTFITS.includes(o.outfit as never) ? (o.outfit as AvatarLook['outfit']) : fallback.outfit,
+    build: int(o.build, BUILDS.length, fallback.build),
   };
 }

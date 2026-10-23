@@ -13,6 +13,7 @@ import { areLinked } from './antiabuse.ts';
 import { isHostVerified, proofHost } from './ownership.ts';
 import { linkProblem } from './links.ts';
 import { floorFor, dollars } from './pricing.ts';
+import { hasApproval, settleRequests } from './city/requests.ts';
 
 export const HOLD_MS = 48 * 60 * 60_000;
 /** Bump when the private-table confidentiality terms change; reviewers accept the current version when they take a seat. */
@@ -52,6 +53,9 @@ export interface ProductRow {
   extended_at: string | null;
   settled_at: string | null;
   created_at: string;
+  logo_id: string | null;
+  brand_color: string;
+  approve_seats: number;
 }
 
 export interface SeatRow {
@@ -152,7 +156,7 @@ export function feeFor(poolCents: number, e: AppEnv): number {
 export type CreateResult = { ok: true; id: string; slug: string; needsFunding: boolean } | { ok: false; error: string; field?: string };
 
 export function validateTable(input: TableInput, e: AppEnv, paidAllowed: boolean):
-  | { ok: true; value: Omit<ProductRow, 'id' | 'slug' | 'owner_id' | 'status' | 'funded_at' | 'deadline_at' | 'report_token' | 'upvote_count' | 'created_at' | 'image_id' | 'extended_at' | 'settled_at'> & { imageId: string | null } & { deadlineDays: number; seats: { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string }[] } }
+  | { ok: true; value: Omit<ProductRow, 'id' | 'slug' | 'owner_id' | 'status' | 'funded_at' | 'deadline_at' | 'report_token' | 'upvote_count' | 'created_at' | 'image_id' | 'extended_at' | 'settled_at' | 'logo_id' | 'brand_color' | 'approve_seats'> & { imageId: string | null } & { deadlineDays: number; seats: { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string }[] } }
   | { ok: false; error: string; field?: string } {
   const name = text(input.name, 1, 60);
   if (!name) return { ok: false, field: 'name', error: 'Give the product a name (up to 60 characters).' };
@@ -479,7 +483,7 @@ export async function toggleUpvote(productId: string, userId: string, now = new 
 
 // ---------- claiming seats ----------
 
-export type ClaimError = 'not_found' | 'not_open' | 'own_table' | 'already_seated' | 'seat_taken' | 'deadline_passed' | 'terms_required' | 'hold_limit' | 'badge_required' | 'linked_account' | 'ownership_unverified' | 'wait_turn' | 'skipped' | 'contractor_terms';
+export type ClaimError = 'not_found' | 'not_open' | 'own_table' | 'already_seated' | 'seat_taken' | 'deadline_passed' | 'terms_required' | 'hold_limit' | 'badge_required' | 'linked_account' | 'ownership_unverified' | 'wait_turn' | 'skipped' | 'contractor_terms' | 'approval_required';
 export type ClaimResult = { ok: true; seatId: string } | { ok: false; error: ClaimError };
 
 export const CLAIM_MESSAGES: Record<ClaimError, string> = {
@@ -497,6 +501,7 @@ export const CLAIM_MESSAGES: Record<ClaimError, string> = {
   wait_turn: 'This table works in order. An earlier role has to finish (or be skipped) first.',
   skipped: 'The creator skipped this seat.',
   contractor_terms: 'Accept the confidentiality terms for private tables to take this seat.',
+  approval_required: 'This client approves who sits at the table. Ask for the seat first, then take it once the client says yes.',
 };
 
 /** Hold length: 48 hours, shorter after repeated lapses, so a seat is not parked by someone who keeps not delivering. */
@@ -521,6 +526,7 @@ export async function claimSeat(userId: string, seatId: string, viaSpin: boolean
     if (p.deadline_at <= nowIso(now)) return { ok: false as const, error: 'deadline_passed' as const };
     if (p.owner_id === userId) return { ok: false as const, error: 'own_table' as const };
     if (seat.skipped_at) return { ok: false as const, error: 'skipped' as const };
+    if (p.approve_seats && !viaSpin && !(await hasApproval(userId, seat.id, now, db))) return { ok: false as const, error: 'approval_required' as const };
     const mine = await db.get<{ id: string; status: string; hold_expires_at: string | null }>(
       'SELECT id, status, hold_expires_at FROM seats WHERE product_id = ? AND judge_id = ?',
       [p.id, userId],
@@ -561,6 +567,7 @@ export async function claimSeat(userId: string, seatId: string, viaSpin: boolean
     await resetSeatRecord(db, seatId);
     await logEvent(db, seatId, 'claimed', viaSpin ? 'Taken by spinning the bottle' : 'Chosen by the reviewer', userId, now);
     await logEvent(db, seatId, 'terms_accepted', termsSummary(seat, p), userId, now);
+    await settleRequests(seatId, userId, now, db);
     await notify(p.owner_id, `Someone pulled up a chair at ${p.name}.`, `/p/${p.slug}`, db);
     return { ok: true as const, seatId };
   });

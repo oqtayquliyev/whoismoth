@@ -8,10 +8,10 @@ import * as THREE from 'three';
 import type { AvatarLook, CityStore } from '@/lib/city/types.ts';
 import { layoutStores, storeBoxes, resolve, PLAZA_HALF, ROAD_HALF, avenueZ } from '@/lib/city/layout.ts';
 import { lookFor, sanitizeLook } from '@/lib/city/look.ts';
-import { PLAYER_OUTFITS, outfitForRole, type OutfitKey } from '@/lib/city/outfits.ts';
+import { PLAYER_OUTFITS, OUTFIT_LABEL, outfitForRole, type OutfitKey } from '@/lib/city/outfits.ts';
 import { cityHour, clockLabel, dayLabel, skyAt, type Sky } from '@/lib/city/time.ts';
 import { ROLES, money } from '@/lib/roles.ts';
-import { setDoorLockAction } from '@/app/actions/city.ts';
+import { setDoorLockAction, decideRequestAction } from '@/app/actions/city.ts';
 import { createCharacter, type Character } from './character.ts';
 import { buildWorld, type World } from './world.ts';
 import { buildInterior, type Interior } from './interior.ts';
@@ -32,6 +32,12 @@ export interface CityProps {
   stores: CityStore[];
   viewer: Viewer;
   start?: string;
+  /** A seat link: go into that store and open the seat. */
+  startSeat?: string;
+  /** A place link: stand here in the street (metres). */
+  startAt?: { x: number; z: number };
+  /** The site's own address, used to build links people can share. */
+  siteUrl: string;
   day: string;
   today: string;
   prevDay: string | null;
@@ -39,6 +45,15 @@ export interface CityProps {
   myStores: { slug: string; name: string; day: string }[];
   /** Preview the sky at a given city hour (for screenshots). Normal visitors always see the live city clock. */
   hour?: number;
+}
+
+export interface RoomRequest {
+  id: string;
+  seatId: string;
+  role: string;
+  name: string;
+  status: string;
+  mine: boolean;
 }
 
 const LOOK_KEY = 'wm_city_look';
@@ -57,6 +72,8 @@ interface Npc {
   r: number;
   say?: string[];
   next: number;
+  /** Standing still to talk with a neighbour. */
+  paused?: boolean;
 }
 
 const TIPS = [
@@ -68,7 +85,7 @@ const TIPS = [
   'Walk into the glowing portals to visit yesterday’s city.',
 ];
 
-export default function CityGame({ stores, viewer, start, day, today, prevDay, nextDay, myStores, hour }: CityProps) {
+export default function CityGame({ stores, viewer, start, startSeat, startAt, siteUrl, day, today, prevDay, nextDay, myStores, hour }: CityProps) {
   const router = useRouter();
   const mount = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
@@ -87,8 +104,11 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
   const [locks, setLocks] = useState<Record<string, boolean>>({});
   const [lockBusy, setLockBusy] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  const [roomReq, setRoomReq] = useState<{ pending: RoomRequest[]; mine: RoomRequest[]; isOwner: boolean; approveSeats: boolean }>({ pending: [], mine: [], isOwner: false, approveSeats: false });
+  const [shareOpen, setShareOpen] = useState(false);
+  const [deciding, setDeciding] = useState<string | null>(null);
 
-  const api = useRef<{ interact(): void; teleport(i: number): void; setLook(l: AvatarLook): void; wave(): void; exit(): void; say(t: string): void; setLocked(id: string, v: boolean): void; leaveIfLocked(id: string): void } | null>(null);
+  const api = useRef<{ interact(): void; teleport(i: number): void; setLook(l: AvatarLook): void; wave(): void; exit(): void; say(t: string): void; setLocked(id: string, v: boolean): void; leaveIfLocked(id: string): void; where(): { x: number; z: number; inside: boolean }; setRequests(list: RoomRequest[]): void; refreshRoom(next: CityStore): void } | null>(null);
   const modal = useRef(false);
   modal.current = dialog !== null || panel === 'avatar' || panel === 'directory' || panel === 'help';
   const chatCtl = useRef({ open: () => {} });
@@ -182,7 +202,8 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
 
     // ---- the player ----
     let playerLook = look;
-    let player: Character = createCharacter(playerLook, viewer?.name ?? 'You');
+    const titleOf = (o: OutfitKey): string | undefined => (o === 'casual' ? undefined : OUTFIT_LABEL[o]);
+    let player: Character = createCharacter(playerLook, viewer?.name ?? 'You', titleOf(playerLook.outfit), '#e8553d', true);
     scene.add(player.group);
     const pos = new THREE.Vector3(0, 0, 9.5);
     let heading = Math.PI;
@@ -197,7 +218,7 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
     // ---- people of the city ----
     const npcs: Npc[] = [];
     const addNpc = (lookSeed: string, outfit: OutfitKey, label: string | undefined, info: NpcInfo, mode: Npc['mode'], x: number, z: number, o: Partial<Npc> = {}) => {
-      const ch = createCharacter({ ...lookFor(lookSeed), outfit }, label);
+      const ch = createCharacter({ ...lookFor(lookSeed), outfit }, label, titleOf(outfit), '#3b5bdb');
       ch.group.position.set(x, 0, z);
       scene.add(ch.group);
       npcs.push({ ch, info, mode, speed: 1.2, to: new THREE.Vector3(x, 0, z), z0: z, a: 0, r: 9.6, next: 3 + Math.random() * 5, ...o });
@@ -250,6 +271,107 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
       addNpc(h?.handle ?? `neighbour-${day}-${i}`, outfit, h ? `@${h.handle}` : undefined, info, 'walk', (Math.random() - 0.5) * (ext.maxX - ext.minX) * 0.8, z0, { z0, speed: 1.1 + Math.random() * 0.6 });
     }
 
+    // ---- the people of the city talk to each other ----
+    const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
+    const timers: { t: number; fn: () => void }[] = [];
+    const later = (sec: number, fn: () => void) => timers.push({ t: sec, fn });
+    const shorten = (x: string, n = 70) => (x.length > n ? `${x.slice(0, n - 1)}…` : x);
+    const script = (): string[] => {
+      const open = list.filter((x) => x.state === 'open');
+      const st = open.length ? pick(open) : null;
+      const seat = st ? pick(st.seats.filter((x) => x.status === 'open').concat(st.seats.slice(0, 1))) : null;
+      const out: string[][] = [
+        ['Morning! Seen the new tables today?', 'Plenty. I want one with a clear question.', 'Same. A clear question makes a better review.', 'Exactly. Good luck out there!'],
+        ['Are you taking a seat today?', 'Maybe. Which role pays best?', 'Depends on the table. Check the boards inside.', 'Good idea. I will look around.'],
+        ['Did you see the moth statue glow last night?', 'Every night! Like a lighthouse.', 'And the blimp knows the date.', 'Clever moth.'],
+        ['I just got my take approved!', 'Congratulations! How long did it take?', 'One evening. Evidence made it easy.', 'Nice. Lunch is on you then.'],
+      ];
+      if (st && seat) {
+        const role = ROLES[seat.role]?.name ?? seat.role;
+        out.push([`${st.name} needs a ${role}.`, 'Really? What do they pay?', `${money(seat.cents)} for the take.`, 'I will go and have a look!']);
+        out.push([`Have you been inside ${st.name}?`, 'Not yet. What are they asking?', `“${shorten(st.question || st.tagline || st.name)}”`, 'Interesting. Let me think about it.']);
+      }
+      return pick(out);
+    };
+    let talk: { a: Npc; b: Npc; phase: 'meet' | 'chat'; lines: string[]; i: number; wait: number; age: number } | null = null;
+    let talkCool = 5;
+    const staff = { next: 14 };
+    const endTalk = () => {
+      if (!talk) return;
+      talk.a.paused = false;
+      talk.b.to.set(ext.minX + 10 + Math.random() * (ext.maxX - ext.minX - 20), 0, talk.b.z0);
+      talk = null;
+      talkCool = 12 + Math.random() * 12;
+    };
+    const tickTalk = (dt: number) => {
+      for (let i = timers.length - 1; i >= 0; i--) {
+        timers[i].t -= dt;
+        if (timers[i].t <= 0) timers.splice(i, 1)[0].fn();
+      }
+      const near = (n: Npc, r: number) => Math.hypot(n.ch.group.position.x - pos.x, n.ch.group.position.z - pos.z) < r;
+      // the two support staff chat behind their booth
+      staff.next -= dt;
+      if (staff.next < 0) {
+        staff.next = 20 + Math.random() * 14;
+        if (near(npcs[0], 30)) {
+          const [l1, l2] = pick([
+            ['Anyone asking about payouts today?', 'Two so far. Both sorted in a minute.'],
+            ['Did you restock the tea?', 'Always. And the moth snacks.'],
+            ['Quiet morning at the desk.', 'Enjoy it. Midday rush is coming!'],
+            ['A new client asked how seats work.', 'The How it works page is the best answer.'],
+          ]);
+          npcs[0].ch.say(l1, 4);
+          later(3.6, () => npcs[1].ch.say(l2, 4));
+        }
+      }
+      if (!talk) {
+        talkCool -= dt;
+        if (talkCool < 0) {
+          talkCool = 4;
+          const c = npcs.filter((n) => n.mode === 'walk' && n.ch.group.visible && near(n, 38));
+          if (c.length >= 2) {
+            const a = pick(c);
+            const b = pick(c.filter((x) => x !== a));
+            a.paused = true;
+            talk = { a, b, phase: 'meet', lines: script(), i: 0, wait: 0.4, age: 0 };
+          }
+        }
+        return;
+      }
+      const { a, b } = talk;
+      talk.age += dt;
+      const pa = a.ch.group.position;
+      const pb = b.ch.group.position;
+      a.ch.update(dt, 0);
+      if (talk.phase === 'meet') {
+        const tx = pa.x + 1.5;
+        const dx = tx - pb.x;
+        const dz = pa.z - pb.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.3) talk.phase = 'chat';
+        else {
+          pb.x += (dx / d) * 1.7 * dt;
+          pb.z += (dz / d) * 1.7 * dt;
+          b.ch.group.rotation.y = Math.atan2(dx, dz);
+          b.ch.update(dt, 1.7);
+        }
+        if (talk.age > 30 || !near(a, 60)) endTalk();
+      } else {
+        a.ch.faceTowards(pb.x, pb.z);
+        b.ch.faceTowards(pa.x, pa.z);
+        b.ch.update(dt, 0);
+        talk.wait -= dt;
+        if (talk.wait <= 0) {
+          if (talk.i >= talk.lines.length) endTalk();
+          else {
+            (talk.i % 2 ? b : a).ch.say(talk.lines[talk.i], 3.6);
+            talk.i++;
+            talk.wait = 3.8;
+          }
+        }
+      }
+    };
+
     const placeAt = (i: number) => {
       const s = slots[i];
       if (!s) return;
@@ -259,7 +381,14 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
     };
     const si = start ? list.findIndex((s) => s.slug === start) : -1;
     if (si >= 0) placeAt(si);
-    else {
+    else if (startAt) {
+      // a shared place: land there, a little way from any building
+      pos.set(startAt.x, 0, startAt.z);
+      const r = resolve(pos.x, pos.z, 0.42, boxes);
+      pos.set(r.x, 0, r.z);
+      heading = Math.PI;
+      yaw = 0;
+    } else {
       pos.set(0, 0, 9.5);
       heading = Math.PI;
       yaw = 0;
@@ -310,7 +439,7 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
     const pm = (e: PointerEvent) => {
       if (!dragging) return;
       yaw -= (e.clientX - lastX) * 0.006;
-      pitch = Math.max(0.15, Math.min(1.35, pitch + (e.clientY - lastY) * 0.005));
+      pitch = Math.max(-0.5, Math.min(1.45, pitch + (e.clientY - lastY) * 0.005));
       lastX = e.clientX;
       lastY = e.clientY;
     };
@@ -365,7 +494,7 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
         knob?.firstElementChild?.setAttribute('style', `transform:translate(${dx * k * 28}px,${dy * k * 28}px)`);
       } else if (e.pointerId === lookId) {
         yaw -= (e.clientX - tx) * 0.008;
-        pitch = Math.max(0.15, Math.min(1.35, pitch + (e.clientY - ty) * 0.006));
+        pitch = Math.max(-0.5, Math.min(1.45, pitch + (e.clientY - ty) * 0.006));
         tx = e.clientX;
         ty = e.clientY;
       }
@@ -452,6 +581,7 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
         const st = list[i];
         interior?.group.removeFromParent();
         interior?.dispose();
+        endTalk();
         interior = buildInterior(st);
         scene.add(interior.group);
         world.group.visible = false;
@@ -461,8 +591,8 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
         pos.copy(interior.spawn);
         heading = Math.PI;
         yaw = 0;
-        pitch = window.innerWidth < 700 ? 1.0 : 0.62;
-        dist = window.innerWidth < 700 ? 9 : 5.5;
+        pitch = window.innerWidth < 700 ? 0.35 : 0.1;
+        dist = window.innerWidth < 700 ? 9 : 6.5;
         interiorSky();
         setInside(i);
         setPanel(null);
@@ -519,12 +649,15 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
         const r = player.group.rotation.y;
         scene.remove(player.group);
         player.dispose();
-        player = createCharacter(l, viewer?.name ?? 'You');
+        player = createCharacter(l, viewer?.name ?? 'You', titleOf(l.outfit), '#e8553d', true);
         player.group.position.copy(p);
         player.group.rotation.y = r;
         scene.add(player.group);
       },
       wave: () => player.wave(),
+      where: () => ({ x: pos.x, z: pos.z, inside: where === 'inside' }),
+      setRequests: (l) => interior?.setRequests(l),
+      refreshRoom: (n) => interior?.refresh(n),
       say: (t) => player.say(t, 6),
       setLocked: (id, v) => world.setLocked(id, v),
       leaveIfLocked: (id) => {
@@ -534,6 +667,25 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
         }
       },
     };
+
+    // an invitation to a seat: walk into that store and open the seat
+    if (startSeat) {
+      const si2 = list.findIndex((st) => st.seats.some((x) => x.id === startSeat));
+      if (si2 >= 0) {
+        const st = list[si2];
+        if (isLocked(st) && !st.member) say('That store’s door is locked by the client.');
+        else
+          window.setTimeout(() => {
+            if (disposed) return;
+            enter(si2);
+            window.setTimeout(() => {
+              const seat = st.seats.find((x) => x.id === startSeat);
+              if (seat && !disposed) setDialog({ kind: 'seat', seat });
+            }, 700);
+          }, 1200);
+      }
+    }
+    if (startSeat || startAt) setPanel(null);
 
     // ---- size, minimap ----
     const resize = () => {
@@ -643,6 +795,7 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
           const p = n.ch.group.position;
           const far = Math.hypot(p.x - pos.x, p.z - pos.z) > (mobile ? 60 : 95);
           n.ch.group.visible = !far;
+          if (talk && (n === talk.a || n === talk.b)) continue;
           if (far && n.mode === 'walk') continue;
           if (n.mode === 'patrol') {
             n.a += (n.speed / n.r) * dt;
@@ -673,6 +826,7 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
             }
           }
         }
+        tickTalk(dt);
       } else if (interior) {
         const b = interior.bounds;
         pos.x = Math.max(b.minX, Math.min(b.maxX, pos.x));
@@ -702,7 +856,7 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
       // camera
       const cd = where === 'inside' ? Math.min(dist, 9) : dist;
       const cp = Math.cos(pitch);
-      camera.position.set(pos.x + Math.sin(yaw) * cp * cd, 1.4 + Math.sin(pitch) * cd, pos.z + Math.cos(yaw) * cp * cd);
+      camera.position.set(pos.x + Math.sin(yaw) * cp * cd, Math.max(0.55, 1.4 + Math.sin(pitch) * cd), pos.z + Math.cos(yaw) * cp * cd);
       if (where === 'inside' && interior) {
         const b = interior.bounds;
         camera.position.x = Math.max(b.minX, Math.min(b.maxX, camera.position.x));
@@ -714,7 +868,9 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
         camera.fov = fov;
         camera.updateProjectionMatrix();
       }
-      camera.lookAt(pos.x, 1.3, pos.z);
+      // tilting the view below the horizon aims the camera up, so the sky, the skyline and the boards can be seen
+      const hd = Math.max(1.5, Math.hypot(camera.position.x - pos.x, camera.position.z - pos.z));
+      camera.lookAt(pos.x, 1.3 + (where === 'inside' ? 1.1 : 0) + Math.max(0, -pitch) * hd * 1.8, pos.z);
       sun.position.set(pos.x + sky.light[0] * 80, sky.light[1] * 80, pos.z + sky.light[2] * 80);
       sun.target.position.set(pos.x, 0, pos.z);
 
@@ -759,7 +915,7 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
     };
     // the scene is built once per city (day); look changes go through api.setLook
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slots, day, start]);
+  }, [slots, day, start, startSeat, startAt?.x, startAt?.z]);
 
   useEffect(() => {
     api.current?.setLook(look);
@@ -801,6 +957,51 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
     };
   }, [stores]);
 
+  // while inside a store: who is asking for a seat, and how the tasks stand (shown on the boards)
+  const insideId = inside !== null && !stores[inside]?.demo ? stores[inside].id : null;
+  useEffect(() => {
+    if (!insideId) {
+      setRoomReq({ pending: [], mine: [], isOwner: false, approveSeats: false });
+      return;
+    }
+    let alive = true;
+    const run = async () => {
+      try {
+        const r = await fetch(`/api/city/room?product=${encodeURIComponent(insideId)}`, { cache: 'no-store' });
+        const j = (await r.json()) as {
+          ok: boolean;
+          requests?: { pending: RoomRequest[]; mine: RoomRequest[]; isOwner: boolean; approveSeats: boolean };
+          tasks?: { id: string; seatId: string | null; title: string; due: string | null; status: CityStore['tasks'][number]['status'] }[];
+          seats?: { id: string; status: string }[];
+        };
+        if (!alive || !j.ok || !j.requests) return;
+        setRoomReq(j.requests);
+        api.current?.setRequests(j.requests.pending);
+        const base = storesRef.current.find((x) => x.id === insideId);
+        if (base && j.tasks && j.seats) {
+          const known = new Set(['open', 'taken', 'submitted', 'revision', 'approved', 'rejected']);
+          const next: CityStore = {
+            ...base,
+            tasks: j.tasks.map((t) => ({ id: t.id, seatId: t.seatId, title: t.title, due: t.due, status: t.status })),
+            seats: base.seats.map((x) => {
+              const fresh = j.seats!.find((y) => y.id === x.id);
+              return fresh && known.has(fresh.status) ? { ...x, status: fresh.status as CityStore['seats'][number]['status'] } : x;
+            }),
+          };
+          api.current?.refreshRoom(next);
+        }
+      } catch {
+        /* offline */
+      }
+    };
+    run();
+    const id = window.setInterval(run, 5000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, [insideId]);
+
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -833,6 +1034,37 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
       api.current?.setLocked(current.id, r.locked);
       say(r.locked ? 'Door locked. Only you and your team can come in.' : 'Door unlocked.');
     } else say(r.error);
+  };
+  const copyText = async (text: string, what: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      say(`${what} copied. Paste it anywhere to invite someone.`);
+    } catch {
+      window.prompt('Copy this link', text);
+    }
+  };
+  const base = siteUrl.replace(/\/$/, '');
+  const placeLink = () => {
+    const w = api.current?.where();
+    if (!w) return null;
+    return `${base}/city?day=${day}&at=${w.x.toFixed(1)},${w.z.toFixed(1)}`;
+  };
+  const storeLink = (st: CityStore) => `${base}/city?day=${st.day}&store=${encodeURIComponent(st.slug)}`;
+  const shareTarget: CityStore | null = current ?? (prompt?.kind === 'door' ? stores[prompt.store] : null);
+  const toChat = (text: string) => {
+    window.dispatchEvent(new CustomEvent('city-share', { detail: text }));
+    setShareOpen(false);
+    setChatOpen(true);
+  };
+  const decide = async (r: RoomRequest, approve: boolean) => {
+    setDeciding(r.id);
+    const res = await decideRequestAction(r.id, approve);
+    setDeciding(null);
+    if (res.ok) {
+      say(approve ? `${r.name} may now take the seat. The approval lasts 48 hours.` : 'Request declined.');
+      setRoomReq((q) => ({ ...q, pending: q.pending.filter((x) => x.id !== r.id) }));
+      api.current?.setRequests(roomReq.pending.filter((x) => x.id !== r.id));
+    } else say(res.error);
   };
   const filtered = stores.map((s, i) => ({ s, i })).filter(({ s }) => !q.trim() || `${s.name} ${s.category} ${s.tagline}`.toLowerCase().includes(q.trim().toLowerCase()));
   const sky = skyAt(hour ?? cityHour(now));
@@ -893,6 +1125,35 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
               </button>
             </>
           )}
+          <div className="city-share-wrap">
+            <button type="button" className="city-chip" onClick={() => setShareOpen((v) => !v)} aria-expanded={shareOpen} aria-haspopup="menu">
+              🔗 Share
+            </button>
+            {shareOpen ? (
+              <div className="city-share" role="menu">
+                {inside === null ? (
+                  <button type="button" role="menuitem" onClick={() => { const l = placeLink(); if (l) copyText(l, 'Location link'); setShareOpen(false); }}>
+                    📍 Copy link to where I stand
+                  </button>
+                ) : null}
+                {shareTarget ? (
+                  <button type="button" role="menuitem" onClick={() => { copyText(storeLink(shareTarget), 'Store link'); setShareOpen(false); }}>
+                    🏬 Copy link to {shareTarget.name}
+                  </button>
+                ) : null}
+                {inside === null ? (
+                  <button type="button" role="menuitem" onClick={() => { const l = placeLink(); if (l) toChat(l); }}>
+                    💬 Post my location in the chat
+                  </button>
+                ) : shareTarget ? (
+                  <button type="button" role="menuitem" onClick={() => toChat(storeLink(shareTarget))}>
+                    💬 Post this store in the chat
+                  </button>
+                ) : null}
+                <p className="muted">To invite someone to a seat, open the seat and copy its link.</p>
+              </div>
+            ) : null}
+          </div>
           <button type="button" className="city-chip" onClick={() => setPanel(panel === 'avatar' ? null : 'avatar')}>
             Avatar
           </button>
@@ -904,6 +1165,33 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
           </button>
         </div>
       </div>
+
+      {current && !current.demo && (roomReq.isOwner ? roomReq.pending.length : roomReq.mine.length) ? (
+        <div className="city-reqs" role="status" aria-live="polite">
+          {roomReq.isOwner
+            ? roomReq.pending.slice(0, 3).map((r) => (
+                <div key={r.id} className="city-req">
+                  <span>
+                    <b>{r.name}</b> asks for the <b style={{ color: ROLES[r.role as keyof typeof ROLES]?.color }}>{ROLES[r.role as keyof typeof ROLES]?.name ?? r.role}</b> seat
+                  </span>
+                  <button type="button" className="city-req-yes" disabled={deciding === r.id} onClick={() => decide(r, true)}>
+                    Accept
+                  </button>
+                  <button type="button" className="city-req-no" disabled={deciding === r.id} onClick={() => decide(r, false)}>
+                    Decline
+                  </button>
+                </div>
+              ))
+            : roomReq.mine.slice(0, 2).map((r) => (
+                <div key={r.id} className="city-req">
+                  <span>
+                    Your request for the <b>{ROLES[r.role as keyof typeof ROLES]?.name ?? r.role}</b> seat:{' '}
+                    <b>{r.status === 'approved' ? 'approved. Sit down within 48 hours!' : r.status === 'pending' ? 'waiting for the client' : r.status}</b>
+                  </span>
+                </div>
+              ))}
+        </div>
+      ) : null}
 
       <canvas data-minimap width={170} height={170} className="city-map" hidden={inside !== null} aria-label="Map" />
 
@@ -1047,7 +1335,7 @@ export default function CityGame({ stores, viewer, start, day, today, prevDay, n
       {panel === 'avatar' ? <AvatarEditor look={look} setLook={setLook} onClose={() => setPanel(null)} reset={() => setLook(defaultLook)} signedIn={Boolean(viewer)} /> : null}
 
       {dialog?.kind === 'npc' ? <NpcDialog npc={dialog.npc} onClose={() => setDialog(null)} /> : null}
-      {dialog && dialog.kind !== 'npc' && current ? <DealDialog store={current} dialog={dialog} onClose={() => setDialog(null)} locked={currentLocked} onToggleLock={toggleLock} lockBusy={lockBusy} /> : null}
+      {dialog && dialog.kind !== 'npc' && current ? <DealDialog store={current} dialog={dialog} onClose={() => setDialog(null)} locked={currentLocked} onToggleLock={toggleLock} lockBusy={lockBusy} siteUrl={siteUrl} myRequest={dialog.kind === 'seat' ? (roomReq.mine.find((r) => r.seatId === dialog.seat.id && r.status !== 'cancelled' && r.status !== 'declined') ?? null) : null} onShareChat={toChat} /> : null}
     </div>
   );
 }

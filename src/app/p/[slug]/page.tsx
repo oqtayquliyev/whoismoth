@@ -22,6 +22,10 @@ import { creditBalance } from '@/lib/settlement.ts';
 import { proofHost, proofInstructions } from '@/lib/ownership.ts';
 import { autoApproveAt } from '@/lib/takes.ts';
 import { BADGE_REQUIRED_ABOVE_CENTS } from '@/lib/trust.ts';
+import { listTasks, maskTask } from '@/lib/tasks.ts';
+import { requestsFor } from '@/lib/city/requests.ts';
+import { TaskBoard } from '@/components/TaskBoard.tsx';
+import { BrandPanel, RequestRow, AskSeats } from '@/components/BrandPanel.tsx';
 import { Avatar, IconCity, IconExternal, RewardPill, RoleBadge, SeatStatusPill, Tile, shortDate, timeLeft } from '@/components/ui.tsx';
 
 export const dynamic = 'force-dynamic';
@@ -105,6 +109,14 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     terms: { mode: s.mode, evidence: s.evidence_req, criteria: s.criteria, deadline: p.deadline_at },
   }));
 
+  const mySeatId = mySeat?.id ?? null;
+  const tasks = (await listTasks(p.id)).map((t) => {
+    const m = maskTask(t, isOwner || admin || (t.seat_id !== null && t.seat_id === mySeatId));
+    return { id: m.id, title: m.title, details: m.details, due: m.due_at, cents: m.reward_cents, status: m.status, seatId: m.seat_id };
+  });
+  const boardSeats = seats.map((s) => ({ id: s.id, role: s.role, who: s.judge_name }));
+  const reqs = await requestsFor(p.id, user?.id ?? null, admin);
+  const seatReqState = new Map((reqs?.mine ?? []).filter((r) => r.status === 'pending' || r.status === 'approved').map((r) => [r.seatId, r.status]));
   const toDecide = seats.filter((s) => s.status === 'submitted').length;
   const stage = STAGES.find((s) => s.key === p.stage)?.label ?? p.stage;
   const e = env();
@@ -168,6 +180,22 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <p className="muted small" style={{ marginBottom: 8 }}>
               {seats.filter((s) => s.status === 'open').length} of {seats.length} seats open · {p.status === 'open' ? timeLeft(p.deadline_at) : `deadline ${shortDate(p.deadline_at)}`}
             </p>
+            {p.approve_seats && !isOwner && p.status === 'open' && !mySeat ? (
+              <div className="card card-mist stack" style={{ ['--gap' as string]: '10px', marginBottom: 14 }}>
+                <p className="small">
+                  <b>This client approves who sits.</b> Ask for a seat first. When the client says yes you can take it here. You can also ask in the{' '}
+                  <Link className="link" href={`/city?store=${encodeURIComponent(p.slug)}`}>
+                    3D city
+                  </Link>
+                  .
+                </p>
+                <AskSeats
+                  signedIn={Boolean(user)}
+                  loginHref={`/login?next=${encodeURIComponent(back)}`}
+                  seats={seats.filter((x) => x.status === 'open').map((x) => ({ id: x.id, name: ROLES[x.role].name, cents: x.reward_cents, status: (seatReqState.get(x.id) as 'pending' | 'approved' | undefined) ?? 'none' }))}
+                />
+              </div>
+            ) : null}
             <ProductTable seats={tableSeats} claim={claimSeatAction} back={back} funded={funded} blocked={blocked} productName={p.name} preselect={sp.invite} centerSub={money(p.reward_pool_cents)} />
           </section>
 
@@ -197,6 +225,18 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             </div>
             {p.anonymous && !isOwner && !admin ? <p className="tiny muted" style={{ marginTop: 10 }}>The creator chose to keep participant names private.</p> : null}
           </section>
+
+          {isOwner || tasks.length ? (
+            <section id="tasks" aria-labelledby="tasks-title" style={{ scrollMarginTop: 80 }}>
+              <h2 id="tasks-title" className="h2" style={{ marginBottom: 6 }}>
+                Tasks
+              </h2>
+              <p className="muted small" style={{ marginBottom: 12 }}>
+                {isOwner ? 'The five seats are the funded jobs. Add more tasks here whenever the work grows, hand them to a seat and set the payment now or later.' : 'More work the client has lined up at this table.'}
+              </p>
+              <TaskBoard productId={p.id} back={back} canManage={isOwner || admin} seats={boardSeats} tasks={tasks} mySeatId={mySeatId} />
+            </section>
+          ) : null}
 
           <section aria-labelledby="seats-title">
             <div className="row spread" style={{ marginBottom: 14 }}>
@@ -317,6 +357,17 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                   </ul>
                 </details>
               ) : null}
+              {reqs && reqs.pending.length ? (
+                <div className="stack" style={{ ['--gap' as string]: '8px' }}>
+                  <span className="label small">Seat requests ({reqs.pending.length})</span>
+                  <ul className="stack" style={{ ['--gap' as string]: '8px', margin: 0, padding: 0 }}>
+                    {reqs.pending.map((r) => (
+                      <RequestRow key={r.id} id={r.id} who={r.name} role={ROLES[r.role].name} ago={r.at.slice(0, 16).replace('T', ' ') + ' UTC'} />
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              <BrandPanel productId={p.id} back={back} logoUrl={p.logo_id ? `/api/uploads/${p.logo_id}` : null} color={p.brand_color} approveSeats={Boolean(p.approve_seats)} />
               <Link className="btn btn-sm btn-ghost" href={`/submit?from=${p.slug}`}>Duplicate this table</Link>
               <div className="stack" style={{ ['--gap' as string]: '8px' }}>
                 <span className="label small">Invite someone to a seat</span>

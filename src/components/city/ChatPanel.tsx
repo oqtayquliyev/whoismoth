@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { sendChatAction } from '@/app/actions/city.ts';
-import { CHAT_MAX } from '@/lib/city/chat-filter.ts';
+import { CHAT_MAX, cityLinks } from '@/lib/city/chat-filter.ts';
 
 interface Msg {
   id: string;
@@ -22,6 +22,28 @@ export interface RoomInfo {
   locked: boolean;
 }
 
+/** A message with the site's own place links shown as buttons that take you there. */
+function Body({ text }: { text: string }) {
+  const host = typeof window !== 'undefined' ? window.location.host : null;
+  const links = cityLinks(text, host);
+  if (!links.length) return <>{text}</>;
+  const out: React.ReactNode[] = [];
+  let at = 0;
+  links.forEach((l, i) => {
+    if (l.start > at) out.push(text.slice(at, l.start));
+    const q = new URLSearchParams(l.href.split('?')[1] ?? '');
+    const label = q.has('seat') ? '💺 Go to the seat' : q.has('store') ? '🏬 Go to the store' : '📍 Go there';
+    out.push(
+      <Link key={i} href={l.href} className="city-link">
+        {label}
+      </Link>,
+    );
+    at = l.end;
+  });
+  if (at < text.length) out.push(text.slice(at));
+  return <>{out}</>;
+}
+
 export function ChatPanel({ day, room, signedIn, open, onOpen, onClose, onSaid }: { day: string; room: RoomInfo | null; signedIn: boolean; open: boolean; onOpen: () => void; onClose: () => void; onSaid: (text: string) => void }) {
   const [tab, setTab] = useState<'city' | 'room'>('city');
   const channel = tab === 'room' && room ? `room:${room.productId}` : `city:${day}`;
@@ -35,6 +57,19 @@ export function ChatPanel({ day, room, signedIn, open, onOpen, onClose, onSaid }
   const list = useRef<HTMLDivElement>(null);
   const openRef = useRef(open);
   openRef.current = open;
+
+  // "Share" in the city menu drops a place link into the message box
+  useEffect(() => {
+    const on = (e: Event) => {
+      const t = (e as CustomEvent<string>).detail;
+      if (typeof t === 'string') {
+        setText((cur) => `${cur ? `${cur} ` : ''}${t}`.slice(0, CHAT_MAX));
+        window.setTimeout(() => document.getElementById('city-chat-input')?.focus(), 80);
+      }
+    };
+    window.addEventListener('city-share', on);
+    return () => window.removeEventListener('city-share', on);
+  }, []);
 
   // entering a store switches to its room, leaving goes back to the city
   useEffect(() => {
@@ -127,7 +162,7 @@ export function ChatPanel({ day, room, signedIn, open, onOpen, onClose, onSaid }
         {!shown.length && !err ? <p className="muted">{tab === 'room' ? 'Only people in this store see this chat.' : 'Say hello to the city. Be kind: no links, contacts or off-platform deals.'}</p> : null}
         {shown.map((m) => (
           <p key={m.id} className={m.mine ? 'mine' : undefined}>
-            <b>{m.handle ? <Link href={`/u/${m.handle}`}>{m.name}</Link> : m.name}</b> {m.body}
+            <b>{m.handle ? <Link href={`/u/${m.handle}`}>{m.name}</Link> : m.name}</b> <Body text={m.body} />
           </p>
         ))}
       </div>

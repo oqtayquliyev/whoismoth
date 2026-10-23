@@ -15,6 +15,16 @@ export interface CitySeat {
   mode: string;
   evidence: string;
   criteria: string;
+  /** When a taken seat's hold ends (the person has until then to hand in a take). */
+  holdEnds: string | null;
+}
+
+export interface CityTask {
+  id: string;
+  seatId: string | null;
+  title: string;
+  due: string | null;
+  status: 'todo' | 'doing' | 'review' | 'done';
 }
 
 import type { OutfitKey } from './outfits.ts';
@@ -39,8 +49,19 @@ export interface CityStore {
   locked: boolean;
   /** The viewer is the client or sits at this table. */
   member: boolean;
-  /** Same-origin image used on the shop sign, when the client uploaded one. */
+  /** Same-origin image used for the logo, when the client uploaded one. Otherwise a mark is drawn from the name. */
   logoUrl: string | null;
+  /** The client's brand colour (#rrggbb) or '' to pick one from the name. */
+  brand: string;
+  /** People ask the client before they sit. */
+  approveSeats: boolean;
+  stage: string;
+  audience: string;
+  /** Host of the product's website, for the board. */
+  host: string;
+  /** A short description for the main board. */
+  brief: string;
+  tasks: CityTask[];
   /** An example store shown while the city is still young. It links to the example page and cannot be claimed. */
   demo: boolean;
   seats: CitySeat[];
@@ -48,12 +69,14 @@ export interface CityStore {
 
 export interface AvatarLook {
   skin: number;
-  hairStyle: 'short' | 'long' | 'bun' | 'curly' | 'bald' | 'cap';
+  hairStyle: 'short' | 'long' | 'bun' | 'curly' | 'bald' | 'cap' | 'bob' | 'ponytail' | 'afro';
   hair: number;
   top: number;
   bottom: number;
   shoes: number;
   accessory: 'none' | 'glasses' | 'headphones' | 'scarf';
+  /** Body shape: 0 slender, 1 regular, 2 broad. */
+  build: number;
   /** A work outfit. 'casual' uses the colours above. */
   outfit: OutfitKey;
 }

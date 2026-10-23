@@ -1,5 +1,5 @@
 // The street scene, in a bright toy-city style: saturated colours, rounded shapes, brick sidewalks with orange bike
-// lanes, parks, palm trees on the beach, cars on the roads, a blimp with the date and a big moth statue on the plaza.
+// lanes, parks, palm trees on the beach, a blimp with the date and a big moth statue on the plaza.
 // Heavy parts are instanced or merged, and stores are built only when you get near them (streaming), so a city with
 // ninety-six stores costs about the same to draw as one with a dozen.
 import * as THREE from 'three';
@@ -11,7 +11,7 @@ import { rng } from '@/lib/city/look.ts';
 import { makeLabel } from './character.ts';
 import { createMoth, type Moth } from './moth.ts';
 import { buildStore, type BuiltStore } from './buildings.ts';
-import { Kit, mat, windowMaterial, setWindowGlow, disposeGroup, disposeMaterials } from './kit.ts';
+import { Kit, mat, curtainMaterial, setWindowGlow, disposeGroup, disposeMaterials } from './kit.ts';
 
 export interface PortalSpot {
   x: number;
@@ -78,18 +78,6 @@ function tint(geo: THREE.BufferGeometry, hex: string): THREE.BufferGeometry {
 function moved(geo: THREE.BufferGeometry, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1): THREE.BufferGeometry {
   geo.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz)));
   return geo;
-}
-
-function carGeometry(): THREE.BufferGeometry {
-  const parts = [
-    tint(moved(new THREE.BoxGeometry(1.9, 0.6, 4.3), 0, 0.62, 0), '#ffffff'),
-    tint(moved(new THREE.BoxGeometry(1.6, 0.55, 2.2), 0, 1.15, -0.2), '#35404f'),
-    tint(moved(new THREE.BoxGeometry(1.7, 0.08, 2.3), 0, 1.45, -0.2), '#ffffff'),
-  ];
-  for (const sx of [-1, 1]) for (const sz of [-1.35, 1.35]) parts.push(tint(moved(new THREE.CylinderGeometry(0.38, 0.38, 0.3, 12).rotateZ(Math.PI / 2), sx * 0.95, 0.38, sz), '#1c1c22'));
-  const g = mergeGeometries(parts, false)!;
-  parts.forEach((p) => p.dispose());
-  return g;
 }
 
 export interface WorldOptions {
@@ -275,11 +263,11 @@ export function buildWorld(o: WorldOptions): World {
     treeSpots.push({ x: Math.cos(a) * (PLAZA_HALF - 1.8), z: Math.sin(a) * (PLAZA_HALF - 1.8), s: 0.9 });
   }
   const trunkI = instanced(own(new THREE.CylinderGeometry(0.16, 0.24, 1.8, 7)), mat('#8a5a38', 0.9), treeSpots.length);
-  const crownA = instanced(own(new THREE.SphereGeometry(1.25, 10, 8)), new THREE.MeshStandardMaterial({ roughness: 0.8 }), treeSpots.length);
-  const crownB = instanced(own(new THREE.SphereGeometry(0.95, 10, 8)), new THREE.MeshStandardMaterial({ roughness: 0.8 }), treeSpots.length);
+  const crownA = instanced(own(new THREE.SphereGeometry(1.6, 12, 9)), new THREE.MeshStandardMaterial({ roughness: 0.8 }), treeSpots.length);
+  const crownB = instanced(own(new THREE.SphereGeometry(1.15, 12, 9)), new THREE.MeshStandardMaterial({ roughness: 0.8 }), treeSpots.length);
   own(crownA.material as THREE.Material);
   own(crownB.material as THREE.Material);
-  const greens = ['#4fcf5a', '#35b84e', '#7bdc3c', '#a7e23a', '#2fa85b'].map((c) => new THREE.Color(c));
+  const greens = ['#b6e03a', '#9ad93a', '#c9ea4a', '#7fcf3c', '#a8dc3a'].map((c) => new THREE.Color(c));
   const mx = new THREE.Matrix4();
   treeSpots.forEach((t, i) => {
     mx.compose(new THREE.Vector3(t.x, 0.9 * t.s, t.z), new THREE.Quaternion(), new THREE.Vector3(t.s, t.s, t.s));
@@ -331,8 +319,59 @@ export function buildWorld(o: WorldOptions): World {
   });
   root.add(palmTrunk, leafI);
 
+  // ---------- green hills and a white bridge over the bay ----------
+  const hillMat = mat('#8fd04a', 1);
+  const hillDark = mat('#6fb83e', 1);
+  for (let i = 0; i < 9; i++) {
+    const hx = ext.minX - 60 + (i / 8) * (ext.maxX - ext.minX + 120);
+    const hs = 28 + rand() * 30;
+    const hill = new THREE.Mesh(own(new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2)), i % 2 ? hillMat : hillDark);
+    hill.scale.set(hs * 1.6, hs * 0.55, hs);
+    hill.position.set(hx, -0.5, seaZ - 70 - rand() * 40);
+    root.add(hill);
+  }
+  const bridgeKit = new Kit();
+  const bz = seaZ - 40;
+  bridgeKit.box(GX * 0.7, 0.9, 5, mat('#f1f4f8', 0.6), midX, 6, bz, 0.1);
+  bridgeKit.box(GX * 0.7, 0.35, 0.35, mat('#d8dee6', 0.6), midX, 7.3, bz - 2.3, 0.05);
+  bridgeKit.box(GX * 0.7, 0.35, 0.35, mat('#d8dee6', 0.6), midX, 7.3, bz + 2.3, 0.05);
+  for (let x = -GX * 0.35; x <= GX * 0.35; x += 60) {
+    bridgeKit.box(2.4, 40, 2.4, mat('#f1f4f8', 0.6), midX + x, 17, bz, 0.1);
+    for (const sx of [-1, 1]) for (let k = 1; k <= 5; k++) bridgeKit.cyl(0.07, 0.07, k * 10.5, mat('#e8edf3'), midX + x + sx * k * 5, 6.5 + 20 - k * 4.6, bz, 4, 0, 0, sx * -Math.atan2(k * 5, 30));
+  }
+  root.add(bridgeKit.build());
+
+  // ---------- power poles and wires along the avenues ----------
+  const polesKit = new Kit();
+  const wireMat = mat('#2b2f36', 0.8);
+  for (let a = 0; a < avenues; a++) {
+    const z = aZ(a) + ROAD_HALF + 3.4;
+    const xs: number[] = [];
+    for (let x = ext.minX + 10; x < ext.maxX; x += 34) if (Math.abs(x) > PLAZA_HALF + 6) xs.push(x);
+    xs.forEach((x, i) => {
+      polesKit.cyl(0.14, 0.2, 9, mat('#7a5a3c', 0.9), x, 4.5, z, 6);
+      polesKit.box(3.2, 0.16, 0.16, mat('#6b4d33', 0.9), x, 8.3, z, 0.02);
+      polesKit.box(2.2, 0.12, 0.12, mat('#6b4d33', 0.9), x, 7.4, z, 0.02);
+      const nx = xs[i + 1];
+      if (nx === undefined) return;
+      for (const [dy, dz] of [[8.3, -1.4], [8.3, 1.4], [7.4, -1], [7.4, 1]] as const) {
+        const len = nx - x;
+        const sag = polesKit;
+        for (let k = 0; k < 6; k++) {
+          const t0 = k / 6;
+          const t1 = (k + 1) / 6;
+          const y0 = dy - Math.sin(Math.PI * t0) * 0.9;
+          const y1 = dy - Math.sin(Math.PI * t1) * 0.9;
+          const segL = Math.hypot(len / 6, y1 - y0);
+          sag.add(new THREE.BoxGeometry(segL, 0.04, 0.04), wireMat, x + len * (t0 + t1) / 2, (y0 + y1) / 2, z + dz, 0, 0, Math.atan2(y1 - y0, len / 6));
+        }
+      }
+    });
+  }
+  root.add(polesKit.build());
+
   // ---------- skyline behind the city (instanced) ----------
-  const skyW = windowMaterial('#cfe3ff');
+  const skyW = curtainMaterial();
   const towers: { x: number; z: number; w: number; h: number; d: number }[] = [];
   for (let i = 0; i < (mobile ? 40 : 90); i++) {
     const side = rand();
@@ -348,39 +387,19 @@ export function buildWorld(o: WorldOptions): World {
       x = ext.minX - 60 + rand() * (ext.maxX - ext.minX + 120);
       z = ext.maxZ + 40 + rand() * 80;
     }
-    towers.push({ x, z, w: 9 + rand() * 12, h: 16 + rand() * 46, d: 9 + rand() * 12 });
+    towers.push({ x, z, w: 9 + rand() * 12, h: 22 + rand() * 58, d: 9 + rand() * 12 });
   }
   const towerGeo = own(new THREE.BoxGeometry(1, 1, 1));
   const uv = towerGeo.attributes.uv as THREE.BufferAttribute;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i) * 10);
   const skyline = instanced(towerGeo, skyW, towers.length);
-  const towerCols = ['#ffd9b3', '#bfe0ff', '#ffc2d6', '#c8f0d0', '#e3d3ff', '#fff0a8'].map((c) => new THREE.Color(c));
+  const towerCols = ['#ffffff', '#dff0ff', '#c9e6ff', '#e8f4ff', '#cfeaf5', '#f2f8ff'].map((c) => new THREE.Color(c));
   towers.forEach((t, i) => {
     skyline.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.h / 2, t.z), new THREE.Quaternion(), new THREE.Vector3(t.w, t.h, t.d)));
     skyline.setColorAt(i, towerCols[i % towerCols.length]);
   });
   skyline.castShadow = false;
   root.add(skyline);
-
-  // ---------- cars (instanced, vertex-coloured) ----------
-  const carGeo = own(carGeometry());
-  const carMat = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 }));
-  const carsN = mobile ? 14 : 34;
-  const carI = instanced(carGeo, carMat, carsN);
-  carI.castShadow = true;
-  const carColors = ['#ff5a4a', '#ffd84a', '#3a8dff', '#38c76a', '#ff8ad0', '#ffffff', '#ff9a2e', '#9b6bff', '#2fc4b2'];
-  const cars = Array.from({ length: carsN }, (_, i) => {
-    const a = Math.floor(rand() * avenues);
-    const dir = i % 2 ? 1 : -1;
-    const lane = dir > 0 ? 2.6 : -2.6;
-    const special = i === 0 ? 'police' : i === 1 ? 'bus' : i === 2 ? 'ambulance' : 'car';
-    return { x: ext.minX + rand() * (ext.maxX - ext.minX), z: aZ(a) + lane, dir, v: 0, top: 6 + rand() * 4, kind: special };
-  });
-  cars.forEach((c, i) => {
-    const col = c.kind === 'police' ? '#3a6aff' : c.kind === 'bus' ? '#ffcc1a' : c.kind === 'ambulance' ? '#ffffff' : carColors[i % carColors.length];
-    carI.setColorAt(i, new THREE.Color(col));
-  });
-  root.add(carI);
 
   // ---------- sky: dome, stars, sun, moon, clouds, blimp with the date ----------
   const skyUniforms = { top: { value: new THREE.Color('#3a9bf0') }, horizon: { value: new THREE.Color('#c4e8ff') } };
@@ -415,19 +434,26 @@ export function buildWorld(o: WorldOptions): World {
   const sunDisc = new THREE.Mesh(own(new THREE.CircleGeometry(34, 24)), own(new THREE.MeshBasicMaterial({ color: '#fff3c4', fog: false, depthWrite: false })));
   const moonDisc = new THREE.Mesh(own(new THREE.CircleGeometry(24, 24)), own(new THREE.MeshBasicMaterial({ color: '#f1f1ff', fog: false, depthWrite: false })));
   root.add(sunDisc, moonDisc);
-  const cloudMat = own(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, opacity: 0.95 }));
+  const cloudMat = own(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, opacity: 0.97, emissive: '#dfeeff', emissiveIntensity: 0.35 }));
+  const cloudShade = own(new THREE.MeshStandardMaterial({ color: '#eaf3fc', roughness: 1, transparent: true, opacity: 0.97, emissive: '#bcd6ee', emissiveIntensity: 0.4 }));
   const clouds: THREE.Group[] = [];
-  const puff = own(new THREE.SphereGeometry(1, 10, 8));
-  for (let i = 0; i < (mobile ? 6 : 12); i++) {
+  const puff = own(new THREE.SphereGeometry(1, 12, 9));
+  for (let i = 0; i < (mobile ? 8 : 16); i++) {
     const c = new THREE.Group();
-    for (let k = 0; k < 4; k++) {
-      const m = new THREE.Mesh(puff, cloudMat);
-      const s = 3.5 + rand() * 3;
-      m.scale.set(s, s * 0.6, s);
-      m.position.set(k * 4 - 6, rand() * 1.5, rand() * 3);
-      c.add(m);
+    const n = 7 + Math.floor(rand() * 5);
+    for (let k = 0; k < n; k++) {
+      const base = new THREE.Mesh(puff, cloudShade);
+      const top = new THREE.Mesh(puff, cloudMat);
+      const s = 5 + rand() * 6 - Math.abs(k - n / 2) * 0.35;
+      const px = (k - n / 2) * 5.2 + rand() * 2;
+      const py = rand() * 3 + (s > 7 ? 2 : 0);
+      base.scale.set(s, s * 0.62, s * 0.9);
+      base.position.set(px, py - 0.9, rand() * 3);
+      top.scale.set(s * 0.95, s * 0.62, s * 0.85);
+      top.position.set(px, py + 0.5, rand() * 3);
+      c.add(base, top);
     }
-    c.position.set(ext.minX - 80 + rand() * (ext.maxX - ext.minX + 160), 55 + rand() * 25, ext.minZ - 20 + rand() * (ext.maxZ - ext.minZ + 80));
+    c.position.set(ext.minX - 100 + rand() * (ext.maxX - ext.minX + 200), 60 + rand() * 35, ext.minZ - 60 + rand() * (ext.maxZ - ext.minZ + 140));
     clouds.push(c);
     root.add(c);
   }
@@ -486,6 +512,7 @@ export function buildWorld(o: WorldOptions): World {
   const build = (i: number) => {
     const b = buildStore(o.stores[i], slots[i]);
     stores[i] = b;
+    b.setNight(skyNight);
     root.add(b.group);
     b.spin.forEach((s) => spinners.add(s));
   };
@@ -534,6 +561,7 @@ export function buildWorld(o: WorldOptions): World {
       // a couple of stores per frame at most, nearest first
       for (let n = 0; n < 2 && wantBuilt.length; n++) build(wantBuilt.shift()!);
       for (const s of spinners) s.rotation.y += dt * 0.6;
+      for (const b of stores) b?.tick(t);
       statue.update(t);
       statue.group.rotation.y = Math.sin(t * 0.25) * 0.6;
       statue.group.position.y = 7.2 + Math.sin(t * 1.2) * 0.2;
@@ -552,30 +580,6 @@ export function buildWorld(o: WorldOptions): World {
       const ba = t * 0.035;
       blimp.position.set(Math.cos(ba) * 62, 40, Math.sin(ba) * 62);
       blimp.rotation.y = -ba - Math.PI / 2 + Math.PI;
-      // cars: drive, and stop for people on the road
-      const q = new THREE.Quaternion();
-      const e = new THREE.Euler();
-      cars.forEach((c, i) => {
-        let target = c.top * (c.kind === 'bus' ? 0.7 : 1);
-        const ahead = (player.x - c.x) * c.dir;
-        if (Math.abs(player.z - c.z) < 2.2 && ahead > 0 && ahead < 9) target = 0;
-        for (const o2 of cars) {
-          if (o2 === c || o2.z !== c.z || o2.dir !== c.dir) continue;
-          const gap = (o2.x - c.x) * c.dir;
-          if (gap > 0 && gap < 8) target = Math.min(target, o2.v * 0.6);
-        }
-        c.v += (target - c.v) * Math.min(1, dt * 2.5);
-        c.x += c.dir * c.v * dt;
-        if (c.x > ext.maxX + 40) c.x = ext.minX - 40;
-        if (c.x < ext.minX - 40) c.x = ext.maxX + 40;
-        e.set(0, c.dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
-        q.setFromEuler(e);
-        const s = c.kind === 'bus' ? new THREE.Vector3(1.25, 1.5, 2.1) : c.kind === 'ambulance' ? new THREE.Vector3(1.1, 1.25, 1.15) : new THREE.Vector3(1, 1, 1);
-        // cars dip into a tunnel under the plaza instead of driving over the park
-        const dive = Math.max(0, Math.min(3.4, (PLAZA_HALF + 3.5 - Math.abs(c.x)) * 0.9));
-        carI.setMatrixAt(i, mx.compose(new THREE.Vector3(c.x, 0.03 - dive, c.z), q, s));
-      });
-      carI.instanceMatrix.needsUpdate = true;
       // the sky follows the camera
       dome.position.copy(camera.position);
       stars.position.copy(camera.position);
@@ -596,6 +600,7 @@ export function buildWorld(o: WorldOptions): World {
       headMat.emissiveIntensity = 0.3 + sky.night * 2.2;
       statueLight.intensity = sky.night * 120;
       skyNight = sky.night;
+      for (const b of stores) b?.setNight(sky.night);
       const camLike = new THREE.Vector3();
       sunDisc.position.set(sky.sun[0] * 700, sky.sun[1] * 700, sky.sun[2] * 700);
       moonDisc.position.set(sky.moon[0] * 700, sky.moon[1] * 700, sky.moon[2] * 700);

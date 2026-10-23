@@ -1,15 +1,18 @@
-// Inside a store: a warm room, a round table with five chairs, the creator standing by, and a poster with the question.
+// Inside a store: a warm, tall room; a round table with five chairs; the client; a main project board; five role boards
+// (who is hired and how their tasks stand, or "looking for" if the seat is open); a task board and the company logo in 3D.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { CityStore } from '@/lib/city/types.ts';
 import { ROLES, money } from '@/lib/roles.ts';
 import { lookFor } from '@/lib/city/look.ts';
 import { outfitForRole } from '@/lib/city/outfits.ts';
+import { createLogo3D, type Logo3D } from './logo.ts';
 import { createMoth, type Moth } from './moth.ts';
 import { createCharacter, makeLabel, type Character } from './character.ts';
 
-export const ROOM_W = 15;
-export const ROOM_D = 12;
+export const ROOM_W = 22;
+export const ROOM_D = 14;
+export const ROOM_H = 8.6;
 export const INTERIOR_OFFSET = new THREE.Vector3(3000, 0, 0);
 
 const std = (color: string, rough = 0.8) => new THREE.MeshStandardMaterial({ color, roughness: rough });
@@ -34,49 +37,312 @@ export interface Interior {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   /** Circles the player cannot walk through: the table. */
   blockers: { x: number; z: number; r: number }[];
+  /** People who have asked the client for a seat: they stand by the door with a speech bubble. */
+  setRequests(list: { id: string; seatId: string; name: string; role: string }[]): void;
+  /** Fresh tasks / seat statuses (from the polling route) redraw the boards. */
+  refresh(next: CityStore): void;
   update(t: number, dt: number): void;
   dispose(): void;
 }
 
-function poster(question: string, pool: string): THREE.Mesh {
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 640;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#fffaf1';
-  g.fillRect(0, 0, 1024, 640);
-  g.fillStyle = '#e8553d';
-  g.fillRect(0, 0, 1024, 18);
-  g.fillStyle = '#6a6672';
-  g.font = '700 38px Inter, system-ui, sans-serif';
-  g.fillText('THE CLIENT IS ASKING', 56, 100);
-  g.fillStyle = '#1b1a21';
-  g.font = '800 54px Inter, system-ui, sans-serif';
-  const words = question.split(/\s+/);
+function wrapText(g: CanvasRenderingContext2D, text: string, width: number, maxLines: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
   let line = '';
-  let y = 190;
-  let lines = 0;
   for (const w of words) {
-    const test = line ? `${line} ${w}` : w;
-    if (g.measureText(test).width > 910) {
-      g.fillText(line, 56, y);
-      y += 68;
+    const t = line ? `${line} ${w}` : w;
+    if (g.measureText(t).width > width && line) {
+      lines.push(line);
       line = w;
-      if (++lines >= 5) break;
-    } else line = test;
+    } else line = t;
   }
-  if (lines < 5) g.fillText(line, 56, y);
-  g.fillStyle = '#58b26a';
-  g.font = '800 46px Inter, system-ui, sans-serif';
-  g.fillText(pool, 56, 590);
+  if (line) lines.push(line);
+  if (lines.length > maxLines) {
+    const kept = lines.slice(0, maxLines);
+    let last = kept[maxLines - 1];
+    while (last.length > 1 && g.measureText(last + '…').width > width) last = last.slice(0, -1);
+    kept[maxLines - 1] = last + '…';
+    return kept;
+  }
+  return lines;
+}
+
+const STATUS_TEXT: Record<string, [string, string]> = {
+  taken: ['WORKING', '#2f7ae5'],
+  submitted: ['HANDED IN', '#8a5cf0'],
+  revision: ['REVISING', '#e08a1a'],
+  approved: ['APPROVED', '#1d9a4a'],
+  rejected: ['NOT ACCEPTED', '#c23a3a'],
+};
+const TASK_MARK: Record<string, [string, string]> = { todo: ['○', '#8a8f99'], doing: ['◐', '#2f7ae5'], review: ['◑', '#8a5cf0'], done: ['●', '#1d9a4a'] };
+
+function dueText(iso: string | null, now = Date.now()): string {
+  if (!iso) return '';
+  const ms = new Date(iso).getTime() - now;
+  if (!Number.isFinite(ms)) return '';
+  if (ms < 0) return 'overdue';
+  const h = ms / 3_600_000;
+  return h < 1 ? `${Math.max(1, Math.round(ms / 60000))}m left` : h < 48 ? `${Math.round(h)}h left` : `${Math.round(h / 24)}d left`;
+}
+
+function canvasMesh(w: number, h: number, px: number, draw: (g: CanvasRenderingContext2D, W: number, H: number) => void): { mesh: THREE.Mesh; redraw: (fn?: typeof draw) => void } {
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * px);
+  c.height = Math.round(h * px);
+  const g = c.getContext('2d')!;
+  draw(g, c.width, c.height);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 3.75), new THREE.MeshBasicMaterial({ map: tex }));
-  return m;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  return {
+    mesh,
+    redraw(fn) {
+      g.clearRect(0, 0, c.width, c.height);
+      (fn ?? draw)(g, c.width, c.height);
+      tex.needsUpdate = true;
+    },
+  };
 }
 
-export function buildInterior(store: CityStore): Interior {
+/** The big board: the name, the question, the money, and small print about timing and the product. */
+function drawMain(g: CanvasRenderingContext2D, W: number, H: number, store: CityStore) {
+  g.fillStyle = '#fffaf1';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#e8553d';
+  g.fillRect(0, 0, W, 16);
+  const pad = 44;
+  g.textBaseline = 'alphabetic';
+  g.textAlign = 'left';
+  g.fillStyle = '#1b1a21';
+  let size = 84;
+  g.font = `800 ${size}px Inter, system-ui, sans-serif`;
+  while (g.measureText(store.name).width > W * 0.62 && size > 44) {
+    size -= 4;
+    g.font = `800 ${size}px Inter, system-ui, sans-serif`;
+  }
+  g.fillText(store.name, pad, 40 + size);
+  // money, right
+  g.textAlign = 'right';
+  g.fillStyle = '#2f8f4a';
+  g.font = '800 64px Inter, system-ui, sans-serif';
+  g.fillText(money(store.poolCents), W - pad, 40 + 64);
+  g.fillStyle = '#6a6672';
+  g.font = '600 26px Inter, system-ui, sans-serif';
+  g.fillText('ON THE TABLE', W - pad, 40 + 64 + 34);
+  // the question
+  g.textAlign = 'left';
+  let y = 40 + size + 56;
+  g.fillStyle = '#6a6672';
+  g.font = '700 28px Inter, system-ui, sans-serif';
+  g.fillText('THE CLIENT IS ASKING', pad, y);
+  y += 54;
+  g.fillStyle = '#1b1a21';
+  g.font = '700 46px Inter, system-ui, sans-serif';
+  for (const l of wrapText(g, store.question || store.tagline || store.name, W - pad * 2, 3)) {
+    g.fillText(l, pad, y);
+    y += 56;
+  }
+  // small print along the bottom
+  const facts: string[] = [];
+  const left = dueText(store.deadline);
+  if (left) facts.push(`⏱ ${left}`);
+  if (store.stage) facts.push(`Stage: ${store.stage}`);
+  if (store.audience) facts.push(`For: ${store.audience}`);
+  if (store.host) facts.push(store.host);
+  facts.push(store.category);
+  g.fillStyle = 'rgba(27,26,33,0.07)';
+  g.fillRect(pad, H - 110, W - pad * 2, 2);
+  g.fillStyle = '#4a4752';
+  g.font = '600 26px Inter, system-ui, sans-serif';
+  let fx = pad;
+  let fy = H - 66;
+  for (const f of facts) {
+    const w = g.measureText(f).width + 34;
+    if (fx + w > W - pad) {
+      fx = pad;
+      fy += 36;
+    }
+    g.fillText(f, fx, fy);
+    fx += w;
+  }
+  if (store.brief) {
+    g.fillStyle = '#7a7684';
+    g.font = '500 22px Inter, system-ui, sans-serif';
+    g.fillText(wrapText(g, store.brief, W - pad * 2, 1)[0] ?? '', pad, H - 18);
+  }
+}
+
+/** One role's board: hired person + status + their tasks, or "looking for" when nobody sits there yet. */
+function drawRole(g: CanvasRenderingContext2D, W: number, H: number, store: CityStore, seat: CityStore['seats'][number]) {
+  const role = ROLES[seat.role];
+  const color = role?.color ?? '#888';
+  g.fillStyle = '#fffaf1';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = color;
+  g.fillRect(0, 0, W, 64);
+  g.fillStyle = '#ffffff';
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  g.font = '800 34px Inter, system-ui, sans-serif';
+  g.fillText((role?.name ?? seat.role).toUpperCase(), 22, 34);
+  g.textAlign = 'right';
+  g.font = '700 28px Inter, system-ui, sans-serif';
+  g.fillText(`Step ${seat.step}`, W - 22, 34);
+  g.textBaseline = 'alphabetic';
+  g.textAlign = 'left';
+  const pad = 22;
+  let y = 64;
+  const tasks = store.tasks.filter((t) => t.seatId === seat.id).slice(0, seat.status === 'open' ? 2 : 4);
+  if (seat.status === 'open') {
+    g.fillStyle = '#c2410c';
+    g.font = '800 40px Inter, system-ui, sans-serif';
+    y += 56;
+    g.fillText('LOOKING FOR', pad, y);
+    y += 46;
+    g.fillStyle = '#1b1a21';
+    g.font = '800 40px Inter, system-ui, sans-serif';
+    g.fillText(`a ${role?.name ?? seat.role}`, pad, y);
+    y += 14;
+    // an empty chair outline
+    g.strokeStyle = color;
+    g.setLineDash([10, 8]);
+    g.lineWidth = 4;
+    g.beginPath();
+    g.roundRect(W - 98, 120, 66, 84, 14);
+    g.stroke();
+    g.setLineDash([]);
+    y += 36;
+    g.fillStyle = '#2f8f4a';
+    g.font = '800 34px Inter, system-ui, sans-serif';
+    g.fillText(`${money(seat.cents)} for the take`, pad, y);
+    y += 34;
+    g.fillStyle = '#6a6672';
+    g.font = '500 25px Inter, system-ui, sans-serif';
+    for (const l of wrapText(g, seat.criteria || role?.asks || '', W - pad * 2, 3)) {
+      g.fillText(l, pad, y);
+      y += 31;
+    }
+  } else {
+    const who = seat.name ?? `Anonymous ${role?.name ?? ''}`;
+    g.fillStyle = '#1b1a21';
+    g.font = '800 38px Inter, system-ui, sans-serif';
+    y += 50;
+    g.fillText(wrapText(g, who, W - pad * 2, 1)[0] ?? who, pad, y);
+    const [label, col] = STATUS_TEXT[seat.status] ?? ['SEATED', '#888'];
+    y += 14;
+    g.fillStyle = col;
+    g.beginPath();
+    g.roundRect(pad, y, g.measureText(label).width + 120, 40, 20);
+    g.fill();
+    g.fillStyle = '#ffffff';
+    g.font = '800 24px Inter, system-ui, sans-serif';
+    g.textBaseline = 'middle';
+    g.fillText(label, pad + 18, y + 21);
+    g.textBaseline = 'alphabetic';
+    const hold = seat.status === 'taken' ? dueText(seat.holdEnds) : '';
+    if (hold) {
+      g.fillStyle = '#6a6672';
+      g.font = '600 25px Inter, system-ui, sans-serif';
+      g.textAlign = 'right';
+      g.fillText(`⏱ ${hold}`, W - pad, y + 28);
+      g.textAlign = 'left';
+    }
+    y += 52;
+  }
+  // this seat's tasks, small
+  g.fillStyle = 'rgba(27,26,33,0.08)';
+  g.fillRect(pad, y + 6, W - pad * 2, 2);
+  y += 38;
+  if (!tasks.length) {
+    g.fillStyle = '#9a96a2';
+    g.font = '500 25px Inter, system-ui, sans-serif';
+    g.fillText(seat.status === 'open' ? 'Tasks start when someone sits.' : 'No extra tasks yet.', pad, y);
+  }
+  for (const t of tasks) {
+    const [mark, col] = TASK_MARK[t.status] ?? ['○', '#888'];
+    g.fillStyle = col;
+    g.font = '700 26px Inter, system-ui, sans-serif';
+    g.fillText(mark, pad, y);
+    g.fillStyle = '#1b1a21';
+    g.font = '600 25px Inter, system-ui, sans-serif';
+    const d = t.status === 'done' ? '' : dueText(t.due);
+    const room = W - pad * 2 - 40 - (d ? g.measureText(d).width + 10 : 0);
+    g.fillText(wrapText(g, t.title, room, 1)[0] ?? t.title, pad + 36, y);
+    if (d) {
+      g.fillStyle = d === 'overdue' ? '#c23a3a' : '#6a6672';
+      g.textAlign = 'right';
+      g.fillText(d, W - pad, y);
+      g.textAlign = 'left';
+    }
+    y += 36;
+  }
+}
+
+/** A small overview of every task for the product. */
+function drawTasks(g: CanvasRenderingContext2D, W: number, H: number, store: CityStore) {
+  g.fillStyle = '#fffaf1';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#3b5bdb';
+  g.fillRect(0, 0, W, 64);
+  g.fillStyle = '#fff';
+  g.textBaseline = 'middle';
+  g.font = '800 34px Inter, system-ui, sans-serif';
+  g.fillText('TASK BOARD', 22, 34);
+  g.textAlign = 'right';
+  const done = store.tasks.filter((t) => t.status === 'done').length;
+  g.font = '700 28px Inter, system-ui, sans-serif';
+  g.fillText(`${done}/${store.tasks.length} done`, W - 22, 34);
+  g.textAlign = 'left';
+  g.textBaseline = 'alphabetic';
+  let y = 112;
+  if (!store.tasks.length) {
+    g.fillStyle = '#9a96a2';
+    g.font = '500 24px Inter, system-ui, sans-serif';
+    g.fillText('No extra tasks yet.', 22, y);
+    g.fillText('The client can add some on the website.', 22, y + 34);
+    return;
+  }
+  for (const t of store.tasks.slice(0, 7)) {
+    const [mark, col] = TASK_MARK[t.status] ?? ['○', '#888'];
+    g.fillStyle = col;
+    g.font = '700 28px Inter, system-ui, sans-serif';
+    g.fillText(mark, 22, y);
+    g.fillStyle = '#1b1a21';
+    g.font = '600 23px Inter, system-ui, sans-serif';
+    const seat = store.seats.find((x) => x.id === t.seatId);
+    const tag = seat ? (ROLES[seat.role]?.name ?? '') : 'Unassigned';
+    const d = t.status === 'done' ? '' : dueText(t.due);
+    const right = [tag, d].filter(Boolean).join(' · ');
+    g.font = '600 20px Inter, system-ui, sans-serif';
+    const rw = g.measureText(right).width;
+    g.font = '600 23px Inter, system-ui, sans-serif';
+    g.fillText(wrapText(g, t.title, W - 22 * 2 - 40 - rw - 12, 1)[0] ?? t.title, 62, y);
+    g.fillStyle = '#6a6672';
+    g.font = '600 20px Inter, system-ui, sans-serif';
+    g.textAlign = 'right';
+    g.fillText(right, W - 22, y);
+    g.textAlign = 'left';
+    y += 38;
+  }
+  if (store.tasks.length > 7) {
+    g.fillStyle = '#6a6672';
+    g.font = '600 20px Inter, system-ui, sans-serif';
+    g.fillText(`+${store.tasks.length - 7} more`, 22, y);
+  }
+}
+
+function frame(mesh: THREE.Mesh, w: number, h: number, color = '#6b4423'): THREE.Group {
+  const g = new THREE.Group();
+  const f = new THREE.Mesh(new RoundedBoxGeometry(w + 0.28, h + 0.28, 0.14, 2, 0.05), std(color, 0.6));
+  f.position.z = -0.06;
+  mesh.position.z = 0.03;
+  g.add(f, mesh);
+  return g;
+}
+
+export function buildInterior(initial: CityStore): Interior {
+  let store = initial;
   const root = new THREE.Group();
   root.position.copy(INTERIOR_OFFSET);
   const people: Character[] = [];
@@ -86,7 +352,6 @@ export function buildInterior(store: CityStore): Interior {
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   root.add(floor);
-  // plank lines
   const lineMat = new THREE.MeshBasicMaterial({ color: '#a47849' });
   for (let i = -ROOM_D / 2 + 1; i < ROOM_D / 2; i += 1) {
     const l = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, 0.025), lineMat);
@@ -94,14 +359,14 @@ export function buildInterior(store: CityStore): Interior {
     l.position.set(0, 0.005, i);
     root.add(l);
   }
-  const rug = new THREE.Mesh(new THREE.CircleGeometry(3.6, 40), std('#e8d9bf', 1));
+  const rug = new THREE.Mesh(new THREE.CircleGeometry(4.2, 48), std('#e8d9bf', 1));
   rug.rotation.x = -Math.PI / 2;
   rug.position.set(0, 0.012, -0.5);
   rug.receiveShadow = true;
   root.add(rug);
 
   const wallMat = std('#f2e7d3', 0.95);
-  const H = 4.6;
+  const H = ROOM_H;
   const back = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, H), wallMat);
   back.position.set(0, H / 2, -ROOM_D / 2);
   back.receiveShadow = true;
@@ -115,17 +380,44 @@ export function buildInterior(store: CityStore): Interior {
   front.position.set(0, H / 2, ROOM_D / 2);
   front.rotation.y = Math.PI;
   root.add(back, left, right, front);
+  // a warm wooden dado along the side walls and a skirting board at the back
+  for (const sx of [-1, 1]) {
+    const dado = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, ROOM_D), std('#c9a27a', 0.8));
+    dado.position.set(sx * (ROOM_W / 2 - 0.04), 0.5, 0);
+    root.add(dado);
+  }
   const skirt = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 0.3, 0.1), std('#fff'));
   skirt.position.set(0, 0.15, -ROOM_D / 2 + 0.05);
   root.add(skirt);
 
-  const post = poster(store.question || store.tagline || store.name, `${money(store.poolCents)} on the table`);
-  post.position.set(0, 2.6, -ROOM_D / 2 + 0.03);
-  root.add(post);
-  const nameLbl = makeLabel(store.name, '#1b1a21', 'rgba(255,250,241,0.95)', 56);
-  nameLbl.position.set(0, 4.3, -ROOM_D / 2 + 0.4);
-  nameLbl.scale.multiplyScalar(3);
-  root.add(nameLbl);
+  // ---- boards on the back wall ----
+  const wallZ = -ROOM_D / 2 + 0.12;
+  const PX = 160;
+  const main = canvasMesh(8.2, 2.9, PX, (g, W, Hh) => drawMain(g, W, Hh, store));
+  const mainFrame = frame(main.mesh, 8.2, 2.9);
+  mainFrame.position.set(0, 6.7, wallZ);
+  root.add(mainFrame);
+  const tasksB = canvasMesh(4.2, 2.9, PX, (g, W, Hh) => drawTasks(g, W, Hh, store));
+  const tasksFrame = frame(tasksB.mesh, 4.2, 2.9);
+  tasksFrame.position.set(7.6, 6.7, wallZ);
+  root.add(tasksFrame);
+  const roleBoards: { redraw: (fn?: (g: CanvasRenderingContext2D, W: number, H: number) => void) => void; idx: number }[] = [];
+  const seatCount = Math.min(5, store.seats.length);
+  for (let i = 0; i < seatCount; i++) {
+    const x = (i - (seatCount - 1) / 2) * 4.2;
+    const rb = canvasMesh(3.8, 2.5, 180, (g, W, Hh) => store.seats[i] && drawRole(g, W, Hh, store, store.seats[i]));
+    const fr = frame(rb.mesh, 3.8, 2.5, ROLES[store.seats[i].role]?.color ?? '#6b4423');
+    fr.position.set(x, 3.85, wallZ);
+    root.add(fr);
+    roleBoards.push({ redraw: rb.redraw, idx: i });
+  }
+
+  // the company logo, big and in 3D, beside the main board
+  const logo3d: Logo3D = createLogo3D(store, 2.8);
+  const logoBase = new THREE.Vector3(-7.6, 6.7, -ROOM_D / 2 + 0.9);
+  logo3d.group.position.copy(logoBase);
+  logo3d.setNight(0.15);
+  root.add(logo3d.group);
 
   // door (exit) on the front wall
   const doorFrame = new THREE.Mesh(new RoundedBoxGeometry(2, 3.2, 0.15, 2, 0.05), std('#7a4a2a', 0.6));
@@ -139,36 +431,31 @@ export function buildInterior(store: CityStore): Interior {
   // windows on the side walls
   const glass = new THREE.MeshStandardMaterial({ color: '#bfe3f7', emissive: '#bfe3f7', emissiveIntensity: 0.5 });
   for (const sx of [-1, 1]) {
-    for (const z of [-2.5, 2.5]) {
-      const w = new THREE.Mesh(new THREE.PlaneGeometry(2, 1.6), glass);
-      w.position.set(sx * (ROOM_W / 2 - 0.02), 2.4, z);
+    for (const z of [-3.2, 3.2]) {
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.2), glass);
+      w.position.set(sx * (ROOM_W / 2 - 0.02), 3.0, z);
       w.rotation.y = -sx * Math.PI / 2;
       root.add(w);
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 2.5), std('#8a5a38'));
+      fr.position.set(sx * (ROOM_W / 2 - 0.05), 4.15, z);
+      root.add(fr);
     }
   }
 
-  // plants and a shelf for atmosphere
+  // plants for atmosphere
   const plant = (x: number, z: number) => {
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.24, 0.5, 12), std('#c4703f'));
     pot.position.set(x, 0.25, z);
-    const leaves = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), std('#4f9a58', 0.9));
-    leaves.position.set(x, 1.0, z);
+    const leaves = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 1), std('#4f9a58', 0.9));
+    leaves.position.set(x, 1.05, z);
     leaves.castShadow = true;
     root.add(pot, leaves);
   };
-  plant(-6.5, -5.2);
-  plant(6.5, -5.2);
-  plant(-6.5, 5.2);
-  plant(6.5, 5.2);
-  const shelf = new THREE.Mesh(new RoundedBoxGeometry(3.2, 2.4, 0.5, 2, 0.06), std('#8a5a38'));
-  shelf.position.set(5, 1.2, -ROOM_D / 2 + 0.3);
-  shelf.castShadow = true;
-  root.add(shelf);
-  for (let i = 0; i < 6; i++) {
-    const book = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.5, 0.3), std(['#e8553d', '#4a7bd6', '#58b26a', '#f2a33a'][i % 4]));
-    book.position.set(3.9 + i * 0.22, 1.6, -ROOM_D / 2 + 0.55);
-    root.add(book);
-  }
+  const PXc = ROOM_W / 2 - 1.2;
+  plant(-PXc, -ROOM_D / 2 + 1.2);
+  plant(PXc, -ROOM_D / 2 + 1.2);
+  plant(-PXc, ROOM_D / 2 - 1.2);
+  plant(PXc, ROOM_D / 2 - 1.2);
 
   // the table
   const TZ = -0.5;
@@ -180,7 +467,6 @@ export function buildInterior(store: CityStore): Interior {
   leg.position.set(0, 0.5, TZ);
   leg.castShadow = true;
   root.add(topMesh, leg);
-  // the pot of money in the middle of the table
   const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 0.3, 20), std('#e8c25a', 0.35));
   pot.position.set(0, 1.22, TZ);
   pot.castShadow = true;
@@ -193,9 +479,6 @@ export function buildInterior(store: CityStore): Interior {
   const spots: SeatSpot[] = [];
   const chairMat = std('#d9b48a', 0.7);
   store.seats.slice(0, 5).forEach((seat, i) => {
-    // seats are spread over the far half of the table first so the player can approach from the door side
-    const a = Math.PI * (1.15 + (i * 0.7) / 1) * 1; // placeholder, replaced below
-    void a;
     const ang = Math.PI * 0.5 + (i / 5) * Math.PI * 2 + Math.PI / 5; // 5 even places
     const R = 2.5;
     const x = Math.cos(ang) * R;
@@ -230,42 +513,49 @@ export function buildInterior(store: CityStore): Interior {
       spot.ring = ring;
       const badge = makeLabel(`${role?.name ?? seat.role} · ${money(seat.cents)}`, '#fff', color, 50);
       badge.position.set(x, 1.7, z);
-      badge.scale.multiplyScalar(1.5);
+      badge.scale.multiplyScalar(1.05);
       root.add(badge);
       spot.badge = badge;
     } else {
       const who = seat.name ?? `Anonymous ${role?.name ?? ''}`;
-      const ch = createCharacter({ ...lookFor(seat.handle ?? `${store.slug}:${i}`), outfit: outfitForRole(seat.role) }, `${who} · ${role?.name ?? ''}`);
+      const approved = seat.status === 'approved';
+      const ch = createCharacter({ ...lookFor(seat.handle ?? `${store.slug}:${i}`), outfit: outfitForRole(seat.role) }, `${who}${approved ? ' ✓' : ''}`, role?.name, color);
       ch.setSeated(true);
-      ch.group.position.set(x, 0.62, z);
+      ch.group.position.set(x, 0, z);
       ch.group.rotation.y = dir;
       root.add(ch.group);
       people.push(ch);
-      const st = seat.status === 'approved' ? ' ✓' : '';
-      if (st) ch.setLabel(`${who} · ${role?.name ?? ''}${st}`, '#1d6b32');
     }
     spots.push(spot);
   });
 
-  // the creator, standing near the table
-  const creator = createCharacter({ ...lookFor(store.ownerHandle || store.slug), outfit: 'business' }, `${store.ownerName} · client`);
-  const cpos = new THREE.Vector3(-4.2, 0, 2.2);
+  // the client, standing near the table
+  const creator = createCharacter({ ...lookFor(store.ownerHandle || store.slug), outfit: 'business' }, store.ownerName, 'Client', '#e8553d');
+  const cpos = new THREE.Vector3(-4.6, 0, 2.2);
   creator.group.position.copy(cpos);
   creator.group.rotation.y = Math.atan2(2, -3.5);
   root.add(creator.group);
   people.push(creator);
-  const bubble = makeLabel(store.state === 'open' ? 'Pick a seat!' : store.state === 'soon' ? 'Opening soon' : 'We are closed', '#1b1a21', 'rgba(255,255,255,0.95)', 44);
-  bubble.position.set(cpos.x, 2.6, cpos.z);
-  bubble.scale.multiplyScalar(1.4);
-  root.add(bubble);
+  creator.say(store.state === 'open' ? 'Pick a seat!' : store.state === 'soon' ? 'Opening soon' : 'We are closed', 6);
 
-  // a little moth flutters over the pot of money
+  // visitors who asked for a seat wait by the door with a speech bubble
+  const visitors = new Map<string, { ch: Character; seatId: string; role: string; name: string }>();
+  const placeVisitors = () => {
+    let i = 0;
+    for (const v of visitors.values()) {
+      v.ch.group.position.set(5.4 + i * 1.1, 0, 2.6 - i * 0.3);
+      v.ch.faceTowards(cpos.x, cpos.z);
+      i++;
+    }
+  };
+
   const moth: Moth = createMoth();
   moth.group.scale.setScalar(0.55);
   root.add(moth.group);
 
   const half = { x: ROOM_W / 2 - 0.6, z: ROOM_D / 2 - 0.6 };
   let nextWave = 2;
+  let nextSay = 3;
   return {
     group: root,
     spots,
@@ -276,12 +566,43 @@ export function buildInterior(store: CityStore): Interior {
     bounds: { minX: INTERIOR_OFFSET.x - half.x, maxX: INTERIOR_OFFSET.x + half.x, minZ: -half.z, maxZ: half.z },
     blockers: [
       { x: INTERIOR_OFFSET.x, z: TZ, r: 1.95 },
-      { x: INTERIOR_OFFSET.x - 6.5, z: -5.2, r: 0.5 },
-      { x: INTERIOR_OFFSET.x + 6.5, z: -5.2, r: 0.5 },
-      { x: INTERIOR_OFFSET.x + 5, z: -ROOM_D / 2 + 0.6, r: 1.8 },
+      { x: INTERIOR_OFFSET.x - PXc, z: -ROOM_D / 2 + 1.2, r: 0.5 },
+      { x: INTERIOR_OFFSET.x + PXc, z: -ROOM_D / 2 + 1.2, r: 0.5 },
+      { x: INTERIOR_OFFSET.x - PXc, z: ROOM_D / 2 - 1.2, r: 0.5 },
+      { x: INTERIOR_OFFSET.x + PXc, z: ROOM_D / 2 - 1.2, r: 0.5 },
     ],
+    setRequests(list) {
+      const ids = new Set(list.map((r) => r.id));
+      for (const [id, v] of visitors) {
+        if (ids.has(id)) continue;
+        root.remove(v.ch.group);
+        v.ch.dispose();
+        visitors.delete(id);
+      }
+      for (const r of list.slice(0, 5)) {
+        if (visitors.has(r.id)) continue;
+        const roleName = ROLES[r.role as keyof typeof ROLES]?.name ?? r.role;
+        const ch = createCharacter({ ...lookFor(`${r.name}|${r.id}`), outfit: outfitForRole(r.role as keyof typeof ROLES) }, r.name, roleName, ROLES[r.role as keyof typeof ROLES]?.color);
+        ch.say(`May I take the ${roleName} seat?`, 3600);
+        root.add(ch.group);
+        visitors.set(r.id, { ch, seatId: r.seatId, role: r.role, name: r.name });
+      }
+      placeVisitors();
+    },
+    refresh(next) {
+      store = next;
+      main.redraw((g, W, Hh) => drawMain(g, W, Hh, store));
+      tasksB.redraw((g, W, Hh) => drawTasks(g, W, Hh, store));
+      for (const rb of roleBoards) {
+        const seat = store.seats[rb.idx];
+        if (seat) rb.redraw((g, W, Hh) => drawRole(g, W, Hh, store, seat));
+      }
+    },
     update(t, dt) {
       for (const p of people) p.update(dt, 0);
+      for (const v of visitors.values()) v.ch.update(dt, 0);
+      logo3d.update(t);
+      logo3d.group.position.y = logoBase.y + Math.sin(t * 1.2) * 0.12;
       {
         const a = t * 0.9;
         moth.group.position.set(Math.cos(a) * 1.0, 2.35 + Math.sin(t * 2.3) * 0.15, TZ + Math.sin(a * 1.3) * 1.0);
@@ -292,6 +613,12 @@ export function buildInterior(store: CityStore): Interior {
       if (nextWave < 0) {
         creator.wave();
         nextWave = 6;
+      }
+      nextSay -= dt;
+      if (nextSay < 0) {
+        nextSay = 9;
+        const v = [...visitors.values()][0];
+        if (v) creator.say(`${v.name} wants the ${ROLES[v.role as keyof typeof ROLES]?.name ?? 'seat'}`, 5);
       }
       for (const s of spots) {
         if (s.ring) {
@@ -313,7 +640,9 @@ export function buildInterior(store: CityStore): Interior {
         }
       });
       moth.dispose();
+      logo3d.dispose();
       for (const p of people) p.dispose();
+      for (const v of visitors.values()) v.ch.dispose();
     },
   };
 }

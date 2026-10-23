@@ -23,6 +23,10 @@ export function disposeMaterials() {
   }
   windowTextures.clear();
   windowMats.clear();
+  for (const t of curtainTextures) t.dispose();
+  curtainTextures.length = 0;
+  for (const m of curtain.values()) m.dispose();
+  curtain.clear();
 }
 
 // ---- windows: one pair of tiny textures per wall colour, lit up at night ----
@@ -32,25 +36,54 @@ const CELL = 2.4; // metres per window bay
 
 function windowCanvas(wall: string, lit: boolean): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = c.height = 64;
+  c.width = c.height = 128;
   const g = c.getContext('2d')!;
   g.fillStyle = lit ? '#000000' : wall;
-  g.fillRect(0, 0, 64, 64);
+  g.fillRect(0, 0, 128, 128);
+  if (!lit) {
+    // brick courses: faint mortar lines, offset every other row
+    g.fillStyle = 'rgba(0,0,0,0.075)';
+    for (let y = 0; y < 128; y += 9) {
+      g.fillRect(0, y, 128, 1.2);
+      for (let x = (y / 9) % 2 ? 0 : 11; x < 128; x += 22) g.fillRect(x, y, 1.2, 9);
+    }
+    g.fillStyle = 'rgba(255,255,255,0.06)';
+    g.fillRect(0, 0, 128, 3);
+  }
   const rr = (x: number, y: number, w: number, h: number, r: number) => {
     g.beginPath();
     g.roundRect(x, y, w, h, r);
     g.fill();
   };
-  g.fillStyle = lit ? '#ffd27a' : '#6fb6e6';
-  rr(14, 12, 36, 38, 5);
   if (!lit) {
-    g.fillStyle = 'rgba(255,255,255,0.45)';
-    rr(18, 15, 12, 30, 3);
-    g.fillStyle = '#f7f3ea';
-    g.fillRect(14, 30, 36, 3); // window bar
-    g.fillRect(31, 12, 3, 38);
-    g.fillStyle = 'rgba(0,0,0,0.10)';
-    g.fillRect(0, 56, 64, 8); // sill shadow
+    g.fillStyle = 'rgba(0,0,0,0.18)';
+    rr(18, 14, 92, 98, 5); // soft shadow behind the frame
+    g.fillStyle = '#e9e1d0';
+    rr(14, 108, 100, 8, 3); // stone sill
+  }
+  g.fillStyle = lit ? '#000000' : '#26303b';
+  rr(20, 14, 88, 96, 4); // frame
+  if (lit) g.fillStyle = '#ffcf78';
+  else {
+    const gr = g.createLinearGradient(0, 18, 0, 106);
+    gr.addColorStop(0, '#b7e0f7');
+    gr.addColorStop(0.55, '#5fa6da');
+    gr.addColorStop(1, '#2f6fae');
+    g.fillStyle = gr;
+  }
+  rr(25, 19, 78, 86, 2); // glass
+  g.fillStyle = lit ? '#000000' : '#26303b';
+  g.fillRect(62, 19, 4, 86); // mullions
+  g.fillRect(25, 58, 78, 4);
+  if (!lit) {
+    g.fillStyle = 'rgba(255,255,255,0.32)';
+    g.beginPath();
+    g.moveTo(28, 100);
+    g.lineTo(58, 22);
+    g.lineTo(70, 22);
+    g.lineTo(40, 100);
+    g.closePath();
+    g.fill();
   }
   return c;
 }
@@ -71,9 +104,65 @@ export const windowMaterial = (wall: string): THREE.MeshStandardMaterial => {
   }
   return m;
 };
+// ---- glass towers: bands of blue glass with white mullions, a few windows lit at night ----
+const curtain = new Map<string, THREE.MeshStandardMaterial>();
+const curtainTextures: THREE.Texture[] = [];
+function curtainCanvas(lit: boolean): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = lit ? '#000000' : '#e8eef5';
+  g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 2; i++) {
+    for (let j = 0; j < 2; j++) {
+      const x = 4 + i * 62;
+      const y = 6 + j * 62;
+      if (lit) g.fillStyle = (i + j * 3) % 3 === 0 ? '#ffd27a' : '#000000';
+      else {
+        const gr = g.createLinearGradient(x, y, x + 56, y + 52);
+        gr.addColorStop(0, '#d6efff');
+        gr.addColorStop(0.45, '#6fb4e6');
+        gr.addColorStop(1, '#2f78b8');
+        g.fillStyle = gr;
+      }
+      g.fillRect(x, y, 56, 52);
+    }
+  }
+  if (!lit) {
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    g.beginPath();
+    g.moveTo(8, 54);
+    g.lineTo(34, 10);
+    g.lineTo(44, 10);
+    g.lineTo(18, 54);
+    g.fill();
+    g.fillStyle = 'rgba(0,0,0,0.12)';
+    g.fillRect(0, 58, 128, 4);
+    g.fillRect(0, 120, 128, 4);
+  }
+  return c;
+}
+export const curtainMaterial = (): THREE.MeshStandardMaterial => {
+  let m = curtain.get('x');
+  if (!m) {
+    const map = new THREE.CanvasTexture(curtainCanvas(false));
+    const glow = new THREE.CanvasTexture(curtainCanvas(true));
+    for (const t of [map, glow]) {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 4;
+      curtainTextures.push(t);
+    }
+    m = new THREE.MeshStandardMaterial({ map, roughness: 0.25, metalness: 0.2, emissive: '#ffffff', emissiveMap: glow, emissiveIntensity: 0 });
+    curtain.set('x', m);
+  }
+  return m;
+};
+
 /** 0 by day, ~1 at night: the windows light up. */
 export function setWindowGlow(v: number) {
   for (const m of windowMats.values()) m.emissiveIntensity = v;
+  for (const m of curtain.values()) m.emissiveIntensity = v * 0.9;
 }
 
 // ---- the kit ----
