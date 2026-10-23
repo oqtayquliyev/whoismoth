@@ -197,7 +197,7 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
     renderer.shadowMap.autoUpdate = false; // refreshed every few frames: shadows barely change between frames
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.04;
     host.appendChild(renderer.domElement);
     renderer.domElement.style.touchAction = 'none';
     renderer.domElement.style.display = 'block';
@@ -206,9 +206,9 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
     scene.background = new THREE.Color('#bfe3f7');
     scene.fog = new THREE.Fog('#cfe8f5', 110, 380);
     const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 2500);
-    const hemi = new THREE.HemisphereLight('#dff0ff', '#7d8f5a', 1.0);
+    const hemi = new THREE.HemisphereLight('#dff0ff', '#8a9a62', 0.85);
     scene.add(hemi);
-    const sun = new THREE.DirectionalLight('#fff1d6', 2.1);
+    const sun = new THREE.DirectionalLight('#fff0d0', 2.5);
     sun.castShadow = true;
     sun.shadow.mapSize.set(mobile ? 768 : 1536, mobile ? 768 : 1536);
     const sc = sun.shadow.camera;

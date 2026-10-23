@@ -9,7 +9,7 @@ export function mat(color: string, rough = 0.55, emissive?: string, emissiveInte
   const k = `${color}|${rough}|${emissive ?? ''}|${emissiveIntensity}`;
   let m = cache.get(k);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.02, emissive: emissive ?? '#000000', emissiveIntensity: emissive ? emissiveIntensity : 0 });
+    m = new THREE.MeshStandardMaterial({ color, roughness: Math.max(rough, 0.6), metalness: 0.02, flatShading: true, emissive: emissive ?? '#000000', emissiveIntensity: emissive ? emissiveIntensity : 0 });
     cache.set(k, m);
   }
   return m;

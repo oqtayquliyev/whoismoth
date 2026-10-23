@@ -11,6 +11,7 @@ import { rng } from '@/lib/city/look.ts';
 import { makeLabel } from './character.ts';
 import { createMoth, type Moth } from './moth.ts';
 import { buildStore, type BuiltStore } from './buildings.ts';
+import { treeShapes, treeMaterial, house, car, bench } from './props.ts';
 import { Kit, mat, curtainMaterial, setWindowGlow, disposeGroup, disposeMaterials } from './kit.ts';
 
 export interface PortalSpot {
@@ -262,26 +263,63 @@ export function buildWorld(o: WorldOptions): World {
     if (Math.sin(a) > 0.2) continue; // leave the south side open: that is where you arrive
     treeSpots.push({ x: Math.cos(a) * (PLAZA_HALF - 1.8), z: Math.sin(a) * (PLAZA_HALF - 1.8), s: 0.9 });
   }
-  const trunkI = instanced(own(new THREE.CylinderGeometry(0.16, 0.24, 1.8, 7)), mat('#8a5a38', 0.9), treeSpots.length);
-  const crownA = instanced(own(new THREE.SphereGeometry(1.6, 12, 9)), new THREE.MeshStandardMaterial({ roughness: 0.8 }), treeSpots.length);
-  const crownB = instanced(own(new THREE.SphereGeometry(1.15, 12, 9)), new THREE.MeshStandardMaterial({ roughness: 0.8 }), treeSpots.length);
-  own(crownA.material as THREE.Material);
-  own(crownB.material as THREE.Material);
-  const greens = ['#b6e03a', '#9ad93a', '#c9ea4a', '#7fcf3c', '#a8dc3a'].map((c) => new THREE.Color(c));
+  // three faceted tree shapes, each one instanced mesh with its own vertex colours; instance colour shifts the green
+  const shapes = treeShapes();
+  const tMat = own(treeMaterial());
+  const byShape: { x: number; z: number; s: number; r: number }[][] = [[], [], []];
+  treeSpots.forEach((t, i) => byShape[(((i + Math.floor(t.x * 0.37)) % 3) + 3) % 3].push({ ...t, r: rand() * Math.PI * 2 }));
   const mx = new THREE.Matrix4();
-  treeSpots.forEach((t, i) => {
-    mx.compose(new THREE.Vector3(t.x, 0.9 * t.s, t.z), new THREE.Quaternion(), new THREE.Vector3(t.s, t.s, t.s));
-    trunkI.setMatrixAt(i, mx);
-    mx.compose(new THREE.Vector3(t.x, 2.5 * t.s, t.z), new THREE.Quaternion(), new THREE.Vector3(t.s, t.s * 1.05, t.s));
-    crownA.setMatrixAt(i, mx);
-    mx.compose(new THREE.Vector3(t.x + 0.2 * t.s, 3.5 * t.s, t.z - 0.1 * t.s), new THREE.Quaternion(), new THREE.Vector3(t.s, t.s, t.s));
-    crownB.setMatrixAt(i, mx);
-    const c = greens[i % greens.length];
-    crownA.setColorAt(i, c);
-    crownB.setColorAt(i, greens[(i + 2) % greens.length]);
+  const q = new THREE.Quaternion();
+  const tints = ['#ffffff', '#f2ffd9', '#e3f5c0', '#ffffff', '#d8f0b0'].map((c) => new THREE.Color(c));
+  shapes.forEach((geo, si) => {
+    own(geo);
+    const list = byShape[si];
+    if (!list.length) return;
+    const im = instanced(geo, tMat, list.length);
+    list.forEach((t, i) => {
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.r);
+      mx.compose(new THREE.Vector3(t.x, 0, t.z), q, new THREE.Vector3(t.s, t.s * (0.9 + (i % 3) * 0.12), t.s));
+      im.setMatrixAt(i, mx);
+      im.setColorAt(i, tints[i % tints.length]);
+    });
+    im.castShadow = true;
+    root.add(im);
   });
-  trunkI.castShadow = crownA.castShadow = true;
-  root.add(trunkI, crownA, crownB);
+
+  // ---------- houses, parked cars, benches, hedges: one merged mesh per kind per quarter of the city ----------
+  const propKits = [new Kit(), new Kit(), new Kit(), new Kit()];
+  const quarter = (x: number, z: number) => propKits[(x > midX ? 1 : 0) + (z > midZ ? 2 : 0)];
+  const nHouses = mobile ? 8 : 16;
+  for (let tries = 0, placed = 0; tries < 400 && placed < nHouses; tries++) {
+    const x = ext.minX - 15 + rand() * (ext.maxX - ext.minX + 30);
+    const z = ext.minZ + 4 + rand() * (ext.maxZ - ext.minZ - 8);
+    if (!free(x, z, 9)) continue;
+    if (treeSpots.some((t) => Math.hypot(t.x - x, t.z - z) < 7)) continue;
+    house(quarter(x, z), x, z, rand, z > midZ);
+    boxes.push({ x, z, hw: 4.6, hd: 4, id: '' } as never);
+    placed++;
+  }
+  const carColors = ['#e8453c', '#3b82f6', '#f2c230', '#f4f1ea', '#2f9e6b', '#8b5cf6', '#ff8a3d'];
+  for (let a = 0; a < avenues; a++) {
+    const n = mobile ? 3 : 6;
+    for (let i = 0; i < n; i++) {
+      const x = ext.minX + 20 + rand() * (ext.maxX - ext.minX - 40);
+      if (Math.abs(x) < PLAZA_HALF + 6) continue;
+      const side = rand() < 0.5 ? -1 : 1;
+      car(quarter(x, aZ(a)), x, aZ(a) + side * (ROAD_HALF - 1.5), carColors[Math.floor(rand() * carColors.length)], side > 0 ? 1 : -1);
+    }
+    for (let x = ext.minX + 14; x < ext.maxX; x += 38) if (Math.abs(x) > PLAZA_HALF + 6) bench(quarter(x, aZ(a)), x + 3, aZ(a) + ROAD_HALF + 3.2, 'x');
+  }
+  for (const k of propKits) {
+    const g = k.build();
+    g.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        (o as THREE.Mesh).castShadow = true;
+        (o as THREE.Mesh).receiveShadow = true;
+      }
+    });
+    root.add(g);
+  }
 
   // ---------- street lamps (instanced); heads glow at night ----------
   const lampSpots: { x: number; z: number }[] = [];
@@ -587,9 +625,9 @@ export function buildWorld(o: WorldOptions): World {
       if (scene.fog) (scene.fog as THREE.Fog).color.set(sky.horizon);
       hemi.color.set(sky.top).lerp(new THREE.Color('#ffffff'), 0.5);
       hemi.groundColor.set('#7d8f5a');
-      hemi.intensity = 0.42 + 0.7 * sky.daylight;
+      hemi.intensity = 0.4 + 0.5 * sky.daylight;
       sun.color.set(sky.sunColor);
-      sun.intensity = 0.3 + 1.9 * sky.daylight;
+      sun.intensity = 0.3 + 2.3 * sky.daylight;
       starMat.opacity = Math.max(0, sky.night * 1.4 - 0.3);
       setWindowGlow(sky.night * 1.1);
       headMat.emissiveIntensity = 0.3 + sky.night * 2.2;
