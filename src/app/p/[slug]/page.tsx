@@ -22,7 +22,7 @@ import { creditBalance } from '@/lib/settlement.ts';
 import { proofHost, proofInstructions } from '@/lib/ownership.ts';
 import { autoApproveAt } from '@/lib/takes.ts';
 import { BADGE_REQUIRED_ABOVE_CENTS } from '@/lib/trust.ts';
-import { Avatar, IconExternal, RewardPill, RoleBadge, SeatStatusPill, Tile, shortDate, timeLeft } from '@/components/ui.tsx';
+import { Avatar, IconCity, IconExternal, RewardPill, RoleBadge, SeatStatusPill, Tile, shortDate, timeLeft } from '@/components/ui.tsx';
 
 export const dynamic = 'force-dynamic';
 
@@ -152,8 +152,8 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
               Visit <IconExternal />
             </a>
           ) : null}
-          <Link className="btn" href={`/city?store=${encodeURIComponent(p.slug)}`}>
-            🏙 Open in city
+          <Link className="btn btn-city" href={`/city?store=${encodeURIComponent(p.slug)}`}>
+            <IconCity size={18} /> Open in city
           </Link>
           <UpvoteButton productId={p.id} count={p.upvote_count} on={upvoted} back={back} large />
         </div>

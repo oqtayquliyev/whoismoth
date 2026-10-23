@@ -4,6 +4,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import type { CityStore } from '@/lib/city/types.ts';
 import { ROLES, money } from '@/lib/roles.ts';
 import { lookFor } from '@/lib/city/look.ts';
+import { outfitForRole } from '@/lib/city/outfits.ts';
+import { createMoth, type Moth } from './moth.ts';
 import { createCharacter, makeLabel, type Character } from './character.ts';
 
 export const ROOM_W = 15;
@@ -233,7 +235,7 @@ export function buildInterior(store: CityStore): Interior {
       spot.badge = badge;
     } else {
       const who = seat.name ?? `Anonymous ${role?.name ?? ''}`;
-      const ch = createCharacter(lookFor(seat.handle ?? `${store.slug}:${i}`), `${who} · ${role?.name ?? ''}`);
+      const ch = createCharacter({ ...lookFor(seat.handle ?? `${store.slug}:${i}`), outfit: outfitForRole(seat.role) }, `${who} · ${role?.name ?? ''}`);
       ch.setSeated(true);
       ch.group.position.set(x, 0.62, z);
       ch.group.rotation.y = dir;
@@ -246,7 +248,7 @@ export function buildInterior(store: CityStore): Interior {
   });
 
   // the creator, standing near the table
-  const creator = createCharacter(lookFor(store.ownerHandle || store.slug), `${store.ownerName} · hiring`);
+  const creator = createCharacter({ ...lookFor(store.ownerHandle || store.slug), outfit: 'business' }, `${store.ownerName} · client`);
   const cpos = new THREE.Vector3(-4.2, 0, 2.2);
   creator.group.position.copy(cpos);
   creator.group.rotation.y = Math.atan2(2, -3.5);
@@ -256,6 +258,11 @@ export function buildInterior(store: CityStore): Interior {
   bubble.position.set(cpos.x, 2.6, cpos.z);
   bubble.scale.multiplyScalar(1.4);
   root.add(bubble);
+
+  // a little moth flutters over the pot of money
+  const moth: Moth = createMoth();
+  moth.group.scale.setScalar(0.55);
+  root.add(moth.group);
 
   const half = { x: ROOM_W / 2 - 0.6, z: ROOM_D / 2 - 0.6 };
   let nextWave = 2;
@@ -275,6 +282,12 @@ export function buildInterior(store: CityStore): Interior {
     ],
     update(t, dt) {
       for (const p of people) p.update(dt, 0);
+      {
+        const a = t * 0.9;
+        moth.group.position.set(Math.cos(a) * 1.0, 2.35 + Math.sin(t * 2.3) * 0.15, TZ + Math.sin(a * 1.3) * 1.0);
+        moth.group.rotation.y = -a * 1.0 + Math.PI;
+        moth.update(t, 8);
+      }
       nextWave -= dt;
       if (nextWave < 0) {
         creator.wave();
@@ -299,6 +312,7 @@ export function buildInterior(store: CityStore): Interior {
           mt.dispose();
         }
       });
+      moth.dispose();
       for (const p of people) p.dispose();
     },
   };

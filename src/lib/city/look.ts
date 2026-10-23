@@ -1,5 +1,6 @@
 // Character looks. Deterministic from a seed (so the same person always looks the same to everyone), plus the
 // palettes the avatar editor offers. Pure, no browser or server APIs.
+import { PLAYER_OUTFITS } from './outfits.ts';
 import type { AvatarLook } from './types.ts';
 
 export const SKIN = ['#f6d7bd', '#eab98f', '#d29a6a', '#b07548', '#8a5530', '#5e3a22'];
@@ -44,6 +45,7 @@ export function lookFor(seed: string): AvatarLook {
     bottom: idx(BOTTOM),
     shoes: idx(SHOES),
     accessory: r() < 0.35 ? pick(ACCESSORIES.slice(1)) : 'none',
+    outfit: 'casual',
   };
 }
 
@@ -60,5 +62,6 @@ export function sanitizeLook(raw: unknown, fallback: AvatarLook): AvatarLook {
     shoes: int(o.shoes, SHOES.length, fallback.shoes),
     hairStyle: HAIR_STYLES.includes(o.hairStyle as never) ? (o.hairStyle as AvatarLook['hairStyle']) : fallback.hairStyle,
     accessory: ACCESSORIES.includes(o.accessory as never) ? (o.accessory as AvatarLook['accessory']) : fallback.accessory,
+    outfit: PLAYER_OUTFITS.includes(o.outfit as never) ? (o.outfit as AvatarLook['outfit']) : fallback.outfit,
   };
 }

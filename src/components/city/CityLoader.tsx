@@ -1,12 +1,16 @@
 'use client';
 import dynamic from 'next/dynamic';
-import type { CityStore } from '@/lib/city/types.ts';
+import type { CityProps } from './CityGame.tsx';
 
 const CityGame = dynamic(() => import('./CityGame.tsx'), {
   ssr: false,
-  loading: () => <div className="city"><div className="city-loading">Building the city…</div></div>,
+  loading: () => (
+    <div className="city">
+      <div className="city-loading">Building the city…</div>
+    </div>
+  ),
 });
 
-export function CityLoader(props: { stores: CityStore[]; viewer: { name: string; handle: string } | null; start?: string }) {
-  return <CityGame {...props} />;
+export function CityLoader(props: CityProps) {
+  return <CityGame key={props.day} {...props} />;
 }

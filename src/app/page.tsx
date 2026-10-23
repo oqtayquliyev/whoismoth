@@ -8,6 +8,7 @@ import { TableRow } from '@/components/TableRow.tsx';
 import { Sidebar } from '@/components/Sidebar.tsx';
 import { HeroStory } from '@/components/HeroStory.tsx';
 import { Showcase } from '@/components/Showcase.tsx';
+import { IconCity } from '@/components/ui.tsx';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,8 +57,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                 <Link href="/spin" className="btn btn-lg">
                   + Sit at a table
                 </Link>
-                <Link href="/city" className="btn btn-lg">
-                  🏙 Open in 3D city
+                <Link href="/city" className="btn btn-lg btn-city">
+                  <IconCity size={20} /> Open in 3D city
                 </Link>
               </div>
               <p className="small muted" style={{ marginTop: 10 }}>

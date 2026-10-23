@@ -1,6 +1,6 @@
 -- WhoIsMoth clean reinstall for Supabase: drops every WhoIsMoth table, then applies 010, 011, 012, 013.
 -- DESTRUCTIVE for WhoIsMoth tables only (Supabase Auth users in the auth schema are untouched).
-DROP TABLE IF EXISTS bug_reports, error_log, payout_requests, contractor_terms, table_views, idempotency_keys, creator_ratings, saved_reviewers, account_links, match_alert_log, role_badges, seat_reminders, hold_lapses, reports, messages, domain_proofs, refund_requests, credit_entries, invites, uploads, integrity_signals, followups, contribution_events, rate_limits, audit_events, notifications, disputes, ledger_entries, payouts, payment_events, orders, xp_events, upvotes, takes, seats, products, email_tokens, sessions, auth_accounts, users, schema_migrations CASCADE;
+DROP TABLE IF EXISTS city_locks, city_messages, bug_reports, error_log, payout_requests, contractor_terms, table_views, idempotency_keys, creator_ratings, saved_reviewers, account_links, match_alert_log, role_badges, seat_reminders, hold_lapses, reports, messages, domain_proofs, refund_requests, credit_entries, invites, uploads, integrity_signals, followups, contribution_events, rate_limits, audit_events, notifications, disputes, ledger_entries, payouts, payment_events, orders, xp_events, upvotes, takes, seats, products, email_tokens, sessions, auth_accounts, users, schema_migrations CASCADE;
 
 
 -- ===== 010_whoismoth_tables =====
@@ -609,4 +609,38 @@ BEGIN
   END LOOP;
 END $$;
 
-INSERT INTO schema_migrations (name, applied_at) VALUES ('010_whoismoth_tables.sql', now()::text), ('011_contribution_protocol.sql', now()::text), ('012_visibility_invites_uploads.sql', now()::text), ('013_trust_money_disputes.sql', now()::text) ON CONFLICT (name) DO NOTHING;
+-- ===== 014_city =====
+-- Marketplace City: public and room chat, and door locks for stores.
+-- Timestamps are ISO-8601 strings; flags are 0/1 integers.
+-- Safe to run more than once.
+
+-- channel is 'city:YYYY-MM-DD' (public chat of that day's city) or 'room:<product id>' (inside one store).
+CREATE TABLE IF NOT EXISTS city_messages (
+  id TEXT PRIMARY KEY,
+  channel TEXT NOT NULL,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  handle TEXT NOT NULL,
+  name TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS city_messages_channel_idx ON city_messages (channel, created_at);
+
+-- A client can lock the door of their store. One row per locked store.
+CREATE TABLE IF NOT EXISTS city_locks (
+  product_id TEXT PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE,
+  locked INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL
+);
+
+DO $$
+DECLARE t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['city_messages','city_locks']
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON public.%I FROM anon, authenticated', t);
+  END LOOP;
+END $$;
+
+INSERT INTO schema_migrations (name, applied_at) VALUES ('010_whoismoth_tables.sql', now()::text), ('011_contribution_protocol.sql', now()::text), ('012_visibility_invites_uploads.sql', now()::text), ('013_trust_money_disputes.sql', now()::text), ('014_city.sql', now()::text) ON CONFLICT (name) DO NOTHING;

@@ -17,6 +17,8 @@ export interface CitySeat {
   criteria: string;
 }
 
+import type { OutfitKey } from './outfits.ts';
+
 export interface CityStore {
   id: string;
   slug: string;
@@ -31,6 +33,14 @@ export interface CityStore {
   ownerName: string;
   ownerHandle: string;
   mine: boolean;
+  /** The day (UTC) whose city this store stands in. */
+  day: string;
+  /** The client locked the door. Only the client and the people seated at the table may enter. */
+  locked: boolean;
+  /** The viewer is the client or sits at this table. */
+  member: boolean;
+  /** Same-origin image used on the shop sign, when the client uploaded one. */
+  logoUrl: string | null;
   /** An example store shown while the city is still young. It links to the example page and cannot be claimed. */
   demo: boolean;
   seats: CitySeat[];
@@ -44,4 +54,6 @@ export interface AvatarLook {
   bottom: number;
   shoes: number;
   accessory: 'none' | 'glasses' | 'headphones' | 'scarf';
+  /** A work outfit. 'casual' uses the colours above. */
+  outfit: OutfitKey;
 }

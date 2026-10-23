@@ -1,53 +1,117 @@
 'use client';
 // The walkable marketplace city. three.js scene + React HUD. Single player: other people appear as characters
-// built from the real participants of each table.
+// built from the real participants of each table. Everyone sees the same sky: the city clock is UTC.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
-import type { AvatarLook, CityStore, CitySeat } from '@/lib/city/types.ts';
-import { layoutStores, storeBoxes, resolve, cityExtent, avenueZ, ROAD_HALF, PLAZA_HALF } from '@/lib/city/layout.ts';
-import { lookFor, sanitizeLook, SKIN, HAIR, TOP, BOTTOM, SHOES, HAIR_STYLES, ACCESSORIES } from '@/lib/city/look.ts';
+import type { AvatarLook, CityStore } from '@/lib/city/types.ts';
+import { layoutStores, storeBoxes, resolve, PLAZA_HALF, ROAD_HALF, avenueZ } from '@/lib/city/layout.ts';
+import { lookFor, sanitizeLook } from '@/lib/city/look.ts';
+import { PLAYER_OUTFITS, outfitForRole, type OutfitKey } from '@/lib/city/outfits.ts';
+import { cityHour, clockLabel, dayLabel, skyAt, type Sky } from '@/lib/city/time.ts';
 import { ROLES, money } from '@/lib/roles.ts';
-import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
-import { claimSeatAction } from '@/app/actions/tables.ts';
+import { setDoorLockAction } from '@/app/actions/city.ts';
 import { createCharacter, type Character } from './character.ts';
 import { buildWorld, type World } from './world.ts';
-import { buildInterior, INTERIOR_OFFSET, type Interior } from './interior.ts';
+import { buildInterior, type Interior } from './interior.ts';
+import { ChatPanel } from './ChatPanel.tsx';
+import { AvatarEditor, DealDialog, NpcDialog, type NpcInfo } from './CityPanels.tsx';
 
 type Viewer = { name: string; handle: string } | null;
+type DialogState = null | { kind: 'seat'; seat: CityStore['seats'][number] } | { kind: 'creator' } | { kind: 'npc'; npc: NpcInfo };
 type Target =
-  | { kind: 'door'; store: number; label: string }
-  | { kind: 'seat'; seat: CitySeat; label: string }
+  | { kind: 'door'; store: number; label: string; blocked: boolean }
+  | { kind: 'seat'; seat: CityStore['seats'][number]; label: string }
   | { kind: 'creator'; label: string }
-  | { kind: 'exit'; label: string };
+  | { kind: 'exit'; label: string }
+  | { kind: 'portal'; day: string | null; label: string }
+  | { kind: 'npc'; npc: NpcInfo; label: string };
+
+export interface CityProps {
+  stores: CityStore[];
+  viewer: Viewer;
+  start?: string;
+  day: string;
+  today: string;
+  prevDay: string | null;
+  nextDay: string | null;
+  myStores: { slug: string; name: string; day: string }[];
+  /** Preview the sky at a given city hour (for screenshots). Normal visitors always see the live city clock. */
+  hour?: number;
+}
 
 const LOOK_KEY = 'wm_city_look';
-const PR = 0.42; // player radius
+const PR = 0.42;
+const WALK = 3.4;
+const RUN = 7.6;
 
-export default function CityGame({ stores, viewer, start }: { stores: CityStore[]; viewer: Viewer; start?: string }) {
+interface Npc {
+  ch: Character;
+  info: NpcInfo;
+  mode: 'stand' | 'walk' | 'patrol';
+  speed: number;
+  to: THREE.Vector3;
+  z0: number;
+  a: number;
+  r: number;
+  say?: string[];
+  next: number;
+}
+
+const TIPS = [
+  'Press Q to wave. Press T to chat.',
+  'Hold Shift to run!',
+  'Doors with a red lock belong to clients who want to work in private.',
+  'Every store here is a real table with real money on it.',
+  'Keep deals on WhoIsMoth: it is how the money stays safe.',
+  'Walk into the glowing portals to visit yesterday’s city.',
+];
+
+export default function CityGame({ stores, viewer, start, day, today, prevDay, nextDay, myStores, hour }: CityProps) {
+  const router = useRouter();
   const mount = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [inside, setInside] = useState<number | null>(null);
   const [prompt, setPrompt] = useState<Target | null>(null);
-  const [dialog, setDialog] = useState<null | { kind: 'seat'; seat: CitySeat } | { kind: 'creator' }>(null);
+  const [dialog, setDialog] = useState<DialogState>(null);
   const [panel, setPanel] = useState<null | 'directory' | 'avatar' | 'help'>('help');
-  const [night, setNight] = useState(false);
   const [fade, setFade] = useState(false);
   const [q, setQ] = useState('');
   const defaultLook = useMemo(() => lookFor(viewer?.handle ?? 'guest'), [viewer]);
   const [look, setLook] = useState<AvatarLook>(defaultLook);
   const [touch, setTouch] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [locks, setLocks] = useState<Record<string, boolean>>({});
+  const [lockBusy, setLockBusy] = useState(false);
+  const [now, setNow] = useState(() => new Date());
 
-  const api = useRef<{ interact(): void; teleport(i: number): void; setLook(l: AvatarLook): void; setNight(n: boolean): void; wave(): void; exit(): void } | null>(null);
+  const api = useRef<{ interact(): void; teleport(i: number): void; setLook(l: AvatarLook): void; wave(): void; exit(): void; say(t: string): void; setLocked(id: string, v: boolean): void; leaveIfLocked(id: string): void } | null>(null);
   const modal = useRef(false);
-  modal.current = dialog !== null || panel === 'avatar' || panel === 'directory';
+  modal.current = dialog !== null || panel === 'avatar' || panel === 'directory' || panel === 'help';
+  const chatCtl = useRef({ open: () => {} });
+  chatCtl.current.open = () => {
+    setChatOpen(true);
+    window.setTimeout(() => document.getElementById('city-chat-input')?.focus(), 60);
+  };
+  const locksRef = useRef(locks);
+  locksRef.current = locks;
+  const toastTimer = useRef<number | undefined>(undefined);
+  const say = (m: string) => {
+    setToast(m);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3200);
+  };
+  const sayRef = useRef(say);
+  sayRef.current = say;
 
   const slots = useMemo(() => layoutStores(stores.length), [stores.length]);
   const storesRef = useRef(stores);
   storesRef.current = stores;
+  const isLocked = (s: CityStore) => locksRef.current[s.id] ?? s.locked;
 
-  // load the saved look once
   useEffect(() => {
     try {
       const raw = localStorage.getItem(LOOK_KEY);
@@ -62,6 +126,10 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
       /* ignore */
     }
   }, [defaultLook]);
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 20_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     const host = mount.current;
@@ -71,7 +139,7 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: !mobile, powerPreference: 'high-performance' });
-    } catch (e) {
+    } catch {
       setFailed('Your browser could not start 3D graphics.');
       return;
     }
@@ -80,64 +148,106 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.08;
     host.appendChild(renderer.domElement);
     renderer.domElement.style.touchAction = 'none';
     renderer.domElement.style.display = 'block';
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#bfe3f7');
-    scene.fog = new THREE.Fog('#cfe8f5', 70, 240);
-    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 500);
-    const hemi = new THREE.HemisphereLight('#dff0ff', '#8a9a70', 1.0);
+    scene.fog = new THREE.Fog('#cfe8f5', 110, 380);
+    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 2500);
+    const hemi = new THREE.HemisphereLight('#dff0ff', '#7d8f5a', 1.0);
     scene.add(hemi);
     const sun = new THREE.DirectionalLight('#fff1d6', 2.1);
     sun.castShadow = true;
     sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
     const sc = sun.shadow.camera;
-    const SH = mobile ? 28 : 38;
+    const SH = mobile ? 30 : 42;
     sc.left = -SH;
     sc.right = SH;
     sc.top = SH;
     sc.bottom = -SH;
     sc.near = 1;
-    sc.far = 140;
+    sc.far = 190;
     sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 0.03;
+    sun.shadow.normalBias = 0.04;
     scene.add(sun, sun.target);
 
     const list = storesRef.current;
-    const world: World = buildWorld(list, slots, mobile);
+    const world: World = buildWorld({ stores: list, slots, mobile, day, today, prevDay, nextDay });
     scene.add(world.group);
     const boxes = storeBoxes(slots);
-    const ext = cityExtent(slots);
+    const ext = world.extent;
 
-    // player
+    // ---- the player ----
     let playerLook = look;
     let player: Character = createCharacter(playerLook, viewer?.name ?? 'You');
     scene.add(player.group);
-    const pos = new THREE.Vector3(0, 0, 15);
+    const pos = new THREE.Vector3(0, 0, 9.5);
     let heading = Math.PI;
     let yaw = 0;
-    let pitch = 0.42;
-    let dist = 7.5;
+    let pitch = 0.62;
+    let dist = 11;
+    let fov = 55;
     let where: 'street' | 'inside' = 'street';
     let interior: Interior | null = null;
     let insideIdx = -1;
 
-    // wanderers: real participants first, then generic neighbours
-    const walkers: { ch: Character; to: THREE.Vector3; speed: number; z0: number }[] = [];
-    const names: string[] = [];
-    for (const s of list) for (const seat of s.seats) if (seat.handle && !names.includes(seat.handle)) names.push(seat.handle);
-    const WALKERS = Math.min(mobile ? 8 : 14, Math.max(6, names.length + 4));
-    for (let i = 0; i < WALKERS; i++) {
-      const handle = names[i];
-      const ch = createCharacter(lookFor(handle ?? `neighbour-${i}`), handle ? `@${handle}` : undefined);
-      const av = Math.floor(Math.random() * Math.max(1, Math.max(0, ...slots.map((s) => s.avenue)) + 1));
-      const z0 = (av === 0 ? 0 : avenueZ(av)) + (Math.random() < 0.5 ? -1 : 1) * (ROAD_HALF + 1.6);
-      ch.group.position.set((Math.random() - 0.5) * (ext.maxX - ext.minX) * 0.8, 0, z0);
+    // ---- people of the city ----
+    const npcs: Npc[] = [];
+    const addNpc = (lookSeed: string, outfit: OutfitKey, label: string | undefined, info: NpcInfo, mode: Npc['mode'], x: number, z: number, o: Partial<Npc> = {}) => {
+      const ch = createCharacter({ ...lookFor(lookSeed), outfit }, label);
+      ch.group.position.set(x, 0, z);
       scene.add(ch.group);
-      walkers.push({ ch, to: new THREE.Vector3(ch.group.position.x, 0, z0), speed: 1.1 + Math.random() * 0.6, z0 });
+      npcs.push({ ch, info, mode, speed: 1.2, to: new THREE.Vector3(x, 0, z), z0: z, a: 0, r: 9.6, next: 3 + Math.random() * 5, ...o });
+    };
+    const sup = world.booths.find((b) => b.kind === 'support')!;
+    const sec = world.booths.find((b) => b.kind === 'security')!;
+    const supportInfo = (n: string): NpcInfo => ({
+      title: `${n} from Support`,
+      subtitle: 'WhoIsMoth Support team',
+      lines: ['Hi! Stuck on a seat, a payout or a dispute? We read every message.', 'Most questions are answered on the How it works page. If not, write to us.'],
+      links: [
+        { href: '/contact', label: 'Contact support' },
+        { href: '/how-it-works', label: 'How it works' },
+        { href: '/refunds', label: 'Refunds' },
+        { href: '/bug', label: 'Report a bug' },
+      ],
+    });
+    const securityInfo = (n: string): NpcInfo => ({
+      title: `${n}, City Security`,
+      subtitle: 'WhoIsMoth Trust & Safety',
+      lines: ['Keep every deal and every payment on WhoIsMoth. Nobody from the team will ever ask you to pay or chat elsewhere.', 'Seen spam, a scam attempt or someone being unkind? Tell us and we will look into it.'],
+      links: [
+        { href: '/contact', label: 'Report a problem' },
+        { href: '/guidelines', label: 'Community guidelines' },
+        { href: '/settings', label: 'Two-step sign-in' },
+      ],
+    });
+    addNpc('support-mika', 'support', 'Mika · Support', supportInfo('Mika'), 'stand', sup.x - 1.3, sup.z - 2.8, {});
+    addNpc('support-jo', 'support', 'Jo · Support', supportInfo('Jo'), 'stand', sup.x + 1.3, sup.z - 2.8, {});
+    npcs[0].ch.group.rotation.y = Math.PI;
+    npcs[1].ch.group.rotation.y = Math.PI;
+    addNpc('guard-dana', 'security', 'Dana · Security', securityInfo('Dana'), 'stand', sec.x, sec.z - 2.8, {});
+    npcs[2].ch.group.rotation.y = Math.PI;
+    addNpc('guard-ravi', 'security', 'Ravi · Security', securityInfo('Ravi'), 'patrol', 0, PLAZA_HALF - 1.8, { r: PLAZA_HALF - 2.4, a: 0.5, speed: 1.4 });
+    addNpc('guard-lena', 'security', 'Lena · Security', securityInfo('Lena'), 'patrol', 0, 0, { r: PLAZA_HALF - 3.4, a: 3.6, speed: -1.2 });
+    addNpc('moth-mascot', 'mascot', 'Moth · Mascot', { title: 'Moth the mascot', subtitle: 'Your guide to the market', lines: ['Flap flap! Every table is a little shop here. Walk up to a door and press E.', TIPS[Math.floor(Math.random() * TIPS.length)]], links: [{ href: '/how-it-works', label: 'How it works' }] }, 'patrol', 0, 0, { r: 8.2, a: 2, speed: 1.0, say: TIPS });
+    for (let i = 0; i < 2; i++) addNpc(`courier-${i}`, 'courier', 'Courier', { title: 'Courier', subtitle: 'Delivering parcels', lines: ['Fresh deliveries for the clients! Busy day.'], links: [] }, 'walk', (i - 0.5) * 40, -(ROAD_HALF + 1.6), { z0: -(ROAD_HALF + 1.6), speed: 1.9 });
+    const handles: { handle: string; role: CityStore['seats'][number]['role'] }[] = [];
+    for (const s of list) for (const seat of s.seats) if (seat.handle && !handles.some((h) => h.handle === seat.handle)) handles.push({ handle: seat.handle, role: seat.role });
+    const citizens = Math.min(mobile ? 7 : 12, Math.max(6, handles.length + 4));
+    const avCount = Math.max(1, ...slots.map((s) => s.avenue + 1));
+    for (let i = 0; i < citizens; i++) {
+      const h = handles[i];
+      const av = Math.floor(Math.random() * avCount);
+      const z0 = (av === 0 ? 0 : avenueZ(av)) + (Math.random() < 0.5 ? -1 : 1) * (ROAD_HALF + 1.7);
+      const outfit = h ? outfitForRole(h.role) : PLAYER_OUTFITS[(i * 3 + 1) % PLAYER_OUTFITS.length];
+      const info: NpcInfo = h
+        ? { title: `@${h.handle}`, subtitle: 'Neighbour', lines: ['A member of the market. Open the profile to see their record.'], links: [{ href: `/u/${h.handle}`, label: 'View profile' }] }
+        : { title: 'Neighbour', subtitle: 'Out for a walk', lines: [TIPS[i % TIPS.length]], links: [] };
+      addNpc(h?.handle ?? `neighbour-${day}-${i}`, outfit, h ? `@${h.handle}` : undefined, info, 'walk', (Math.random() - 0.5) * (ext.maxX - ext.minX) * 0.8, z0, { z0, speed: 1.1 + Math.random() * 0.6 });
     }
 
     const placeAt = (i: number) => {
@@ -147,23 +257,30 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
       heading = s.rotY + Math.PI;
       yaw = s.rotY;
     };
-    // start: at the requested store, otherwise on the plaza looking at the fountain
     const si = start ? list.findIndex((s) => s.slug === start) : -1;
     if (si >= 0) placeAt(si);
     else {
-      pos.set(0, 0, 14);
+      pos.set(0, 0, 9.5);
       heading = Math.PI;
       yaw = 0;
     }
 
-    // input
+    // ---- input ----
     const keys = new Set<string>();
     const joy = { x: 0, y: 0 };
     const kd = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA') return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       const k = e.key.toLowerCase();
+      if (k === 't' || k === 'enter' || k === '/') {
+        if (modal.current) return;
+        e.preventDefault();
+        keys.clear();
+        chatCtl.current.open();
+        return;
+      }
       if (modal.current) return;
-      if (k === 'e' || k === 'enter') {
+      if (k === 'e') {
         e.preventDefault();
         interact();
         return;
@@ -183,36 +300,33 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
     let lastY = 0;
     const el = renderer.domElement;
     const pd = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') return; // touch is handled by the on-screen pad
+      if (e.pointerType === 'touch') return;
       dragging = true;
       lastX = e.clientX;
       lastY = e.clientY;
       el.setPointerCapture(e.pointerId);
+      (document.activeElement as HTMLElement | null)?.blur?.();
     };
     const pm = (e: PointerEvent) => {
       if (!dragging) return;
       yaw -= (e.clientX - lastX) * 0.006;
-      pitch = Math.max(0.1, Math.min(1.2, pitch + (e.clientY - lastY) * 0.005));
+      pitch = Math.max(0.15, Math.min(1.35, pitch + (e.clientY - lastY) * 0.005));
       lastX = e.clientX;
       lastY = e.clientY;
     };
     const pu = () => {
       dragging = false;
     };
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      dist = Math.max(4, Math.min(30, dist + e.deltaY * 0.015));
+    };
     el.addEventListener('pointerdown', pd);
     el.addEventListener('pointermove', pm);
     el.addEventListener('pointerup', pu);
     el.addEventListener('pointercancel', pu);
-    el.addEventListener(
-      'wheel',
-      (e) => {
-        e.preventDefault();
-        dist = Math.max(3.5, Math.min(16, dist + e.deltaY * 0.01));
-      },
-      { passive: false },
-    );
+    el.addEventListener('wheel', wheel, { passive: false });
 
-    // touch: left half = move stick, right half = look
     const pad = host.querySelector<HTMLDivElement>('[data-pad]');
     let stickId = -1;
     let stickOx = 0;
@@ -248,10 +362,10 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
         const k = m > 1 ? 1 / m : 1;
         joy.x = dx * k;
         joy.y = -dy * k;
-        if (knob) knob.firstElementChild?.setAttribute('style', `transform:translate(${dx * k * 28}px,${dy * k * 28}px)`);
+        knob?.firstElementChild?.setAttribute('style', `transform:translate(${dx * k * 28}px,${dy * k * 28}px)`);
       } else if (e.pointerId === lookId) {
         yaw -= (e.clientX - tx) * 0.008;
-        pitch = Math.max(0.1, Math.min(1.2, pitch + (e.clientY - ty) * 0.006));
+        pitch = Math.max(0.15, Math.min(1.35, pitch + (e.clientY - ty) * 0.006));
         tx = e.clientX;
         ty = e.clientY;
       }
@@ -272,18 +386,27 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
     pad?.addEventListener('pointerup', tup);
     pad?.addEventListener('pointercancel', tup);
 
-    // interaction targets
-    let target: Target | null = null;
+    // ---- what can be used from where you stand ----
     const findTarget = (): Target | null => {
       let best: { d: number; t: Target } | null = null;
       const consider = (d: number, max: number, t: Target) => {
         if (d < max && (!best || d < best.d)) best = { d, t };
       };
       if (where === 'street') {
-        world.stores.forEach((b, i) => {
-          const d = Math.hypot(pos.x - b.door.x, pos.z - b.door.z);
-          consider(d, 3.4, { kind: 'door', store: i, label: `Enter ${b.store.name}` });
-        });
+        for (let i = 0; i < slots.length; i++) {
+          const s = slots[i];
+          const d = Math.hypot(pos.x - s.doorX, pos.z - s.doorZ);
+          if (d > 3.6) continue;
+          const st = list[i];
+          const blocked = isLocked(st) && !st.member;
+          consider(d, 3.6, { kind: 'door', store: i, blocked, label: blocked ? `🔒 ${st.name} is locked by the client` : `Enter ${st.name}` });
+        }
+        for (const p of world.portals) consider(Math.hypot(pos.x - p.x, pos.z - p.z), 3.2, { kind: 'portal', day: p.day, label: p.day ? `Travel to ${dayLabel(p.day)}` : p.label });
+        for (const n of npcs) {
+          if (!n.ch.group.visible) continue;
+          const d = Math.hypot(pos.x - n.ch.group.position.x, pos.z - n.ch.group.position.z);
+          consider(d, 2.6, { kind: 'npc', npc: n.info, label: `Talk: ${n.info.title}` });
+        }
       } else if (interior) {
         for (const s of interior.spots) {
           const d = Math.hypot(pos.x - s.stand.x, pos.z - s.stand.z);
@@ -305,28 +428,42 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
       }, 260);
     };
 
+    let sky: Sky = skyAt(hour ?? cityHour());
+    const interiorSky = () => {
+      const bg = new THREE.Color('#f3e4c8').lerp(new THREE.Color('#2a2748'), sky.night * 0.85);
+      scene.background = bg;
+      (scene.fog as THREE.Fog).color.copy(bg);
+      (scene.fog as THREE.Fog).near = 70;
+      (scene.fog as THREE.Fog).far = 220;
+      hemi.intensity = 0.85 + 0.4 * sky.daylight;
+      sun.intensity = 0.5 + 1.1 * sky.daylight;
+    };
+    const applySky = () => {
+      sky = skyAt(hour ?? cityHour());
+      world.setSky(sky, scene, sun, hemi);
+      (scene.fog as THREE.Fog).near = 110;
+      (scene.fog as THREE.Fog).far = 380;
+      if (where === 'inside') interiorSky();
+    };
+    applySky();
+
     const enter = (i: number) => {
       fadeTo(() => {
-        const b = world.stores[i];
+        const st = list[i];
         interior?.group.removeFromParent();
         interior?.dispose();
-        interior = buildInterior(b.store);
+        interior = buildInterior(st);
         scene.add(interior.group);
         world.group.visible = false;
-        for (const w of walkers) w.ch.group.visible = false;
+        for (const n of npcs) n.ch.group.visible = false;
         where = 'inside';
         insideIdx = i;
         pos.copy(interior.spawn);
         heading = Math.PI;
         yaw = 0;
-        pitch = 0.62;
-        dist = window.innerWidth < 700 ? 8.5 : 5.5;
-        scene.background = new THREE.Color('#e9dcc6');
-        (scene.fog as THREE.Fog).near = 60;
-        (scene.fog as THREE.Fog).far = 200;
-        (scene.fog as THREE.Fog).color.set('#e9dcc6');
-        hemi.intensity = 1.25;
-        sun.intensity = 1.6;
+        pitch = window.innerWidth < 700 ? 1.0 : 0.62;
+        dist = window.innerWidth < 700 ? 9 : 5.5;
+        interiorSky();
         setInside(i);
         setPanel(null);
       });
@@ -337,28 +474,35 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
         interior?.dispose();
         interior = null;
         world.group.visible = true;
-        for (const w of walkers) w.ch.group.visible = true;
         where = 'street';
         const i = insideIdx;
         placeAt(i);
         pos.z += slots[i].rotY === Math.PI ? -1.4 : 1.4;
-        pitch = 0.42;
-        dist = 7.5;
-        (scene.fog as THREE.Fog).near = 70;
-        (scene.fog as THREE.Fog).far = 240;
-        world.setNight(nightRef, scene, sun, hemi);
+        pitch = 0.62;
+        dist = 11;
+        applySky();
         insideIdx = -1;
         setInside(null);
+        setDialog(null);
       });
     };
-    let nightRef = false;
     const interact = () => {
       const t = findTarget();
       if (!t) return;
-      if (t.kind === 'door') enter(t.store);
-      else if (t.kind === 'exit') leave();
+      if (t.kind === 'door') {
+        if (t.blocked) sayRef.current('The client locked this door. Only people seated at the table can come in.');
+        else enter(t.store);
+      } else if (t.kind === 'exit') leave();
       else if (t.kind === 'seat') setDialog({ kind: 'seat', seat: t.seat });
       else if (t.kind === 'creator') setDialog({ kind: 'creator' });
+      else if (t.kind === 'npc') setDialog({ kind: 'npc', npc: t.npc });
+      else if (t.kind === 'portal') {
+        if (!t.day) sayRef.current('Tomorrow’s city is not built yet. Come back after midnight (UTC).');
+        else {
+          setFade(true);
+          router.push(`/city?day=${t.day}`);
+        }
+      }
     };
 
     api.current = {
@@ -380,14 +524,18 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
         player.group.rotation.y = r;
         scene.add(player.group);
       },
-      setNight: (n) => {
-        nightRef = n;
-        if (where === 'street') world.setNight(n, scene, sun, hemi);
-      },
       wave: () => player.wave(),
+      say: (t) => player.say(t, 6),
+      setLocked: (id, v) => world.setLocked(id, v),
+      leaveIfLocked: (id) => {
+        if (where === 'inside' && list[insideIdx]?.id === id && !list[insideIdx].member) {
+          sayRef.current('The client locked the door. Please leave the store.');
+          leave();
+        }
+      },
     };
 
-    // resize
+    // ---- size, minimap ----
     const resize = () => {
       const w = host.clientWidth || window.innerWidth;
       const h = host.clientHeight || window.innerHeight;
@@ -401,7 +549,6 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
     const ro = new ResizeObserver(resize);
     ro.observe(host);
 
-    // minimap
     const mm = host.querySelector<HTMLCanvasElement>('[data-minimap]');
     const mctx = mm?.getContext('2d') ?? null;
     const drawMap = () => {
@@ -409,39 +556,43 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
       const W = mm.width;
       const H = mm.height;
       mctx.clearRect(0, 0, W, H);
-      mctx.fillStyle = 'rgba(255,250,241,0.92)';
+      mctx.fillStyle = 'rgba(123,220,92,0.95)';
       mctx.fillRect(0, 0, W, H);
-      const sx = W / (ext.maxX - ext.minX);
-      const sz = H / (ext.maxZ - ext.minZ);
-      const s = Math.min(sx, sz);
+      const s = Math.min(W / (ext.maxX - ext.minX), H / (ext.maxZ - ext.minZ));
       const ox = W / 2 - ((ext.maxX + ext.minX) / 2) * s;
       const oz = H / 2 - ((ext.maxZ + ext.minZ) / 2) * s;
-      mctx.fillStyle = '#d9d3c6';
-      const av = Math.max(1, ...slots.map((q2) => q2.avenue + 1));
-      for (let a = 0; a < av; a++) mctx.fillRect(0, oz + (a === 0 ? 0 : avenueZ(a)) * s - ROAD_HALF * s, W, ROAD_HALF * 2 * s);
+      mctx.fillStyle = '#4b505c';
+      for (let a = 0; a < avCount; a++) mctx.fillRect(0, oz + (a === 0 ? 0 : avenueZ(a)) * s - ROAD_HALF * s, W, ROAD_HALF * 2 * s);
+      mctx.fillStyle = '#ecc99b';
       mctx.fillRect(ox - PLAZA_HALF * s, 0, PLAZA_HALF * 2 * s, H);
-      for (const b of world.stores) {
-        mctx.fillStyle = b.store.mine ? '#e8553d' : b.store.state === 'open' ? '#4a7bd6' : '#9a958c';
-        mctx.fillRect(ox + (b.slot.x - 6) * s, oz + (b.slot.z - 4.5) * s, 12 * s, 9 * s);
+      mctx.fillStyle = '#4b505c';
+      for (let a = 0; a < avCount; a++) mctx.fillRect(0, oz + (a === 0 ? 0 : avenueZ(a)) * s - ROAD_HALF * s, W, ROAD_HALF * 2 * s);
+      for (let i = 0; i < slots.length; i++) {
+        const st = list[i];
+        mctx.fillStyle = isLocked(st) ? '#e03a3a' : st.mine ? '#ff5a1f' : st.state === 'open' ? '#4a8df0' : '#9a958c';
+        mctx.fillRect(ox + (slots[i].x - 6) * s, oz + (slots[i].z - 4.5) * s, 12 * s, 9 * s);
       }
+      mctx.fillStyle = '#7b5fd1';
+      for (const p of world.portals) mctx.fillRect(ox + p.x * s - 2, oz + p.z * s - 2, 4, 4);
       mctx.fillStyle = '#1b1a21';
       mctx.beginPath();
       mctx.arc(ox + pos.x * s, oz + pos.z * s, 3.5, 0, Math.PI * 2);
       mctx.fill();
     };
 
-    // loop
+    // ---- loop ----
     const clock = new THREE.Clock();
     let raf = 0;
     let t = 0;
-    let mapTick = 0;
+    let tick = 0;
     let lastPrompt: string | null = null;
     let speedNow = 0;
+    let skyTimer = 0;
+    let isReady = false;
     const loop = () => {
       raf = requestAnimationFrame(loop);
       const dt = Math.min(0.05, clock.getDelta());
       t += dt;
-      // movement
       let ix = joy.x;
       let iy = joy.y;
       if (!modal.current) {
@@ -457,20 +608,17 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
         ix /= m;
         iy /= m;
       }
-      const run = keys.has('shift') || m > 0.92 ? 1.55 : 1;
-      const v = 3.2 * run;
+      const running = keys.has('shift') || Math.hypot(joy.x, joy.y) > 0.92;
+      const v = running ? RUN : WALK;
       const fwdX = -Math.sin(yaw);
       const fwdZ = -Math.cos(yaw);
-      const rtX = Math.cos(yaw);
-      const rtZ = -Math.sin(yaw);
-      const mx = fwdX * iy + rtX * ix;
-      const mz = fwdZ * iy + rtZ * ix;
+      const mx = fwdX * iy + Math.cos(yaw) * ix;
+      const mz = fwdZ * iy + -Math.sin(yaw) * ix;
       speedNow = Math.hypot(mx, mz) * v;
       if (speedNow > 0.01) {
         pos.x += mx * v * dt;
         pos.z += mz * v * dt;
-        const target2 = Math.atan2(mx, mz);
-        let d = target2 - heading;
+        let d = Math.atan2(mx, mz) - heading;
         d = Math.atan2(Math.sin(d), Math.cos(d));
         heading += d * Math.min(1, dt * 12);
       }
@@ -478,16 +626,53 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
         const r = resolve(pos.x, pos.z, PR, boxes);
         pos.x = r.x;
         pos.z = r.z;
-        // fountain
-        const fx = pos.x - world.fountain.x;
-        const fz = pos.z - world.fountain.z;
-        const fd = Math.hypot(fx, fz);
-        if (fd < world.fountain.r + PR) {
-          pos.x = world.fountain.x + (fx / (fd || 1)) * (world.fountain.r + PR);
-          pos.z = world.fountain.z + (fz / (fd || 1)) * (world.fountain.r + PR);
+        for (const o of world.obstacles) {
+          const fx = pos.x - o.x;
+          const fz = pos.z - o.z;
+          const fd = Math.hypot(fx, fz);
+          if (fd < o.r + PR) {
+            pos.x = o.x + (fx / (fd || 1)) * (o.r + PR);
+            pos.z = o.z + (fz / (fd || 1)) * (o.r + PR);
+          }
         }
         pos.x = Math.max(ext.minX, Math.min(ext.maxX, pos.x));
         pos.z = Math.max(ext.minZ, Math.min(ext.maxZ, pos.z));
+        world.update(t, dt, pos, camera);
+        // the city's people
+        for (const n of npcs) {
+          const p = n.ch.group.position;
+          const far = Math.hypot(p.x - pos.x, p.z - pos.z) > (mobile ? 60 : 95);
+          n.ch.group.visible = !far;
+          if (far && n.mode === 'walk') continue;
+          if (n.mode === 'patrol') {
+            n.a += (n.speed / n.r) * dt;
+            const nx = Math.cos(n.a) * n.r;
+            const nz = Math.sin(n.a) * n.r;
+            n.ch.group.rotation.y = Math.atan2(nx - p.x, nz - p.z);
+            p.set(nx, 0, nz);
+            n.ch.update(dt, Math.abs(n.speed));
+          } else if (n.mode === 'walk') {
+            const dx = n.to.x - p.x;
+            const dz = n.to.z - p.z;
+            const d = Math.hypot(dx, dz);
+            if (d < 0.6) {
+              n.to.set(ext.minX + 10 + Math.random() * (ext.maxX - ext.minX - 20), 0, n.z0);
+              if (Math.random() < 0.2) n.ch.wave();
+            } else {
+              p.x += (dx / d) * n.speed * dt;
+              p.z += (dz / d) * n.speed * dt;
+              n.ch.group.rotation.y = Math.atan2(dx, dz);
+            }
+            n.ch.update(dt, d < 0.6 ? 0 : n.speed);
+          } else n.ch.update(dt, 0);
+          if (n.say) {
+            n.next -= dt;
+            if (n.next < 0 && Math.hypot(p.x - pos.x, p.z - pos.z) < 22) {
+              n.ch.say(n.say[Math.floor(Math.random() * n.say.length)], 5);
+              n.next = 14 + Math.random() * 10;
+            }
+          }
+        }
       } else if (interior) {
         const b = interior.bounds;
         pos.x = Math.max(b.minX, Math.min(b.maxX, pos.x));
@@ -505,53 +690,48 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
       }
       player.group.position.copy(pos);
       player.group.rotation.y = heading;
-      player.update(dt, speedNow);
+      player.update(dt, speedNow * (running ? 0.75 : 1));
 
-      // wanderers
-      if (where === 'street') {
-        world.update(t);
-        for (const w of walkers) {
-          const p = w.ch.group.position;
-          const dx = w.to.x - p.x;
-          const dz = w.to.z - p.z;
-          const d = Math.hypot(dx, dz);
-          if (d < 0.6) {
-            w.to.set(ext.minX + 10 + Math.random() * (ext.maxX - ext.minX - 20), 0, w.z0);
-            if (Math.random() < 0.2) w.ch.wave();
-          } else {
-            p.x += (dx / d) * w.speed * dt;
-            p.z += (dz / d) * w.speed * dt;
-            w.ch.group.rotation.y = Math.atan2(dx, dz);
-          }
-          w.ch.update(dt, d < 0.6 ? 0 : w.speed);
-        }
+      // the sky moves with the city clock
+      skyTimer += dt;
+      if (skyTimer > 1) {
+        skyTimer = 0;
+        applySky();
       }
 
       // camera
       const cd = where === 'inside' ? Math.min(dist, 9) : dist;
       const cp = Math.cos(pitch);
-      camera.position.set(pos.x + Math.sin(yaw) * cp * cd, pos.y + 1.4 + Math.sin(pitch) * cd, pos.z + Math.cos(yaw) * cp * cd);
+      camera.position.set(pos.x + Math.sin(yaw) * cp * cd, 1.4 + Math.sin(pitch) * cd, pos.z + Math.cos(yaw) * cp * cd);
       if (where === 'inside' && interior) {
         const b = interior.bounds;
         camera.position.x = Math.max(b.minX, Math.min(b.maxX, camera.position.x));
         camera.position.z = Math.max(b.minZ - 0.5, Math.min(b.maxZ, camera.position.z));
       }
+      const wantFov = running && speedNow > 1 ? 63 : 55;
+      if (Math.abs(fov - wantFov) > 0.05) {
+        fov += (wantFov - fov) * Math.min(1, dt * 6);
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+      }
       camera.lookAt(pos.x, 1.3, pos.z);
-      sun.position.set(pos.x + 28, 46, pos.z + 18);
+      sun.position.set(pos.x + sky.light[0] * 80, sky.light[1] * 80, pos.z + sky.light[2] * 80);
       sun.target.position.set(pos.x, 0, pos.z);
 
-      // prompt
-      target = findTarget();
+      const target = findTarget();
       const key = target ? `${target.kind}:${target.label}` : null;
       if (key !== lastPrompt) {
         lastPrompt = key;
         setPrompt(target);
       }
-      if (++mapTick % 8 === 0) drawMap();
+      if (++tick % 8 === 0) drawMap();
+      if (!isReady && (world.nearReady(pos) || t > 6)) {
+        isReady = true;
+        setReady(true);
+      }
       renderer.render(scene, camera);
     };
     loop();
-    setReady(true);
 
     return () => {
       disposed = true;
@@ -563,20 +743,23 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
       el.removeEventListener('pointerdown', pd);
       el.removeEventListener('pointermove', pm);
       el.removeEventListener('pointerup', pu);
+      el.removeEventListener('pointercancel', pu);
+      el.removeEventListener('wheel', wheel);
       pad?.removeEventListener('pointerdown', tds);
       pad?.removeEventListener('pointermove', tmv);
       pad?.removeEventListener('pointerup', tup);
+      pad?.removeEventListener('pointercancel', tup);
       api.current = null;
       interior?.dispose();
       world.dispose();
       player.dispose();
-      for (const w of walkers) w.ch.dispose();
+      for (const n of npcs) n.ch.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };
-    // the scene is built once per set of stores; look changes go through api.setLook
+    // the scene is built once per city (day); look changes go through api.setLook
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slots, start]);
+  }, [slots, day, start]);
 
   useEffect(() => {
     api.current?.setLook(look);
@@ -586,14 +769,44 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
       /* ignore */
     }
   }, [look, ready]);
+
+  // doors can be locked or unlocked while you are here: check every few seconds
   useEffect(() => {
-    api.current?.setNight(night);
-  }, [night, ready]);
+    const ids = stores.filter((s) => !s.demo).map((s) => s.id);
+    if (!ids.length) return;
+    let alive = true;
+    const run = async () => {
+      try {
+        const r = await fetch(`/api/city/locks?ids=${ids.join(',')}`, { cache: 'no-store' });
+        const j = (await r.json()) as { locked: string[] };
+        if (!alive) return;
+        const set = new Set(j.locked);
+        const next: Record<string, boolean> = {};
+        for (const id of ids) {
+          next[id] = set.has(id);
+          if ((locksRef.current[id] ?? stores.find((s) => s.id === id)?.locked ?? false) !== next[id]) {
+            api.current?.setLocked(id, next[id]);
+            if (next[id]) api.current?.leaveIfLocked(id);
+          }
+        }
+        setLocks(next);
+      } catch {
+        /* offline */
+      }
+    };
+    const id = window.setInterval(run, 15_000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, [stores]);
+
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setDialog(null);
         setPanel(null);
+        (document.activeElement as HTMLElement | null)?.blur?.();
       }
     };
     window.addEventListener('keydown', esc);
@@ -609,7 +822,21 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
     }
   };
   const current = inside !== null ? stores[inside] : null;
+  const currentLocked = current ? (locks[current.id] ?? current.locked) : false;
+  const toggleLock = async () => {
+    if (!current || lockBusy) return;
+    setLockBusy(true);
+    const r = await setDoorLockAction(current.id, !currentLocked);
+    setLockBusy(false);
+    if (r.ok) {
+      setLocks((l) => ({ ...l, [current.id]: r.locked }));
+      api.current?.setLocked(current.id, r.locked);
+      say(r.locked ? 'Door locked. Only you and your team can come in.' : 'Door unlocked.');
+    } else say(r.error);
+  };
   const filtered = stores.map((s, i) => ({ s, i })).filter(({ s }) => !q.trim() || `${s.name} ${s.category} ${s.tagline}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const sky = skyAt(hour ?? cityHour(now));
+  const otherDays = myStores.filter((m) => m.day !== day);
 
   return (
     <div className="city" ref={mount}>
@@ -627,8 +854,27 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
         <Link href="/" className="city-chip" aria-label="Back to the list view">
           ← List view
         </Link>
-        <div className="city-place" aria-live="polite">
-          {current ? current.name : 'WhoIsMoth Market'}
+        <div className="city-day" aria-live="polite">
+          {prevDay ? (
+            <Link href={`/city?day=${prevDay}`} aria-label="Previous day">
+              ◀
+            </Link>
+          ) : (
+            <span aria-hidden="true" style={{ opacity: 0.3 }}>◀</span>
+          )}
+          <span className="city-day-t">
+            <b>{current ? current.name : dayLabel(day)}</b>
+            <small>
+              {sky.daylight > 0.5 ? '☀' : '🌙'} {clockLabel(hour !== undefined ? new Date(Date.UTC(2000, 0, 1, Math.floor(hour), Math.round((hour % 1) * 60))) : now)} UTC · {day === today ? 'today' : 'past day'}
+            </small>
+          </span>
+          {nextDay ? (
+            <Link href={`/city?day=${nextDay}`} aria-label="Next day">
+              ▶
+            </Link>
+          ) : (
+            <span aria-hidden="true" style={{ opacity: 0.3 }}>▶</span>
+          )}
         </div>
         <div className="city-actions">
           {inside === null ? (
@@ -636,15 +882,19 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
               Stores ({stores.length})
             </button>
           ) : (
-            <button type="button" className="city-chip" onClick={() => api.current?.exit()}>
-              Leave store
-            </button>
+            <>
+              {current?.mine && !current.demo ? (
+                <button type="button" className="city-chip" onClick={toggleLock} disabled={lockBusy} aria-pressed={currentLocked}>
+                  {currentLocked ? '🔒 Locked' : '🔓 Lock door'}
+                </button>
+              ) : null}
+              <button type="button" className="city-chip" onClick={() => api.current?.exit()}>
+                Leave store
+              </button>
+            </>
           )}
           <button type="button" className="city-chip" onClick={() => setPanel(panel === 'avatar' ? null : 'avatar')}>
             Avatar
-          </button>
-          <button type="button" className="city-chip" onClick={() => setNight((n) => !n)} aria-pressed={night} title="Day or night">
-            {night ? '☀' : '☾'}
           </button>
           <button type="button" className="city-chip" onClick={() => api.current?.wave()} title="Wave (Q)">
             👋
@@ -655,7 +905,7 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
         </div>
       </div>
 
-      <canvas data-minimap width={160} height={160} className="city-map" hidden={inside !== null} aria-label="Map" />
+      <canvas data-minimap width={170} height={170} className="city-map" hidden={inside !== null} aria-label="Map" />
 
       <div data-pad className="city-pad" style={{ display: touch ? 'block' : 'none' }}>
         <div data-knob className="city-knob" style={{ opacity: 0 }}>
@@ -664,29 +914,81 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
       </div>
 
       {prompt ? (
-        <button type="button" className="city-prompt" onClick={() => api.current?.interact()}>
+        <button type="button" className={`city-prompt${prompt.kind === 'door' && prompt.blocked ? ' blocked' : ''}`} onClick={() => api.current?.interact()}>
           <kbd>{touch ? 'Tap' : 'E'}</kbd> {prompt.label}
         </button>
       ) : null}
+      {toast ? (
+        <div className="city-toast" role="status">
+          {toast}
+        </div>
+      ) : null}
+
+      {!touch ? (
+        <div className="city-keys" aria-label="Keyboard shortcuts">
+          <span>
+            <kbd>W</kbd>
+            <kbd>A</kbd>
+            <kbd>S</kbd>
+            <kbd>D</kbd> Move
+          </span>
+          <span>
+            <kbd>Shift</kbd> Run
+          </span>
+          <span>
+            <kbd>E</kbd> Interact
+          </span>
+          <span>
+            <kbd>Q</kbd> Wave
+          </span>
+          <span>
+            <kbd>T</kbd> Chat
+          </span>
+          <span>
+            <kbd>Drag</kbd> Look
+          </span>
+          <span>
+            <kbd>Scroll</kbd> Zoom
+          </span>
+        </div>
+      ) : null}
+
+      <ChatPanel
+        day={day}
+        room={current && !current.demo ? { productId: current.id, name: current.name, locked: currentLocked } : null}
+        signedIn={Boolean(viewer)}
+        open={chatOpen}
+        onOpen={() => chatCtl.current.open()}
+        onClose={() => setChatOpen(false)}
+        onSaid={(t) => api.current?.say(t)}
+      />
 
       {fade ? <div className="city-fade" /> : null}
 
       {panel === 'help' ? (
         <div className="city-sheet" role="dialog" aria-label="Controls">
           <h2>Welcome to the Market</h2>
-          <p>Every table on WhoIsMoth is a store. Walk to a door, go in, and sit in an open seat to make a deal.</p>
+          <p>
+            This is the city of <b>{dayLabel(day)}</b>. Every table created today is a store: walk to a door, go in and sit in an open seat to make a deal.
+          </p>
           <ul>
             <li>
-              <b>Move</b> W A S D or arrows (Shift to run). On a phone: drag on the left side.
+              <b>Move</b> W A S D or arrows. Hold <b>Shift</b> to run. On a phone: drag on the left side.
             </li>
             <li>
-              <b>Look</b> drag with the mouse, or drag on the right side. Scroll to zoom.
+              <b>Look</b> drag with the mouse (or the right side of the screen). Scroll to zoom.
             </li>
             <li>
-              <b>Interact</b> E, or tap the button that appears near doors, seats and people.
+              <b>Interact</b> E, or tap the button near doors, seats, people and portals.
+            </li>
+            <li>
+              <b>Chat</b> T. The city has a public chat and every store has its own room.
+            </li>
+            <li>
+              <b>Other days</b> walk into the glowing portals on the plaza, or use the arrows at the top.
             </li>
           </ul>
-          <p className="muted">It is single player: the people you see are generated from the real members seated at each table.</p>
+          <p className="muted">Everyone sees the same sky: the city runs on UTC time. People you see are generated from the real members seated at each table.</p>
           <button type="button" className="btn btn-ember" onClick={closeHelp}>
             Start walking
           </button>
@@ -696,7 +998,7 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
       {panel === 'directory' ? (
         <div className="city-side" role="dialog" aria-label="Stores">
           <div className="city-side-h">
-            <b>Stores</b>
+            <b>Stores · {dayLabel(day)}</b>
             <button type="button" className="city-x" onClick={() => setPanel(null)} aria-label="Close">
               ×
             </button>
@@ -706,9 +1008,12 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
             {filtered.map(({ s, i }) => (
               <li key={s.id}>
                 <button type="button" onClick={() => api.current?.teleport(i)}>
-                  <span className="city-dot" style={{ background: s.mine ? '#e8553d' : s.state === 'open' ? '#58b26a' : '#9a958c' }} />
+                  <span className="city-dot" style={{ background: s.mine ? '#ff5a1f' : s.state === 'open' ? '#58b26a' : '#9a958c' }} />
                   <span>
-                    <b>{s.name}</b>
+                    <b>
+                      {(locks[s.id] ?? s.locked) ? '🔒 ' : ''}
+                      {s.name}
+                    </b>
                     <small>
                       {s.category} · {s.seats.filter((x) => x.status === 'open').length} open · {money(s.poolCents)}
                       {s.demo ? ' · example' : ''}
@@ -717,165 +1022,32 @@ export default function CityGame({ stores, viewer, start }: { stores: CityStore[
                 </button>
               </li>
             ))}
-            {!filtered.length ? <li className="muted">No store matches.</li> : null}
+            {!filtered.length ? <li className="muted">{stores.length ? 'No store matches.' : 'A quiet day: no tables were created. Try another day with the arrows at the top.'}</li> : null}
           </ul>
+          {otherDays.length ? (
+            <>
+              <b style={{ fontSize: 13 }}>Your stores on other days</b>
+              <ul className="city-list">
+                {otherDays.map((m) => (
+                  <li key={m.slug}>
+                    <Link href={`/city?day=${m.day}&store=${encodeURIComponent(m.slug)}`} className="city-link-row">
+                      <span>
+                        <b>{m.name}</b>
+                        <small>{dayLabel(m.day)}</small>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
         </div>
       ) : null}
 
       {panel === 'avatar' ? <AvatarEditor look={look} setLook={setLook} onClose={() => setPanel(null)} reset={() => setLook(defaultLook)} signedIn={Boolean(viewer)} /> : null}
 
-      {dialog && current ? <DealDialog store={current} dialog={dialog} onClose={() => setDialog(null)} /> : null}
-    </div>
-  );
-}
-
-function Swatches({ label, colors, value, onPick }: { label: string; colors: readonly string[]; value: number; onPick: (i: number) => void }) {
-  return (
-    <div className="av-row">
-      <span>{label}</span>
-      <div>
-        {colors.map((c, i) => (
-          <button key={c} type="button" className="av-sw" style={{ background: c }} aria-pressed={i === value} aria-label={`${label} ${i + 1}`} onClick={() => onPick(i)} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function AvatarEditor({ look, setLook, onClose, reset, signedIn }: { look: AvatarLook; setLook: (l: AvatarLook) => void; onClose: () => void; reset: () => void; signedIn: boolean }) {
-  const set = (p: Partial<AvatarLook>) => setLook({ ...look, ...p });
-  return (
-    <div className="city-side city-avatar" role="dialog" aria-label="Avatar">
-      <div className="city-side-h">
-        <b>Your look</b>
-        <button type="button" className="city-x" onClick={onClose} aria-label="Close">
-          ×
-        </button>
-      </div>
-      <Swatches label="Skin" colors={SKIN} value={look.skin} onPick={(i) => set({ skin: i })} />
-      <div className="av-row">
-        <span>Hair style</span>
-        <div className="av-pills">
-          {HAIR_STYLES.map((h) => (
-            <button key={h} type="button" aria-pressed={look.hairStyle === h} onClick={() => set({ hairStyle: h })}>
-              {h}
-            </button>
-          ))}
-        </div>
-      </div>
-      <Swatches label="Hair colour" colors={HAIR} value={look.hair} onPick={(i) => set({ hair: i })} />
-      <Swatches label="Top" colors={TOP} value={look.top} onPick={(i) => set({ top: i })} />
-      <Swatches label="Trousers" colors={BOTTOM} value={look.bottom} onPick={(i) => set({ bottom: i })} />
-      <Swatches label="Shoes" colors={SHOES} value={look.shoes} onPick={(i) => set({ shoes: i })} />
-      <div className="av-row">
-        <span>Extra</span>
-        <div className="av-pills">
-          {ACCESSORIES.map((a) => (
-            <button key={a} type="button" aria-pressed={look.accessory === a} onClick={() => set({ accessory: a })}>
-              {a}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="av-foot">
-        <button type="button" className="btn btn-ghost" onClick={reset}>
-          Reset
-        </button>
-        <button type="button" className="btn btn-ember" onClick={onClose}>
-          Done
-        </button>
-      </div>
-      <p className="muted" style={{ fontSize: 12 }}>
-        Saved on this device. {signedIn ? '' : 'Sign in to be recognised by your name.'}
-      </p>
-    </div>
-  );
-}
-
-function DealDialog({ store, dialog, onClose }: { store: CityStore; dialog: { kind: 'seat'; seat: CitySeat } | { kind: 'creator' }; onClose: () => void }) {
-  const page = store.demo ? `/${store.slug}` : `/p/${store.slug}`;
-  const back = `/city?store=${encodeURIComponent(store.slug)}`;
-  if (dialog.kind === 'creator') {
-    return (
-      <div className="city-modal" role="dialog" aria-label={store.name}>
-        <button type="button" className="city-x" onClick={onClose} aria-label="Close">
-          ×
-        </button>
-        <p className="muted" style={{ margin: 0 }}>
-          {store.category}
-        </p>
-        <h2 style={{ margin: '4px 0 8px' }}>{store.name}</h2>
-        <p>{store.tagline}</p>
-        <p>
-          <b>The client asks:</b> {store.question}
-        </p>
-        <p className="muted">
-          {money(store.poolCents)} on the table · {store.seats.filter((s) => s.status === 'open').length} of {store.seats.length} seats open · by {store.ownerName}
-        </p>
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <Link className="btn btn-ember" href={page}>
-            {store.mine ? 'Manage this table' : 'Open the full table'}
-          </Link>
-          <Link className="btn btn-ghost" href={`/u/${store.ownerHandle}`}>
-            Client profile
-          </Link>
-        </div>
-      </div>
-    );
-  }
-  const seat = dialog.seat;
-  const role = ROLES[seat.role];
-  const open = seat.status === 'open' && store.state === 'open' && !store.demo && !store.mine;
-  return (
-    <div className="city-modal" role="dialog" aria-label={`${role?.name} seat`}>
-      <button type="button" className="city-x" onClick={onClose} aria-label="Close">
-        ×
-      </button>
-      <p className="muted" style={{ margin: 0 }}>
-        {store.name} · seat {seat.step}
-      </p>
-      <h2 style={{ margin: '4px 0 8px', color: role?.color }}>
-        {role?.name} · {money(seat.cents)}
-      </h2>
-      <p>{role?.asks}</p>
-      {seat.status !== 'open' ? (
-        <p>
-          <b>{seat.name ?? 'Someone'}</b> holds this seat ({seat.status}).
-          {seat.handle ? (
-            <>
-              {' '}
-              <Link href={`/u/${seat.handle}`}>View profile</Link>
-            </>
-          ) : null}
-        </p>
-      ) : (
-        <ul className="muted" style={{ paddingLeft: 18, margin: '0 0 10px' }}>
-          <li>About {role?.minutes} minutes of work</li>
-          <li>Task mode: {seat.mode.replace(/_/g, ' ')}</li>
-          {seat.evidence ? <li>Proof needed: {seat.evidence}</li> : null}
-          {seat.criteria ? <li>Accepted when: {seat.criteria}</li> : null}
-          <li>Closes {new Date(store.deadline).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</li>
-        </ul>
-      )}
-      {open ? (
-        <ActionForm action={claimSeatAction}>
-          <input type="hidden" name="seatId" value={seat.id} />
-          <input type="hidden" name="back" value={back} />
-          <label className="check" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', margin: '8px 0 12px' }}>
-            <input type="checkbox" name="terms" />
-            <span>I agree to the seat terms and the pay shown here.</span>
-          </label>
-          <SubmitButton pendingText="Taking the seat…">Shake hands and sit down</SubmitButton>
-        </ActionForm>
-      ) : (
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          {seat.status === 'open' && store.mine ? <span className="muted">This is your own table.</span> : null}
-          {seat.status === 'open' && store.demo ? <span className="muted">An example table: not claimable.</span> : null}
-          <Link className="btn btn-ghost" href={page}>
-            Open the full table
-          </Link>
-        </div>
-      )}
+      {dialog?.kind === 'npc' ? <NpcDialog npc={dialog.npc} onClose={() => setDialog(null)} /> : null}
+      {dialog && dialog.kind !== 'npc' && current ? <DealDialog store={current} dialog={dialog} onClose={() => setDialog(null)} locked={currentLocked} onToggleLock={toggleLock} lockBusy={lockBusy} /> : null}
     </div>
   );
 }

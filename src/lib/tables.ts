@@ -388,7 +388,7 @@ export interface TableFilters {
   paidOnly?: boolean;
 }
 
-export async function listTables(opts: { status?: ProductStatus[]; ownerId?: string; limit?: number; sort?: 'top' | 'new'; category?: string; q?: string; includePrivate?: boolean } & TableFilters = {}): Promise<TableCard[]> {
+export async function listTables(opts: { status?: ProductStatus[]; ownerId?: string; limit?: number; sort?: 'top' | 'new'; category?: string; q?: string; includePrivate?: boolean; createdFrom?: string; createdBefore?: string } & TableFilters = {}): Promise<TableCard[]> {
   const db = await getDb();
   const where: string[] = [];
   const params: unknown[] = [];
@@ -401,6 +401,14 @@ export async function listTables(opts: { status?: ProductStatus[]; ownerId?: str
   }
   // Private tables are never listed publicly; owners see their own.
   if (!opts.ownerId && !opts.includePrivate) where.push("p.visibility = 'public'");
+  if (opts.createdFrom) {
+    where.push('p.created_at >= ?');
+    params.push(opts.createdFrom);
+  }
+  if (opts.createdBefore) {
+    where.push('p.created_at < ?');
+    params.push(opts.createdBefore);
+  }
   if (opts.category) {
     where.push('p.category = ?');
     params.push(opts.category);
