@@ -154,3 +154,32 @@ test('live presence: people in the same city see each other, other days and stal
   assert.equal(late.length, 0);
   assert.equal(cleanPresence({ day: 'nope', x: 1, z: 1 }), null);
 });
+
+test('table voice: only the client and seated people can join, and signals reach the right person', async () => {
+  const { owner, t, db, seats } = await open();
+  const worker = await makeUser('Wendy Worker');
+  const outsider = await makeUser('Otto Outsider');
+  assert.equal((await claimSeat(worker, seats[0], true, new Date(), true)).ok, true);
+  const row = async (id: string) => (await db.get<{ id: string; name: string; handle: string }>('SELECT id, name, handle FROM users WHERE id = ?', [id]))!;
+  const [o, w, x] = [await row(owner), await row(worker), await row(outsider)];
+  const { exchangeSignals, cleanSignals } = await import('../src/lib/city/voice.ts');
+  const t0 = new Date('2026-10-23T10:00:00Z');
+  assert.equal(await exchangeSignals(x, t.id, [], '', t0), null, 'outsider refused');
+  const a = await exchangeSignals(o, t.id, [{ kind: 'hello', payload: '{"muted":false}' }], '', t0);
+  assert.ok(a);
+  const b = await exchangeSignals(w, t.id, [{ kind: 'hello', payload: '{"muted":true}' }, { kind: 'offer', to: o.handle, payload: 'sdp' }], '', new Date(t0.getTime() + 1000));
+  assert.deepEqual(b!.peers.map((p) => p.handle), [o.handle]);
+  const a2 = await exchangeSignals(o, t.id, [], '', new Date(t0.getTime() + 2000));
+  assert.equal(a2!.signals.filter((s) => s.kind === 'offer').length, 1);
+  assert.equal(a2!.peers[0].muted, true);
+  assert.equal(a2!.signals[0].from, w.handle);
+  // a signal addressed to somebody else is not delivered to me
+  await exchangeSignals(w, t.id, [{ kind: 'ice', to: 'someone-else', payload: 'x' }], '', new Date(t0.getTime() + 3000));
+  const a3 = await exchangeSignals(o, t.id, [], '', new Date(t0.getTime() + 3500));
+  assert.equal(a3!.signals.filter((s) => s.kind === 'ice').length, 0);
+  // a goodbye removes the person from the call list
+  await exchangeSignals(w, t.id, [{ kind: 'bye' }], '', new Date(t0.getTime() + 4000));
+  const a4 = await exchangeSignals(o, t.id, [], a3!.at, new Date(t0.getTime() + 4500));
+  assert.equal(a4!.peers.length, 0);
+  assert.deepEqual(cleanSignals([{ kind: 'evil' }, { kind: 'offer', to: 'bad handle!', payload: 'x' }]), [{ kind: 'offer', to: '', payload: 'x' }]);
+});

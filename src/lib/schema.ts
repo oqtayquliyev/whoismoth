@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Db } from './db.ts';
 
-export const EXPECTED_SCHEMA = '016_city_presence.sql';
+export const EXPECTED_SCHEMA = '017_voice_signals.sql';
 
 export async function currentSchema(db: Db): Promise<string | null> {
   try {

@@ -1,6 +1,6 @@
--- WhoIsMoth clean reinstall for Supabase: drops every WhoIsMoth table, then applies 010 to 016.
+-- WhoIsMoth clean reinstall for Supabase: drops every WhoIsMoth table, then applies 010 to 017.
 -- DESTRUCTIVE for WhoIsMoth tables only (Supabase Auth users in the auth schema are untouched).
-DROP TABLE IF EXISTS city_presence, seat_requests, product_tasks, city_locks, city_messages, bug_reports, error_log, payout_requests, contractor_terms, table_views, idempotency_keys, creator_ratings, saved_reviewers, account_links, match_alert_log, role_badges, seat_reminders, hold_lapses, reports, messages, domain_proofs, refund_requests, credit_entries, invites, uploads, integrity_signals, followups, contribution_events, rate_limits, audit_events, notifications, disputes, ledger_entries, payouts, payment_events, orders, xp_events, upvotes, takes, seats, products, email_tokens, sessions, auth_accounts, users, schema_migrations CASCADE;
+DROP TABLE IF EXISTS voice_signals, city_presence, seat_requests, product_tasks, city_locks, city_messages, bug_reports, error_log, payout_requests, contractor_terms, table_views, idempotency_keys, creator_ratings, saved_reviewers, account_links, match_alert_log, role_badges, seat_reminders, hold_lapses, reports, messages, domain_proofs, refund_requests, credit_entries, invites, uploads, integrity_signals, followups, contribution_events, rate_limits, audit_events, notifications, disputes, ledger_entries, payouts, payment_events, orders, xp_events, upvotes, takes, seats, products, email_tokens, sessions, auth_accounts, users, schema_migrations CASCADE;
 
 
 -- ===== 010_whoismoth_tables =====
@@ -717,4 +717,30 @@ BEGIN
   REVOKE ALL ON public.city_presence FROM anon, authenticated;
 END $$;
 
-INSERT INTO schema_migrations (name, applied_at) VALUES ('010_whoismoth_tables.sql', now()::text), ('011_contribution_protocol.sql', now()::text), ('012_visibility_invites_uploads.sql', now()::text), ('013_trust_money_disputes.sql', now()::text), ('014_city.sql', now()::text), ('015_tasks_requests_brand.sql', now()::text), ('016_city_presence.sql', now()::text) ON CONFLICT (name) DO NOTHING;
+-- ===== 017_voice_signals =====
+-- Marketplace City, part 4: table meetings with voice. Browsers set up peer-to-peer audio calls and pass their
+-- connection offers through this short-lived table (nothing here is audio). Rows are deleted after a couple of minutes.
+
+CREATE TABLE IF NOT EXISTS voice_signals (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  from_handle TEXT NOT NULL,
+  to_handle TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL,
+  payload TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS voice_signals_room_idx ON voice_signals (product_id, created_at);
+
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['voice_signals']
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON public.%I FROM anon, authenticated', t);
+  END LOOP;
+END $$;
+
+INSERT INTO schema_migrations (name, applied_at) VALUES ('010_whoismoth_tables.sql', now()::text), ('011_contribution_protocol.sql', now()::text), ('012_visibility_invites_uploads.sql', now()::text), ('013_trust_money_disputes.sql', now()::text), ('014_city.sql', now()::text), ('015_tasks_requests_brand.sql', now()::text), ('016_city_presence.sql', now()::text), ('017_voice_signals.sql', now()::text) ON CONFLICT (name) DO NOTHING;

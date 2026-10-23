@@ -41,6 +41,15 @@ export interface Interior {
   setRequests(list: { id: string; seatId: string; name: string; role: string }[]): void;
   /** Fresh tasks / seat statuses (from the polling route) redraw the boards. */
   refresh(next: CityStore): void;
+  /** Sitting down at the table for a meeting: a first-person view from your chair, with the project flow in the middle. */
+  meeting: {
+    /** Sit at the client's chair ('client') or at the chair of seat `index`. Returns the eye point and what it looks at. */
+    sit(who: 'client' | number): { eye: THREE.Vector3; target: THREE.Vector3 };
+    stand(): void;
+    active(): boolean;
+    /** Light up the chairs of the people who are talking right now (by handle). */
+    speaking(handles: Set<string>): void;
+  };
   update(t: number, dt: number): void;
   dispose(): void;
 }
@@ -478,12 +487,12 @@ export function buildInterior(initial: CityStore): Interior {
 
   const spots: SeatSpot[] = [];
   const chairMat = std('#d9b48a', 0.7);
-  store.seats.slice(0, 5).forEach((seat, i) => {
-    const ang = Math.PI * 0.5 + (i / 5) * Math.PI * 2 + Math.PI / 5; // 5 even places
-    const R = 2.5;
-    const x = Math.cos(ang) * R;
-    const z = TZ + Math.sin(ang) * R;
-    const dir = Math.atan2(-x, -(z - TZ));
+  const SLOTS = 6; // five seats and the client's own chair
+  const slotAngle = (i: number) => Math.PI * 0.5 + (i / SLOTS) * Math.PI * 2 + Math.PI / SLOTS;
+  const chairs: THREE.Group[] = [];
+  const chairLocal: { x: number; z: number; dir: number }[] = [];
+  const seatChars = new Map<number, Character>();
+  const makeChair = (x: number, z: number, dir: number) => {
     const chair = new THREE.Group();
     const seatM = new THREE.Mesh(new RoundedBoxGeometry(0.7, 0.12, 0.7, 2, 0.05), chairMat);
     seatM.position.y = 0.55;
@@ -499,6 +508,28 @@ export function buildInterior(initial: CityStore): Interior {
     chair.position.set(x, 0, z);
     chair.rotation.y = dir;
     root.add(chair);
+    chairs.push(chair);
+  };
+  // a ring on the floor under each chair that glows while that person is talking in the meeting
+  const talkRings = new Map<string, THREE.Mesh>();
+  const addTalkRing = (handle: string | null, x: number, z: number) => {
+    if (!handle) return;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 8, 28), new THREE.MeshBasicMaterial({ color: '#5be37d' }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, 0.07, z);
+    ring.visible = false;
+    root.add(ring);
+    talkRings.set(handle, ring);
+  };
+  store.seats.slice(0, 5).forEach((seat, i) => {
+    const ang = slotAngle(i);
+    const R = 2.5;
+    const x = Math.cos(ang) * R;
+    const z = TZ + Math.sin(ang) * R;
+    const dir = Math.atan2(-x, -(z - TZ));
+    makeChair(x, z, dir);
+    chairLocal[i] = { x, z, dir };
+    addTalkRing(seat.handle, x, z);
 
     const role = ROLES[seat.role];
     const color = role?.color ?? '#888';
@@ -525,6 +556,7 @@ export function buildInterior(initial: CityStore): Interior {
       ch.group.rotation.y = dir;
       root.add(ch.group);
       people.push(ch);
+      seatChars.set(i, ch);
     }
     spots.push(spot);
   });
@@ -549,6 +581,173 @@ export function buildInterior(initial: CityStore): Interior {
     }
   };
 
+  // the client's own chair (the sixth place at the table), empty until somebody sits down for a meeting
+  {
+    const ang = slotAngle(5);
+    const x = Math.cos(ang) * 2.5;
+    const z = TZ + Math.sin(ang) * 2.5;
+    const dir = Math.atan2(-x, -(z - TZ));
+    makeChair(x, z, dir);
+    chairLocal[5] = { x, z, dir };
+    addTalkRing(store.ownerHandle || null, x, z);
+  }
+
+  // a hanging lamp over the table; in a meeting it is the only warm light
+  const lampMat = new THREE.MeshStandardMaterial({ color: '#ffe2a8', emissive: '#ffb347', emissiveIntensity: 0.9, roughness: 0.4 });
+  const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.7, 0.45, 16, 1, true), new THREE.MeshStandardMaterial({ color: '#2f6b4f', roughness: 0.6, side: THREE.DoubleSide }));
+  lampShade.position.set(0, 4.1, TZ);
+  const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), lampMat);
+  lampBulb.position.set(0, 3.9, TZ);
+  const lampCord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 3.8, 5), std('#222'));
+  lampCord.position.set(0, 6.2, TZ);
+  const tableLight = new THREE.PointLight('#ffc27a', 0, 16, 1.6);
+  tableLight.position.set(0, 3.5, TZ);
+  root.add(lampShade, lampBulb, lampCord, tableLight);
+
+  // the project flow, standing in the middle of the table as five cards, one per step
+  const flow = new THREE.Group();
+  flow.visible = false;
+  root.add(flow);
+  const flowTex: THREE.CanvasTexture[] = [];
+  const drawCard = (seat: CityStoreSeat, idx: number): THREE.CanvasTexture => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 360;
+    const g = c.getContext('2d')!;
+    const role = ROLES[seat.role];
+    const color = role?.color ?? '#888';
+    g.fillStyle = '#fbf3e2';
+    g.beginPath();
+    g.roundRect(0, 0, 256, 360, 18);
+    g.fill();
+    g.fillStyle = color;
+    g.beginPath();
+    g.roundRect(0, 0, 256, 92, [18, 18, 0, 0]);
+    g.fill();
+    g.fillStyle = '#ffffff';
+    g.font = '700 26px system-ui, sans-serif';
+    g.textAlign = 'left';
+    g.fillText(`STEP ${seat.step || idx + 1}`, 18, 36);
+    g.font = '800 34px system-ui, sans-serif';
+    g.fillText(role?.name ?? seat.role, 18, 76);
+    g.fillStyle = '#1b1a21';
+    g.font = '700 30px system-ui, sans-serif';
+    const who = seat.status === 'open' ? 'Open seat' : seat.name ?? 'Anonymous';
+    g.font = '600 22px system-ui, sans-serif';
+    g.fillStyle = '#6b6560';
+    g.fillText(seat.status === 'open' ? 'Waiting for' : 'Working: ', 18, 134);
+    g.fillStyle = '#1b1a21';
+    g.font = '800 30px system-ui, sans-serif';
+    const lines = wrapText(g, who, 220, 2);
+    lines.forEach((l, k) => g.fillText(l, 18, 176 + k * 36));
+    g.fillStyle = '#1b1a21';
+    g.font = '800 40px system-ui, sans-serif';
+    g.fillText(money(seat.cents), 18, 262);
+    const [label, col] = seat.status === 'open' ? ['OPEN', '#7a746c'] : STATUS_TEXT[seat.status] ?? [seat.status.toUpperCase(), '#7a746c'];
+    g.fillStyle = col;
+    g.beginPath();
+    g.roundRect(18, 290, 220, 46, 14);
+    g.fill();
+    g.fillStyle = '#ffffff';
+    g.font = '800 24px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.fillText(label, 128, 322);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    flowTex.push(t);
+    return t;
+  };
+  const buildFlow = () => {
+    for (const ch of [...flow.children]) {
+      flow.remove(ch);
+      (ch as THREE.Mesh).geometry?.dispose();
+      const m = (ch as THREE.Mesh).material as THREE.Material | undefined;
+      m?.dispose();
+    }
+    flowTex.splice(0).forEach((t) => t.dispose());
+    const n = Math.min(5, store.seats.length);
+    const W = 0.38;
+    const gap = 0.05;
+    const total = n * W + (n - 1) * gap;
+    const rail = new THREE.Mesh(new RoundedBoxGeometry(total + 0.2, 0.05, 0.3, 2, 0.02), std('#5b3a21', 0.6));
+    rail.position.set(0, 1.1, 0);
+    flow.add(rail);
+    store.seats.slice(0, n).forEach((seat, i) => {
+      const x = -total / 2 + W / 2 + i * (W + gap);
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(W, W * 1.4), new THREE.MeshBasicMaterial({ map: drawCard(seat, i), transparent: true }));
+      card.position.set(x, 1.1 + 0.25, 0);
+      card.rotation.x = -0.5;
+      flow.add(card);
+      if (i < n - 1) {
+        const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.1, 3), new THREE.MeshBasicMaterial({ color: '#ffd23f' }));
+        arrow.position.set(x + (W + gap) / 2, 1.16, 0.06);
+        arrow.rotation.z = -Math.PI / 2;
+        flow.add(arrow);
+      }
+    });
+  };
+  let meetingOn = false;
+  let hidden: Character | null = null;
+  const meeting: Interior['meeting'] = {
+    sit(who) {
+      const slot = who === 'client' ? 5 : who;
+      const c = chairLocal[slot];
+      meetingOn = true;
+      // the client always takes the sixth chair; you see the table from your own chair and your own body is hidden
+      const cc = chairLocal[5];
+      creator.group.position.set(cc.x, 0, cc.z);
+      creator.group.rotation.y = cc.dir;
+      creator.setSeated(true);
+      hidden = who === 'client' ? creator : (seatChars.get(slot) ?? null);
+      if (hidden) hidden.group.visible = false;
+      // everybody turns to look at the person who just sat down
+      for (const [i, ch] of seatChars) if (ch !== hidden) ch.faceTowards(c.x, c.z), void i;
+      creator.faceTowards(c.x, c.z);
+      for (const sp of spots) {
+        if (sp.badge) sp.badge.visible = false;
+        if (sp.ring) sp.ring.visible = false;
+      }
+      for (const v of visitors.values()) v.ch.group.visible = false;
+      // the flow faces the viewer
+      const vx = c.x;
+      const vz = c.z - TZ;
+      flow.position.set(vx / 2.5 * 0.7, 0, TZ + vz / 2.5 * 0.7);
+      flow.rotation.y = Math.atan2(vx, vz);
+      buildFlow();
+      flow.visible = true;
+      pot.visible = false;
+      potLbl.visible = false;
+      tableLight.intensity = 26;
+      const eye = new THREE.Vector3(c.x * 1.12, 1.62, TZ + (c.z - TZ) * 1.12).add(INTERIOR_OFFSET);
+      const target = new THREE.Vector3(0, 1.15, TZ).add(INTERIOR_OFFSET);
+      return { eye, target };
+    },
+    stand() {
+      meetingOn = false;
+      if (hidden) hidden.group.visible = true;
+      hidden = null;
+      for (const [i, ch] of seatChars) ch.group.rotation.y = chairLocal[i].dir;
+      for (const sp of spots) {
+        if (sp.badge) sp.badge.visible = true;
+        if (sp.ring) sp.ring.visible = true;
+      }
+      for (const v of visitors.values()) v.ch.group.visible = true;
+      creator.setSeated(false);
+      creator.group.position.copy(cpos);
+      creator.group.rotation.y = Math.atan2(2, -3.5);
+      flow.visible = false;
+      pot.visible = true;
+      potLbl.visible = true;
+      tableLight.intensity = 0;
+      for (const r of talkRings.values()) r.visible = false;
+    },
+    active: () => meetingOn,
+    speaking(handles) {
+      for (const [h, r] of talkRings) r.visible = meetingOn && handles.has(h);
+    },
+  };
+
   const moth: Moth = createMoth();
   moth.group.scale.setScalar(0.55);
   root.add(moth.group);
@@ -563,6 +762,7 @@ export function buildInterior(initial: CityStore): Interior {
     exit: new THREE.Vector3(0, 0, ROOM_D / 2 - 1.1).add(INTERIOR_OFFSET),
     spawn: new THREE.Vector3(0, 0, ROOM_D / 2 - 3.2).add(INTERIOR_OFFSET),
     people,
+    meeting,
     bounds: { minX: INTERIOR_OFFSET.x - half.x, maxX: INTERIOR_OFFSET.x + half.x, minZ: -half.z, maxZ: half.z },
     blockers: [
       { x: INTERIOR_OFFSET.x, z: TZ, r: 1.95 },
@@ -591,6 +791,7 @@ export function buildInterior(initial: CityStore): Interior {
     },
     refresh(next) {
       store = next;
+      if (meetingOn) buildFlow();
       main.redraw((g, W, Hh) => drawMain(g, W, Hh, store));
       tasksB.redraw((g, W, Hh) => drawTasks(g, W, Hh, store));
       for (const rb of roleBoards) {
@@ -641,6 +842,7 @@ export function buildInterior(initial: CityStore): Interior {
       });
       moth.dispose();
       logo3d.dispose();
+      flowTex.forEach((t) => t.dispose());
       for (const p of people) p.dispose();
       for (const v of visitors.values()) v.ch.dispose();
     },

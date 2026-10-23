@@ -2520,3 +2520,25 @@ body:has(.city) .footer { display: none; }
 .city-guest { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 22; display: flex; align-items: center; gap: 10px; background: rgba(27,26,33,.9); color: #fff; border-radius: 999px; padding: 8px 8px 8px 16px; font-size: 13px; font-weight: 600; max-width: calc(100% - 24px); }
 .city-guest .city-chip { background: #e8553d; color: #fff; border: 0; }
 .city-signup { z-index: 40; }
+
+/* ---- table meeting: the first-person view from your chair ---- */
+.city-seated .city-map, .city-seated .city-keys, .city-seated .city-actions, .city-seated .city-day, .city-seated .city-prompt { display: none !important; }
+.city-meet { position: absolute; inset: 0; z-index: 5; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 14px; box-shadow: inset 0 0 180px 40px rgba(20,8,2,.65); }
+.city-meet > * { pointer-events: auto; }
+.city-meet-top { display: flex; gap: 10px; align-items: baseline; background: rgba(27,18,12,.82); color: #fbe8c8; padding: 8px 18px; border-radius: 999px; font-weight: 700; border: 1px solid rgba(255,200,120,.35); backdrop-filter: blur(6px); }
+.city-meet-top span { font-weight: 600; opacity: .85; }
+.city-meet-people { position: absolute; left: 14px; top: 64px; margin: 0; padding: 10px 14px; list-style: none; background: rgba(27,18,12,.78); color: #fbe8c8; border-radius: 14px; font-size: 14px; font-weight: 600; display: flex; flex-direction: column; gap: 6px; border: 1px solid rgba(255,200,120,.25); max-width: min(260px, 60vw); }
+.city-meet-people li { display: flex; align-items: center; gap: 8px; }
+.city-meet-people li i { width: 10px; height: 10px; border-radius: 50%; background: #7a6a5a; flex: none; }
+.city-meet-people li.talking i { background: #5be37d; box-shadow: 0 0 0 4px rgba(91,227,125,.35); }
+.city-meet-people li.wait { opacity: .65; }
+.city-meet-note { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); margin: 0; background: rgba(27,18,12,.85); color: #fbe8c8; padding: 8px 14px; border-radius: 12px; font-size: 13px; max-width: min(420px, 90vw); text-align: center; }
+.city-meet-bar { display: flex; gap: 10px; background: rgba(27,18,12,.85); padding: 10px; border-radius: 18px; border: 1px solid rgba(255,200,120,.3); backdrop-filter: blur(6px); }
+.city-meet-bar button { font: inherit; font-weight: 700; border: 0; border-radius: 12px; padding: 12px 18px; background: #3a7d4e; color: #fff; cursor: pointer; min-height: 44px; }
+.city-meet-bar button.off { background: #a8432f; }
+.city-meet-bar button.stand { background: #fbe8c8; color: #2a1a10; }
+.city-meet-bar button.stand kbd { background: #2a1a10; color: #fbe8c8; border-radius: 5px; padding: 1px 6px; font: inherit; font-size: 12px; margin-left: 6px; }
+.city-meet-bar button:disabled { opacity: .45; cursor: not-allowed; }
+.city-meet-hint { position: absolute; bottom: 78px; margin: 0; color: rgba(251,232,200,.75); font-size: 12px; font-weight: 600; text-shadow: 0 1px 4px #000; pointer-events: none; }
+@media (max-width: 700px) { .city-meet-people { top: 60px; font-size: 13px; } .city-meet-bar button { padding: 10px 12px; font-size: 14px; } }
+.city-seated .city-reqs { top: auto !important; bottom: 92px !important; z-index: 6; }

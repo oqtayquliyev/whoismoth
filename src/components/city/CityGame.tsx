@@ -14,7 +14,8 @@ import { ROLES, money } from '@/lib/roles.ts';
 import { setDoorLockAction, decideRequestAction } from '@/app/actions/city.ts';
 import { createCharacter, type Character } from './character.ts';
 import { buildWorld, type World } from './world.ts';
-import { buildInterior, type Interior } from './interior.ts';
+import { startVoice, voiceSupported, type Voice, type VoiceState } from './voice.ts';
+import { INTERIOR_OFFSET, buildInterior, type Interior } from './interior.ts';
 import { ChatPanel } from './ChatPanel.tsx';
 import { AvatarEditor, DealDialog, NpcDialog, type NpcInfo } from './CityPanels.tsx';
 
@@ -24,6 +25,7 @@ type Target =
   | { kind: 'door'; store: number; label: string; blocked: boolean }
   | { kind: 'seat'; seat: CityStore['seats'][number]; label: string }
   | { kind: 'creator'; label: string }
+  | { kind: 'table'; label: string }
   | { kind: 'exit'; label: string }
   | { kind: 'portal'; day: string | null; label: string }
   | { kind: 'npc'; npc: NpcInfo; label: string };
@@ -113,8 +115,9 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
   const [roomReq, setRoomReq] = useState<{ pending: RoomRequest[]; mine: RoomRequest[]; isOwner: boolean; approveSeats: boolean }>({ pending: [], mine: [], isOwner: false, approveSeats: false });
   const [shareOpen, setShareOpen] = useState(false);
   const [deciding, setDeciding] = useState<string | null>(null);
+  const [meet, setMeet] = useState<{ name: string; voice: VoiceState | null; note: string } | null>(null);
 
-  const api = useRef<{ interact(): void; teleport(i: number): void; setLook(l: AvatarLook): void; wave(): void; exit(): void; say(t: string): void; setLocked(id: string, v: boolean): void; leaveIfLocked(id: string): void; where(): { x: number; z: number; inside: boolean }; hear(handle: string, text: string): void; go(href: string): boolean; setRequests(list: RoomRequest[]): void; refreshRoom(next: CityStore): void } | null>(null);
+  const api = useRef<{ interact(): void; teleport(i: number): void; setLook(l: AvatarLook): void; wave(): void; exit(): void; say(t: string): void; setLocked(id: string, v: boolean): void; leaveIfLocked(id: string): void; where(): { x: number; z: number; inside: boolean }; hear(handle: string, text: string): void; go(href: string): boolean; setRequests(list: RoomRequest[]): void; refreshRoom(next: CityStore): void; sit(): void; stand(): void; setMic(muted: boolean): void; setSound(deaf: boolean): void } | null>(null);
   const modal = useRef(false);
   const guest = !viewer;
   const [signupAsk, setSignupAsk] = useState(false);
@@ -449,6 +452,11 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         return;
       }
       if (modal.current) return;
+      if (meetView && (k === 'e' || k === 'escape')) {
+        e.preventDefault();
+        standUp();
+        return;
+      }
       if (k === 'e') {
         e.preventDefault();
         interact();
@@ -587,6 +595,7 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
           consider(d, 1.9, { kind: 'seat', seat: s.seat, label: s.seat.status === 'open' ? `Take the ${role} seat · ${money(s.seat.cents)}` : `${s.seat.name ?? 'Anonymous'} · ${role}` });
         }
         consider(Math.hypot(pos.x - interior.creator.pos.x, pos.z - interior.creator.pos.z), 2.4, { kind: 'creator', label: 'Talk to the client' });
+        if (list[insideIdx]?.member && !list[insideIdx]?.demo) consider(Math.hypot(pos.x - INTERIOR_OFFSET.x, pos.z + 0.5) + 0.8, 4.6, { kind: 'table', label: 'Sit at the table · start a meeting' });
         consider(Math.hypot(pos.x - interior.exit.x, pos.z - interior.exit.z), 1.7, { kind: 'exit', label: 'Leave the store' });
       }
       return best ? (best as { d: number; t: Target }).t : null;
@@ -610,6 +619,13 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
       (scene.fog as THREE.Fog).far = 220;
       hemi.intensity = 0.85 + 0.4 * sky.daylight;
       sun.intensity = 0.5 + 1.1 * sky.daylight;
+      if (meetView) {
+        // a dim, warm bar-room: the lamp over the table does the work
+        hemi.intensity = 0.2;
+        sun.intensity = 0.1;
+        scene.background = new THREE.Color('#1c120d');
+        (scene.fog as THREE.Fog).color.set('#1c120d');
+      }
     };
     const applySky = () => {
       sky = skyAt(hour ?? cityHour());
@@ -644,6 +660,7 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
       });
     };
     const leave = () => {
+      standUp(true);
       fadeTo(() => {
         interior?.group.removeFromParent();
         interior?.dispose();
@@ -663,6 +680,65 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         setDialog(null);
       });
     };
+    // ---- table meeting: sit down and see the table from your chair, with the project flow in the middle ----
+    let meetView: { eye: THREE.Vector3; target: THREE.Vector3; base: number } | null = null;
+    let voice: Voice | null = null;
+    const meetingNote = (st: CityStore): string => {
+      if (st.demo) return 'This is an example store, so there is no voice call here.';
+      if (!voiceSupported()) return 'Your browser cannot do voice calls here. You can still see the table.';
+      return '';
+    };
+    const sitDown = () => {
+      const st = list[insideIdx];
+      if (where !== 'inside' || !interior || !st || meetView) return;
+      const seatIdx = st.seats.findIndex((x) => x.mine);
+      if (!st.mine && seatIdx < 0) {
+        sayRef.current('Only the client and the people seated at this table can join its meeting.');
+        return;
+      }
+      fadeTo(() => {
+        if (!interior) return;
+        const r = interior.meeting.sit(st.mine ? 'client' : seatIdx);
+        const base = Math.atan2(r.target.x - r.eye.x, r.target.z - r.eye.z);
+        meetView = { eye: r.eye, target: r.target, base };
+        yaw = 0;
+        pitch = 0;
+        player.group.visible = false;
+        keys.clear();
+        interiorSky();
+        syncRemotes();
+        postPresence();
+        const note = meetingNote(st);
+        setMeet({ name: st.name, voice: null, note });
+        if (!note && viewer) {
+          voice = startVoice(st.id, viewer.handle, (v) => {
+            setMeet((m) => (m ? { ...m, voice: v } : m));
+            const talking = new Set(v.peers.filter((p) => p.speaking).map((p) => p.handle));
+            if (v.meSpeaking && viewer) talking.add(viewer.handle);
+            interior?.meeting.speaking(talking);
+          });
+        }
+      });
+    };
+    const standUp = (quick = false) => {
+      if (!meetView) return;
+      const done = () => {
+        voice?.stop();
+        voice = null;
+        interior?.meeting.stand();
+        meetView = null;
+        player.group.visible = true;
+        yaw = 0;
+        pitch = window.innerWidth < 700 ? 0.35 : 0.1;
+        interiorSky();
+        setMeet(null);
+        syncRemotes();
+        postPresence();
+      };
+      if (quick) done();
+      else fadeTo(done);
+    };
+
     const interact = () => {
       if (guestRef.current) {
         askRef.current();
@@ -675,6 +751,7 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         else enter(t.store);
       } else if (t.kind === 'exit') leave();
       else if (t.kind === 'seat') setDialog({ kind: 'seat', seat: t.seat });
+      else if (t.kind === 'table') sitDown();
       else if (t.kind === 'creator') setDialog({ kind: 'creator' });
       else if (t.kind === 'npc') setDialog({ kind: 'npc', npc: t.npc });
       else if (t.kind === 'portal') {
@@ -706,6 +783,10 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         scene.add(player.group);
       },
       wave: () => player.wave(),
+      sit: sitDown,
+      stand: () => standUp(),
+      setMic: (m) => voice?.setMuted(m),
+      setSound: (d) => voice?.setDeafened(d),
       go: (href) => {
         if (guestRef.current) {
           askRef.current();
@@ -822,7 +903,7 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         const dz = r.tz - g.position.z;
         const d = Math.hypot(dx, dz);
         const far = Math.hypot(g.position.x - pos.x, g.position.z - pos.z) > (mobile ? 50 : 80);
-        g.visible = !far;
+        g.visible = !far && !meetView;
         if (d > 12) {
           g.position.x = r.tx;
           g.position.z = r.tz;
@@ -846,7 +927,7 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           cache: 'no-store',
-          body: JSON.stringify({ day, x: +pos.x.toFixed(2), z: +pos.z.toFixed(2), h: +heading.toFixed(2), inside: hereId(), look: playerLook }),
+          body: JSON.stringify({ day, x: +pos.x.toFixed(2), z: +pos.z.toFixed(2), h: +heading.toFixed(2), inside: meetView ? `${hereId()}-m` : hereId(), look: playerLook }),
         });
         if (!r.ok) return;
         const j = (await r.json()) as { ok: boolean; players?: typeof lastPlayers };
@@ -946,7 +1027,7 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
       if (guestRef.current && !dragging && where === 'street') yaw += dt * 0.07; // guests get a slow look around the plaza
       let ix = joy.x;
       let iy = joy.y;
-      if (!modal.current) {
+      if (!modal.current && !meetView) {
         if (keys.has('w') || keys.has('arrowup')) iy += 1;
         if (keys.has('s') || keys.has('arrowdown')) iy -= 1;
         if (keys.has('d') || keys.has('arrowright')) ix += 1;
@@ -1031,23 +1112,38 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
       }
 
       // camera
+      if (meetView) {
+        // seated: look around from your chair, but stay facing the table
+        yaw = Math.max(-1.15, Math.min(1.15, yaw));
+        pitch = Math.max(-0.55, Math.min(0.3, pitch));
+        camera.position.copy(meetView.eye);
+        const a = meetView.base - yaw;
+        const dy = Math.atan2(meetView.target.y - meetView.eye.y, Math.hypot(meetView.target.x - meetView.eye.x, meetView.target.z - meetView.eye.z));
+        const pp = dy - pitch * 0.9;
+        camera.lookAt(meetView.eye.x + Math.sin(a) * Math.cos(pp), meetView.eye.y + Math.sin(pp), meetView.eye.z + Math.cos(a) * Math.cos(pp));
+        if (Math.abs(fov - 68) > 0.05) {
+          fov = 68;
+          camera.fov = fov;
+          camera.updateProjectionMatrix();
+        }
+      }
       const cd = where === 'inside' ? Math.min(dist, 9) : dist;
       const cp = Math.cos(pitch);
-      camera.position.set(pos.x + Math.sin(yaw) * cp * cd, Math.max(0.55, 1.4 + Math.sin(pitch) * cd), pos.z + Math.cos(yaw) * cp * cd);
-      if (where === 'inside' && interior) {
+      if (!meetView) camera.position.set(pos.x + Math.sin(yaw) * cp * cd, Math.max(0.55, 1.4 + Math.sin(pitch) * cd), pos.z + Math.cos(yaw) * cp * cd);
+      if (!meetView && where === 'inside' && interior) {
         const b = interior.bounds;
         camera.position.x = Math.max(b.minX, Math.min(b.maxX, camera.position.x));
         camera.position.z = Math.max(b.minZ - 0.5, Math.min(b.maxZ, camera.position.z));
       }
       const wantFov = running && speedNow > 1 ? 63 : 55;
-      if (Math.abs(fov - wantFov) > 0.05) {
+      if (!meetView && Math.abs(fov - wantFov) > 0.05) {
         fov += (wantFov - fov) * Math.min(1, dt * 6);
         camera.fov = fov;
         camera.updateProjectionMatrix();
       }
       // tilting the view below the horizon aims the camera up, so the sky, the skyline and the boards can be seen
       const hd = Math.max(1.5, Math.hypot(camera.position.x - pos.x, camera.position.z - pos.z));
-      camera.lookAt(pos.x, 1.3 + (where === 'inside' ? 1.1 : 0) + Math.max(0, -pitch) * hd * 1.8, pos.z);
+      if (!meetView) camera.lookAt(pos.x, 1.3 + (where === 'inside' ? 1.1 : 0) + Math.max(0, -pitch) * hd * 1.8, pos.z);
       sun.position.set(pos.x + sky.light[0] * 80, sky.light[1] * 80, pos.z + sky.light[2] * 80);
       sun.target.position.set(pos.x, 0, pos.z);
 
@@ -1103,6 +1199,7 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
       pad?.removeEventListener('pointerup', tup);
       pad?.removeEventListener('pointercancel', tup);
       api.current = null;
+      voice?.stop();
       window.clearInterval(presenceTimer);
       for (const id of [...remotes.keys()]) dropRemote(id);
       interior?.dispose();
@@ -1271,7 +1368,7 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
   const otherDays = myStores.filter((m) => m.day !== day);
 
   return (
-    <div className="city" ref={mount}>
+    <div className={meet ? 'city city-seated' : 'city'} ref={mount}>
       {failed ? (
         <div className="city-fail">
           <p>{failed}</p>
@@ -1315,6 +1412,11 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
             </button>
           ) : (
             <>
+              {current && !current.demo && (current.mine || current.seats.some((x) => x.mine)) ? (
+                <button type="button" className="city-chip" onClick={() => api.current?.sit()}>
+                  🪑 Sit at the table
+                </button>
+              ) : null}
               {current?.mine && !current.demo ? (
                 <button type="button" className="city-chip" onClick={toggleLock} disabled={lockBusy} aria-pressed={currentLocked}>
                   {currentLocked ? '🔒 Locked' : '🔓 Lock door'}
@@ -1401,7 +1503,42 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         </div>
       </div>
 
-      {prompt ? (
+      {meet ? (
+        <div className="city-meet" role="region" aria-label="Table meeting">
+          <div className="city-meet-top">
+            <b>🪑 Table meeting</b>
+            <span>{meet.name}</span>
+          </div>
+          <ul className="city-meet-people">
+            <li className={meet.voice?.meSpeaking ? 'talking' : ''}>
+              <i /> You{meet.voice?.micMuted ? ' · muted' : ''}
+            </li>
+            {(meet.voice?.peers ?? []).map((p) => (
+              <li key={p.handle} className={p.speaking ? 'talking' : p.connected ? '' : 'wait'}>
+                <i /> {p.name}
+                {p.muted ? ' · muted' : p.connected ? '' : ' · connecting…'}
+              </li>
+            ))}
+            {meet.voice && meet.voice.peers.length === 0 ? <li className="wait"><i /> Waiting for others to sit down</li> : null}
+          </ul>
+          {meet.note ? <p className="city-meet-note">{meet.note}</p> : null}
+          {meet.voice?.status === 'error' ? <p className="city-meet-note">{meet.voice.error}</p> : null}
+          {meet.voice?.status === 'listen' ? <p className="city-meet-note">No microphone found or allowed: you can listen but not talk.</p> : null}
+          <div className="city-meet-bar">
+            <button type="button" onClick={() => api.current?.setMic(!(meet.voice?.micMuted ?? false))} disabled={!meet.voice || meet.voice.status === 'listen'} aria-pressed={meet.voice?.micMuted ?? false} className={meet.voice?.micMuted ? 'off' : ''}>
+              {meet.voice?.micMuted ? '🔇 Mic off' : '🎙️ Mic on'}
+            </button>
+            <button type="button" onClick={() => api.current?.setSound(!(meet.voice?.deafened ?? false))} disabled={!meet.voice} aria-pressed={meet.voice?.deafened ?? false} className={meet.voice?.deafened ? 'off' : ''}>
+              {meet.voice?.deafened ? '🔈 Sound off' : '🔊 Sound on'}
+            </button>
+            <button type="button" className="stand" onClick={() => api.current?.stand()}>
+              Stand up <kbd>E</kbd>
+            </button>
+          </div>
+          <p className="city-meet-hint">Drag to look around the table</p>
+        </div>
+      ) : null}
+      {prompt && !meet ? (
         <button type="button" className={`city-prompt${prompt.kind === 'door' && prompt.blocked ? ' blocked' : ''}`} onClick={() => api.current?.interact()}>
           <kbd>{touch ? 'Tap' : 'E'}</kbd> {prompt.label}
         </button>
