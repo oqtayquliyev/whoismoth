@@ -23,7 +23,7 @@ export interface RoomInfo {
 }
 
 /** A message with the site's own place links shown as buttons that take you there. */
-function Body({ text }: { text: string }) {
+function Body({ text, onGo }: { text: string; onGo?: (href: string) => void }) {
   const host = typeof window !== 'undefined' ? window.location.host : null;
   const links = cityLinks(text, host);
   if (!links.length) return <>{text}</>;
@@ -34,7 +34,17 @@ function Body({ text }: { text: string }) {
     const q = new URLSearchParams(l.href.split('?')[1] ?? '');
     const label = q.has('seat') ? '💺 Go to the seat' : q.has('store') ? '🏬 Go to the store' : '📍 Go there';
     out.push(
-      <Link key={i} href={l.href} className="city-link">
+      <Link
+        key={i}
+        href={l.href}
+        className="city-link"
+        onClick={(e) => {
+          if (onGo) {
+            e.preventDefault();
+            onGo(l.href);
+          }
+        }}
+      >
         {label}
       </Link>,
     );
@@ -44,7 +54,7 @@ function Body({ text }: { text: string }) {
   return <>{out}</>;
 }
 
-export function ChatPanel({ day, room, signedIn, open, onOpen, onClose, onSaid }: { day: string; room: RoomInfo | null; signedIn: boolean; open: boolean; onOpen: () => void; onClose: () => void; onSaid: (text: string) => void }) {
+export function ChatPanel({ day, room, signedIn, open, onOpen, onClose, onSaid, onHeard, onGo }: { day: string; room: RoomInfo | null; signedIn: boolean; open: boolean; onOpen: () => void; onClose: () => void; onSaid: (text: string) => void; onHeard?: (handle: string, text: string) => void; onGo?: (href: string) => void }) {
   const [tab, setTab] = useState<'city' | 'room'>('city');
   const channel = tab === 'room' && room ? `room:${room.productId}` : `city:${day}`;
   const [msgs, setMsgs] = useState<Record<string, Msg[]>>({});
@@ -54,6 +64,9 @@ export function ChatPanel({ day, room, signedIn, open, onOpen, onClose, onSaid }
   const [unread, setUnread] = useState(0);
   const [canWrite, setCanWrite] = useState(true);
   const last = useRef<Record<string, string>>({});
+  const seeded = useRef<Set<string>>(new Set());
+  const heardRef = useRef(onHeard);
+  heardRef.current = onHeard;
   const list = useRef<HTMLDivElement>(null);
   const openRef = useRef(open);
   openRef.current = open;
@@ -89,12 +102,16 @@ export function ChatPanel({ day, room, signedIn, open, onOpen, onClose, onSaid }
           return;
         }
         setCanWrite(Boolean(j.canWrite));
+        const wasSeeded = seeded.current.has(ch);
+        seeded.current.add(ch);
         if (j.messages && j.messages.length) {
           last.current[ch] = j.messages[j.messages.length - 1].at;
           setMsgs((m) => {
             const have = new Set((m[ch] ?? []).map((x) => x.id));
             const add = j.messages!.filter((x) => !have.has(x.id));
             if (!add.length) return m;
+            // people talking out loud get a speech bubble over their head (not for the first load of a channel)
+            if (wasSeeded) for (const x of add) if (!x.mine && x.handle) heardRef.current?.(x.handle, x.body);
             if (!openRef.current) setUnread((u) => u + add.filter((x) => !x.mine).length);
             return { ...m, [ch]: [...(m[ch] ?? []), ...add].slice(-80) };
           });
@@ -162,7 +179,7 @@ export function ChatPanel({ day, room, signedIn, open, onOpen, onClose, onSaid }
         {!shown.length && !err ? <p className="muted">{tab === 'room' ? 'Only people in this store see this chat.' : 'Say hello to the city. Be kind: no links, contacts or off-platform deals.'}</p> : null}
         {shown.map((m) => (
           <p key={m.id} className={m.mine ? 'mine' : undefined}>
-            <b>{m.handle ? <Link href={`/u/${m.handle}`}>{m.name}</Link> : m.name}</b> <Body text={m.body} />
+            <b>{m.handle ? <Link href={`/u/${m.handle}`}>{m.name}</Link> : m.name}</b> <Body text={m.body} onGo={onGo} />
           </p>
         ))}
       </div>

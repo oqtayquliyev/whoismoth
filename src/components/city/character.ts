@@ -161,38 +161,49 @@ interface Style {
   hat?: boolean;
 }
 const STYLES: Partial<Record<OutfitKey, Style>> = {
-  designer: { top: '#7b5fd1', bottom: '#33363f', shoes: '#f4f1ea', long: true, hat: true },
-  developer: { top: '#2f5a6a', bottom: '#3f4a62', shoes: '#f4f1ea', long: true },
-  business: { top: '#22304a', bottom: '#22304a', shoes: '#1b1b1f', long: true },
-  marketer: { top: '#ff7a1a', bottom: '#33363f', shoes: '#ffffff', long: true, hat: true },
-  analyst: { top: '#eef2f8', bottom: '#4a5a73', shoes: '#33363f', long: true },
-  writer: { top: '#b0763f', bottom: '#2d3a55', shoes: '#33363f', long: true, hat: true },
-  tester: { top: '#3f4a62', bottom: '#3f4a62', shoes: '#33363f', long: true, hat: true },
-  hacker: { top: '#1c1c24', bottom: '#14141a', shoes: '#14141a', long: true, hat: true },
-  investor: { top: '#1d1d2b', bottom: '#1d1d2b', shoes: '#1b1b1f', long: true, hat: true },
-  strategist: { top: '#4b5d7a', bottom: '#2d3a55', shoes: '#33363f', long: true },
-  support: { top: '#ff5a1f', bottom: '#33363f', shoes: '#ffffff' },
-  security: { top: '#27355c', bottom: '#1f2a44', shoes: '#14141a', long: true, hat: true },
-  mascot: { top: '#ff5a1f', bottom: '#4a3328', shoes: '#4a3328', long: true },
-  courier: { top: '#3fa6a0', bottom: '#33363f', shoes: '#e8553d', long: true, hat: true },
+  designer: { top: '#8b5cf6', bottom: '#d6408b', shoes: '#ffffff', long: true, hat: true },
+  developer: { top: '#1fb6b6', bottom: '#3b82c4', shoes: '#f4f1ea', long: true },
+  business: { top: '#2f3f63', bottom: '#2f3f63', shoes: '#2b2f3a', long: true },
+  marketer: { top: '#ff8a1f', bottom: '#2b3140', shoes: '#ffffff', long: true, hat: true },
+  analyst: { top: '#f4f7fb', bottom: '#5b7ab0', shoes: '#2b3140', long: true },
+  writer: { top: '#f0a030', bottom: '#2f4b8c', shoes: '#ffffff', long: true, hat: true },
+  tester: { top: '#3b82f6', bottom: '#2f4b8c', shoes: '#2b2f3a', long: true, hat: true },
+  hacker: { top: '#1d1f2b', bottom: '#14151d', shoes: '#14151d', long: true, hat: true },
+  investor: { top: '#22232f', bottom: '#22232f', shoes: '#14151d', long: true, hat: true },
+  strategist: { top: '#5a7bd6', bottom: '#2f4b8c', shoes: '#f4f1ea', long: true },
+  support: { top: '#ff5a1f', bottom: '#2b3140', shoes: '#ffffff' },
+  security: { top: '#2a3a68', bottom: '#222d4f', shoes: '#14151d', long: true, hat: true },
+  mascot: { top: '#ff6a2a', bottom: '#5a3d2e', shoes: '#5a3d2e', long: true },
+  courier: { top: '#1fb6b6', bottom: '#2b3140', shoes: '#ff5a4a', long: true, hat: true },
 };
 
 const IRIS = ['#5b3a21', '#3b6ea5', '#4f8a4b', '#6b4a2a', '#2f2a26'];
+// slender, regular and a rounder, broader build (the reference crowd has all of them)
 const BUILDS = [
-  { sw: 1.0, hw: 0.95, belly: 0.96, limb: 0.92 },
-  { sw: 1.1, hw: 1.0, belly: 1.0, limb: 1.0 },
-  { sw: 1.25, hw: 1.08, belly: 1.14, limb: 1.12 },
+  { sw: 0.98, hw: 0.96, belly: 0.96, limb: 0.9 },
+  { sw: 1.1, hw: 1.04, belly: 1.06, limb: 1.0 },
+  { sw: 1.3, hw: 1.2, belly: 1.4, limb: 1.18 },
 ];
 
-const HIP_Y = 0.9;
-const SHOULDER_Y = 1.5;
-const UPPER = 0.29;
-const FORE = 0.27;
-const THIGH = 0.45;
-const SHIN = 0.45;
-const SEAT_DROP = 0.36;
+// Chunky toy proportions: a big soft head (about five heads tall), thick limbs, round hands, chunky sneakers.
+const HIP_Y = 0.8;
+const SHOULDER_Y = 1.4;
+const UPPER = 0.28;
+const FORE = 0.26;
+const THIGH = 0.4;
+const SHIN = 0.4;
+const SEAT_DROP = 0.26;
+const HEAD_S = 1.25;
 
-function lathe(profile: [number, number][], seg = 22): THREE.BufferGeometry {
+function shadeHex(hex: string, amount: number): string {
+  const c = new THREE.Color(hex);
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  c.setHSL(hsl.h, hsl.s, Math.max(0, Math.min(1, hsl.l + amount)));
+  return `#${c.getHexString()}`;
+}
+
+function lathe(profile: [number, number][], seg = 24): THREE.BufferGeometry {
   return new THREE.LatheGeometry(
     profile.map(([r, y]) => new THREE.Vector2(r, y)),
     seg,
@@ -201,11 +212,19 @@ function lathe(profile: [number, number][], seg = 22): THREE.BufferGeometry {
 
 export function createCharacter(look: AvatarLook, label?: string, title?: string, titleColor?: string, shadow = false): Character {
   const style = STYLES[look.outfit];
+  const casual = !style;
   const b = BUILDS[look.build] ?? BUILDS[1];
   const mats: THREE.Material[] = [];
+  const cache = new Map<string, THREE.MeshStandardMaterial>();
+  // one material per colour, so everything of one colour merges into one draw call
   const M = (color: string, rough = 0.7, emissive?: string) => {
-    const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.02, emissive: emissive ?? '#000000', emissiveIntensity: emissive ? 0.7 : 0 });
-    mats.push(m);
+    const k = `${color}|${rough}|${emissive ?? ''}`;
+    let m = cache.get(k);
+    if (!m) {
+      m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.02, emissive: emissive ?? '#000000', emissiveIntensity: emissive ? 0.7 : 0 });
+      cache.set(k, m);
+      mats.push(m);
+    }
     return m;
   };
   const basic = (color: string, opacity = 1) => {
@@ -213,20 +232,30 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     mats.push(m);
     return m;
   };
-  const skin = M(SKIN[look.skin], 0.55);
-  const hair = M(HAIR[look.hair], 0.8);
+  const tStyle = casual ? look.topStyle : -1; // 0 tee 1 long 2 puffer 3 vest 4 polo 5 dress 6 hoodie
+  const bStyle = casual ? (tStyle === 5 ? 3 : look.bottomStyle) : 0; // 0 trousers 1 shorts 2 striped 3 skirt
+  const skin = M(SKIN[look.skin], 0.6);
+  const hair = M(HAIR[look.hair], 0.75);
   const topC = style?.top ?? TOP[look.top];
-  const top = M(topC, 0.85);
-  const bottom = M(style?.bottom ?? BOTTOM[look.bottom], 0.8);
-  const shoes = M(style?.shoes ?? SHOES[look.shoes], 0.5);
+  const top = M(topC, 0.8);
+  const bottomC = style?.bottom ?? BOTTOM[look.bottom];
+  const bottom = M(bottomC, 0.8);
+  const shoeC = style?.shoes ?? SHOES[look.shoes];
+  const shoes = M(shoeC, 0.5);
+  const sole = M('#fbfbfb', 0.4);
   const dark = M('#241c1a', 0.4);
   const white = M('#fbfbfb', 0.3);
   const iris = M(IRIS[(look.skin + look.hair) % IRIS.length], 0.3);
   const lipC = new THREE.Color(SKIN[look.skin]).lerp(new THREE.Color('#c0485a'), 0.55);
   const lips = M(`#${lipC.getHexString()}`, 0.4);
   const brow = M(HAIR[look.hair], 0.9);
-  const longSleeve = style ? Boolean(style.long) : look.top % 2 === 1;
-  const sleeve = longSleeve ? top : skin;
+  // casual: shirt colour under a vest/puffer comes from a second palette entry
+  const shirtC = tStyle === 3 ? (look.top % 2 ? '#f4f1ea' : TOP[(look.top + 4) % TOP.length]) : topC;
+  const shirt = tStyle === 3 ? M(shirtC, 0.8) : top;
+  const shortSleeve = casual ? tStyle === 0 || tStyle === 4 || tStyle === 5 : !style?.long;
+  const longSleeve = !shortSleeve;
+  const sleeveUpper = shortSleeve ? top : shirt; // a T-shirt covers the upper arm; the forearm is skin
+  const sleeveFore = shortSleeve ? skin : shirt;
 
   const root = new THREE.Group();
   const body = new THREE.Group(); // bobs and drops when sitting
@@ -248,147 +277,219 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     parent.add(g);
     return g;
   };
-  const cyl = (rt: number, rb: number, h: number, seg = 14) => new THREE.CylinderGeometry(rt, rb, h, seg);
-  const sph = (r: number, ws = 14, hs = 10) => new THREE.SphereGeometry(r, ws, hs);
+  const cyl = (rt: number, rb: number, h: number, seg = 16) => new THREE.CylinderGeometry(rt, rb, h, seg);
+  const sph = (r: number, ws = 16, hs = 12) => new THREE.SphereGeometry(r, ws, hs);
   const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 
-  // ---- torso: hips (trousers) and chest (top), neck ----
+  // ---- torso: pelvis (bottoms), chest (top), neck ----
   const kT = kit();
-  const hipsProfile: [number, number][] = [[0.001, 0], [0.15, 0.02], [0.185, 0.1], [0.19, 0.2], [0.17, 0.3], [0.001, 0.31]];
-  kT.add(lathe(hipsProfile), bottom, 0, HIP_Y - 0.06, 0, 0, 0, 0, 1.08 * b.hw, 1, 0.74 * b.belly);
-  const chest: [number, number][] = [[0.001, 0], [0.158, 0.01], [0.168, 0.12], [0.15, 0.26], [0.17, 0.4], [0.178, 0.5], [0.15, 0.58], [0.1, 0.62], [0.052, 0.66], [0.001, 0.66]];
-  kT.add(lathe(chest), top, 0, HIP_Y + 0.2, 0, 0, 0, 0, 1.0 * b.sw, 1, 0.74 * b.belly);
-  // neck
-  kT.add(cyl(0.05, 0.055, 0.12), skin, 0, SHOULDER_Y + 0.08, 0.005);
-  // belt line
-  kT.add(cyl(0.178, 0.178, 0.03, 20), dark, 0, HIP_Y + 0.17, 0, 0, 0, 0, 1.12 * b.hw, 1, 0.74 * b.belly);
+  const CZ = 0.86 * b.belly; // how deep the body is
+  const hipsProfile: [number, number][] = [[0.001, 0], [0.15, 0.02], [0.195, 0.1], [0.205, 0.2], [0.185, 0.3], [0.001, 0.31]];
+  kT.add(lathe(hipsProfile), bottom, 0, HIP_Y - 0.06, 0, 0, 0, 0, 1.08 * b.hw, 1, CZ * 0.92);
+  const chest: [number, number][] = [[0.001, 0], [0.16, 0.01], [0.178, 0.09], [0.172, 0.2], [0.19, 0.32], [0.2, 0.38], [0.17, 0.44], [0.1, 0.475], [0.055, 0.5], [0.001, 0.5]];
+  const chestMat = tStyle === 5 ? top : top;
+  kT.add(lathe(chest), chestMat, 0, HIP_Y + 0.18, 0, 0, 0, 0, 1.05 * b.sw * (tStyle === 2 ? 1.07 : 1), 1, CZ * (tStyle === 2 ? 1.08 : 1));
+  kT.add(cyl(0.062, 0.068, 0.13), skin, 0, SHOULDER_Y + 0.1, 0.005); // neck
+  kT.add(cyl(0.205, 0.205, 0.028, 22), dark, 0, HIP_Y + 0.17, 0, 0, 0, 0, 1.1 * b.hw, 1, CZ * 0.92); // belt line
+  const FZ = 0.158 * b.belly; // front surface of the chest, for badges and details
 
   // ---- head ----
   const headG = new THREE.Group();
-  headG.position.set(0, SHOULDER_Y + 0.12, 0.005);
-  headG.scale.setScalar(1.12);
+  headG.position.set(0, SHOULDER_Y + 0.12, 0.01);
+  headG.scale.setScalar(HEAD_S);
   body.add(headG);
   const kH = kit();
-  kH.add(sph(0.12, 28, 20), skin, 0, 0.1, 0, 0, 0, 0, 1.0, 1.17, 1.06);
-  // jaw
-  kH.add(sph(0.085, 18, 12), skin, 0, 0.03, 0.02, 0, 0, 0, 1.08, 0.9, 1.0);
+  kH.add(sph(0.12, 32, 22), skin, 0, 0.1, 0, 0, 0, 0, 1.02, 1.12, 1.05);
+  kH.add(sph(0.088, 20, 14), skin, 0, 0.03, 0.02, 0, 0, 0, 1.1, 0.9, 1.0); // soft jaw
   for (const sx of [-1, 1]) {
-    kH.add(sph(0.026, 10, 8), skin, sx * 0.118, 0.085, 0, 0, 0, 0, 0.55, 1.1, 0.9);
-    // eyes
-    kH.add(sph(0.02, 12, 8), white, sx * 0.045, 0.115, 0.108, 0, 0, 0, 1.1, 0.8, 0.55);
-    kH.add(sph(0.0115, 10, 8), iris, sx * 0.045, 0.115, 0.118, 0, 0, 0, 1, 1, 0.5);
-    kH.add(sph(0.006, 8, 6), dark, sx * 0.045, 0.115, 0.122, 0, 0, 0, 1, 1, 0.4);
-    // brows
-    kH.add(box(0.045, 0.009, 0.012), brow, sx * 0.047, 0.152, 0.108, 0, sx * -0.25, sx * 0.1);
+    kH.add(sph(0.026, 10, 8), skin, sx * 0.118, 0.085, 0, 0, 0, 0, 0.55, 1.1, 0.9); // ears
+    kH.add(sph(0.022, 14, 10), white, sx * 0.047, 0.112, 0.105, 0, 0, 0, 1.0, 1.05, 0.55); // eyes
+    kH.add(sph(0.0135, 12, 8), iris, sx * 0.047, 0.11, 0.117, 0, 0, 0, 1, 1, 0.5);
+    kH.add(sph(0.007, 8, 6), dark, sx * 0.047, 0.11, 0.122, 0, 0, 0, 1, 1, 0.4);
+    kH.add(box(0.045, 0.01, 0.012), brow, sx * 0.048, 0.15, 0.107, 0, sx * -0.25, sx * 0.1);
+    kH.add(sph(0.02, 10, 8), M(`#${new THREE.Color(SKIN[look.skin]).lerp(new THREE.Color('#ff7a7a'), 0.3).getHexString()}`, 0.7), sx * 0.075, 0.07, 0.1, 0, 0, 0, 1, 0.6, 0.3); // blush
   }
-  kH.add(sph(0.017, 10, 8), skin, 0, 0.088, 0.123, 0, 0, 0, 1, 1.25, 1.3);
-  const smile = new THREE.TorusGeometry(0.036, 0.0085, 6, 14, Math.PI);
-  kH.add(smile, lips, 0, 0.06, 0.112, 0, 0, Math.PI);
+  kH.add(sph(0.018, 10, 8), skin, 0, 0.088, 0.122, 0, 0, 0, 1, 1.2, 1.3);
+  kH.add(new THREE.TorusGeometry(0.036, 0.0095, 6, 14, Math.PI), lips, 0, 0.058, 0.108, 0, 0, Math.PI);
 
   // hair
   const hairStyle = look.hairStyle;
-  const wearsHat = style?.hat === true || hairStyle === 'cap';
+  const acc = look.accessory;
+  const wearsHat = style?.hat === true || hairStyle === 'cap' || acc === 'beanie' || acc === 'bucket';
   const cap = (r = 0.128, part = 0.56) => new THREE.SphereGeometry(r, 24, 14, 0, Math.PI * 2, 0, Math.PI * part);
   if (hairStyle !== 'bald' && hairStyle !== 'cap') {
-    if (!wearsHat) kH.add(cap(0.128, 0.5), hair, 0, 0.115, -0.012, -0.5, 0, 0, 1.02, 1.12, 1.1);
+    if (!wearsHat) kH.add(cap(0.13, 0.5), hair, 0, 0.115, -0.012, -0.5, 0, 0, 1.03, 1.14, 1.12);
     if (hairStyle === 'short') {
       if (!wearsHat) {
-        kH.add(sph(0.1, 14, 8), hair, 0.02, 0.215, 0.07, 0.35, 0, -0.15, 1, 0.34, 0.8);
+        kH.add(sph(0.1, 14, 8), hair, 0.02, 0.215, 0.07, 0.35, 0, -0.15, 1.05, 0.38, 0.85);
         for (const sx of [-1, 1]) kH.add(sph(0.03, 8, 6), hair, sx * 0.118, 0.1, 0.02, 0, 0, 0, 0.7, 1.6, 1);
       }
     } else if (hairStyle === 'long') {
-      kH.add(sph(0.14, 16, 12), hair, 0, -0.02, -0.07, 0, 0, 0, 1.0, 1.9, 0.62);
-      for (const sx of [-1, 1]) kH.add(new THREE.CapsuleGeometry(0.03, 0.26, 4, 8), hair, sx * 0.125, -0.06, 0.0, 0, 0, sx * 0.04);
-      if (!wearsHat) kH.add(sph(0.1, 14, 8), hair, 0.03, 0.22, 0.07, 0.35, 0, -0.2, 1, 0.34, 0.8);
+      kH.add(sph(0.145, 16, 12), hair, 0, -0.02, -0.07, 0, 0, 0, 1.0, 1.9, 0.62);
+      for (const sx of [-1, 1]) kH.add(new THREE.CapsuleGeometry(0.034, 0.26, 4, 8), hair, sx * 0.128, -0.06, 0.0, 0, 0, sx * 0.04);
+      if (!wearsHat) kH.add(sph(0.1, 14, 8), hair, 0.03, 0.22, 0.07, 0.35, 0, -0.2, 1.05, 0.38, 0.85);
     } else if (hairStyle === 'bob') {
-      kH.add(sph(0.145, 18, 12), hair, 0, 0.04, -0.02, 0, 0, 0, 1.0, 1.1, 1.0);
-      kH.add(sph(0.1, 14, 8), skin, 0, 0.03, 0.06, 0, 0, 0, 1.05, 1.5, 1.0);
-      if (!wearsHat) kH.add(sph(0.1, 14, 8), hair, -0.02, 0.215, 0.07, 0.3, 0, 0.2, 1.1, 0.34, 0.8);
+      kH.add(sph(0.15, 18, 12), hair, 0, 0.05, -0.07, 0, 0, 0, 1.0, 1.0, 0.85);
+      if (!wearsHat) kH.add(sph(0.1, 14, 8), hair, -0.02, 0.215, 0.07, 0.3, 0, 0.2, 1.1, 0.38, 0.85);
     } else if (hairStyle === 'ponytail') {
-      kH.add(new THREE.CapsuleGeometry(0.03, 0.22, 4, 8), hair, 0, 0.0, -0.16, 0.55, 0, 0);
-      kH.add(sph(0.032, 8, 6), hair, 0, 0.16, -0.12);
-      if (!wearsHat) kH.add(sph(0.1, 14, 8), hair, 0.02, 0.215, 0.07, 0.35, 0, -0.15, 1, 0.34, 0.8);
+      kH.add(new THREE.CapsuleGeometry(0.034, 0.22, 4, 8), hair, 0, 0.0, -0.17, 0.55, 0, 0);
+      kH.add(sph(0.036, 8, 6), hair, 0, 0.16, -0.12);
+      if (!wearsHat) kH.add(sph(0.1, 14, 8), hair, 0.02, 0.215, 0.07, 0.35, 0, -0.15, 1.05, 0.38, 0.85);
     } else if (hairStyle === 'bun') {
-      kH.add(sph(0.06, 12, 10), hair, 0, 0.255, -0.06);
-      if (!wearsHat) kH.add(sph(0.1, 14, 8), hair, 0.0, 0.215, 0.07, 0.35, 0, 0, 1, 0.34, 0.8);
+      kH.add(sph(0.068, 12, 10), hair, 0, 0.26, -0.06);
+      if (!wearsHat) kH.add(sph(0.1, 14, 8), hair, 0.0, 0.215, 0.07, 0.35, 0, 0, 1.05, 0.38, 0.85);
     } else if (hairStyle === 'curly') {
       for (let i = 0; i < 11; i++) {
         const a = (i / 11) * Math.PI * 2;
-        kH.add(sph(0.058, 10, 8), hair, Math.cos(a) * 0.115, 0.17 + (i % 2) * 0.03, Math.sin(a) * 0.115 - 0.015);
+        kH.add(sph(0.062, 10, 8), hair, Math.cos(a) * 0.118, 0.17 + (i % 2) * 0.03, Math.sin(a) * 0.118 - 0.015);
       }
-      kH.add(sph(0.08, 10, 8), hair, 0, 0.255, 0);
+      kH.add(sph(0.09, 10, 8), hair, 0, 0.255, 0);
     } else if (hairStyle === 'afro') {
       kH.add(cap(0.19, 0.64), hair, 0, 0.1, -0.035, -0.5, 0, 0, 1.0, 1.0, 1.0);
     }
   }
   if (hairStyle === 'cap') {
     const capC = M(TOP[(look.top + 3) % TOP.length], 0.7);
-    kH.add(cap(0.133, 0.5), capC, 0, 0.12, -0.012, -0.3, 0, 0, 1.02, 1.1, 1.1);
-    kH.add(box(0.13, 0.012, 0.11), capC, 0, 0.17, 0.14, 0.12, 0, 0);
+    kH.add(cap(0.135, 0.5), capC, 0, 0.12, -0.012, -0.3, 0, 0, 1.03, 1.12, 1.12);
+    kH.add(box(0.13, 0.014, 0.11), capC, 0, 0.17, 0.14, 0.12, 0, 0);
   }
 
   // accessories
-  if (look.accessory === 'glasses') {
+  if (acc === 'glasses') {
     const frame = M('#22252c', 0.3);
-    for (const sx of [-1, 1]) kH.add(new THREE.TorusGeometry(0.03, 0.005, 6, 18), frame, sx * 0.046, 0.115, 0.121);
-    kH.add(box(0.03, 0.005, 0.005), frame, 0, 0.12, 0.123);
-  } else if (look.accessory === 'headphones') {
+    for (const sx of [-1, 1]) kH.add(new THREE.TorusGeometry(0.032, 0.0055, 6, 18), frame, sx * 0.047, 0.113, 0.121);
+    kH.add(box(0.03, 0.005, 0.005), frame, 0, 0.118, 0.123);
+  } else if (acc === 'sunglasses') {
+    const lensC = M(['#ff7ac8', '#ffb02e', '#2b2f3a', '#3b82f6'][look.skin % 4], 0.15);
+    const frame = M('#1c1f26', 0.3);
+    for (const sx of [-1, 1]) {
+      kH.add(sph(0.038, 14, 10), lensC, sx * 0.049, 0.112, 0.113, 0, 0, 0, 1.0, 0.85, 0.3);
+      kH.add(box(0.012, 0.008, 0.1), frame, sx * 0.1, 0.12, 0.07);
+    }
+    kH.add(box(0.03, 0.008, 0.008), frame, 0, 0.12, 0.126);
+  } else if (acc === 'headphones') {
     const hp = M('#1f2430', 0.4);
-    kH.add(new THREE.TorusGeometry(0.135, 0.011, 8, 24, Math.PI), hp, 0, 0.1, 0);
-    for (const sx of [-1, 1]) kH.add(cyl(0.04, 0.04, 0.035, 14), hp, sx * 0.135, 0.09, 0, 0, 0, Math.PI / 2);
-  } else if (look.accessory === 'scarf') {
+    kH.add(new THREE.TorusGeometry(0.135, 0.012, 8, 24, Math.PI), hp, 0, 0.1, 0);
+    for (const sx of [-1, 1]) kH.add(cyl(0.042, 0.042, 0.038, 14), hp, sx * 0.135, 0.09, 0, 0, 0, Math.PI / 2);
+  } else if (acc === 'scarf') {
     const sc = M(TOP[(look.top + 5) % TOP.length], 0.9);
-    kT.add(new THREE.TorusGeometry(0.075, 0.032, 8, 18), sc, 0, SHOULDER_Y + 0.02, 0.0, Math.PI / 2, 0, 0, 1.2, 1.1, 1);
+    kT.add(new THREE.TorusGeometry(0.1, 0.04, 10, 20), sc, 0, SHOULDER_Y + 0.05, 0.0, Math.PI / 2, 0, 0, 1.2, 1.1, 1);
+    kT.add(box(0.06, 0.2, 0.025), sc, 0.05, SHOULDER_Y - 0.08, FZ + 0.01);
+  } else if (acc === 'beanie') {
+    const bc = M(TOP[(look.top + 6) % TOP.length], 0.9);
+    kH.add(cap(0.138, 0.58), bc, 0, 0.115, -0.01, -0.2, 0, 0, 1.04, 1.1, 1.1);
+    kH.add(cyl(0.14, 0.14, 0.035, 20), M('#f4f1ea', 0.9), 0, 0.125, -0.005, -0.2, 0, 0, 1.03, 1, 1.1);
+    kH.add(sph(0.034, 10, 8), M('#f4f1ea', 0.9), 0, 0.27, -0.05);
+    for (const sx of [-1, 1]) kH.add(cyl(0.0, 0.035, 0.07, 3), bc, sx * 0.075, 0.26, -0.02, 0, 0, sx * -0.3); // little cat ears
+  } else if (acc === 'bucket') {
+    const bc = M(['#f4f1ea', '#ffd23f', '#3ec46d', '#ff9f1c'][look.hair % 4], 0.9);
+    kH.add(cyl(0.118, 0.14, 0.12, 22), bc, 0, 0.22, -0.005);
+    kH.add(cyl(0.2, 0.2, 0.014, 24), bc, 0, 0.165, 0.0, 0.1, 0, 0);
   }
 
   // ---- limbs ----
   const arm = (side: -1 | 1) => {
     const sh = new THREE.Group();
-    sh.position.set(side * (0.19 * b.sw + 0.045), SHOULDER_Y - 0.03, 0);
+    sh.position.set(side * (0.2 * b.sw + 0.06), SHOULDER_Y - 0.05, 0);
     body.add(sh);
     const kU = kit();
-    kU.add(sph(0.054 * b.limb, 12, 8), top, 0, 0, 0);
-    kU.add(cyl(0.048 * b.limb, 0.039 * b.limb, UPPER), sleeve, 0, -UPPER / 2, 0);
+    const L = b.limb;
+    kU.add(sph(0.068 * L, 14, 10), top, 0, 0, 0);
+    kU.add(cyl(0.062 * L, 0.054 * L, UPPER, 14), sleeveUpper, 0, -UPPER / 2, 0);
+    if (tStyle === 2) for (const y of [-0.08, -0.17, -0.25]) kU.add(new THREE.TorusGeometry(0.058 * L, 0.011, 6, 14), dark, 0, y, 0, Math.PI / 2, 0, 0);
     attach(kU, sh);
     const el = new THREE.Group();
     el.position.y = -UPPER;
     sh.add(el);
     const kF = kit();
-    kF.add(sph(0.043 * b.limb, 10, 8), sleeve, 0, 0, 0);
-    kF.add(cyl(0.042 * b.limb, 0.032 * b.limb, FORE), sleeve === top ? top : skin, 0, -FORE / 2, 0);
-    if (longSleeve) kF.add(cyl(0.036 * b.limb, 0.036 * b.limb, 0.03), top, 0, -FORE + 0.02, 0);
-    kF.add(sph(0.04, 10, 8), skin, 0, -FORE - 0.04, 0.0, 0, 0, 0, 0.9, 1.25, 0.6);
-    kF.add(sph(0.018, 8, 6), skin, side * -0.03, -FORE - 0.045, 0.02, 0, 0, 0, 0.8, 1.5, 0.8);
+    kF.add(sph(0.054 * L, 12, 8), sleeveFore, 0, 0, 0);
+    kF.add(cyl(0.053 * L, 0.043 * L, FORE, 14), sleeveFore, 0, -FORE / 2, 0);
+    if (longSleeve) kF.add(cyl(0.047 * L, 0.047 * L, 0.035, 14), tStyle === 2 || tStyle === 6 ? M('#2b3140', 0.8) : top, 0, -FORE + 0.02, 0);
+    if (tStyle === 2) for (const y of [-0.07, -0.15]) kF.add(new THREE.TorusGeometry(0.05 * L, 0.011, 6, 14), dark, 0, y, 0, Math.PI / 2, 0, 0);
+    // mitten hand with a thumb
+    kF.add(sph(0.055, 14, 10), skin, 0, -FORE - 0.045, 0.0, 0, 0, 0, 0.95, 1.2, 0.72);
+    kF.add(sph(0.024, 8, 6), skin, side * -0.04, -FORE - 0.04, 0.025, 0, 0, side * 0.5, 0.8, 1.5, 0.8);
     attach(kF, el);
     return { sh, el };
   };
   const armL = arm(-1);
   const armR = arm(1);
+  const legC = bStyle === 0 || bStyle === 2 ? bottom : skin;
+  const shinC = bStyle === 0 || bStyle === 2 ? bottom : skin;
   const leg = (side: -1 | 1) => {
     const hip = new THREE.Group();
-    hip.position.set(side * 0.09 * b.hw, HIP_Y, 0);
+    hip.position.set(side * 0.105 * b.hw, HIP_Y, 0);
     body.add(hip);
+    const L = b.limb;
     const kTh = kit();
-    kTh.add(cyl(0.088 * b.limb, 0.066 * b.limb, THIGH), bottom, 0, -THIGH / 2, 0);
-    kTh.add(sph(0.088 * b.limb, 12, 8), bottom, 0, 0.0, 0);
+    const thighMat = bStyle === 1 ? bottom : legC;
+    kTh.add(cyl(0.104 * L, 0.078 * L, THIGH, 16), thighMat, 0, -THIGH / 2, 0);
+    kTh.add(sph(0.104 * L, 14, 10), bStyle === 3 ? skin : thighMat, 0, 0.0, 0);
     attach(kTh, hip);
     const knee = new THREE.Group();
     knee.position.y = -THIGH;
     hip.add(knee);
     const kS = kit();
-    kS.add(sph(0.066 * b.limb, 10, 8), bottom, 0, 0, 0);
-    kS.add(cyl(0.064 * b.limb, 0.045 * b.limb, SHIN - 0.06), bottom, 0, -(SHIN - 0.06) / 2, 0);
-    kS.add(cyl(0.044, 0.04, 0.07), skin, 0, -SHIN + 0.075, 0);
-    kS.add(new THREE.CapsuleGeometry(0.052, 0.14, 4, 10), shoes, 0, -SHIN + 0.03, 0.055, Math.PI / 2, 0, 0, 1, 1, 0.7);
+    kS.add(sph(0.078 * L, 12, 8), bStyle === 1 ? skin : shinC, 0, 0, 0);
+    kS.add(cyl(0.076 * L, 0.056 * L, SHIN - 0.06, 14), shinC, 0, -(SHIN - 0.06) / 2, 0);
+    if (bStyle === 1 || bStyle === 3) kS.add(cyl(0.058 * L, 0.058 * L, 0.08, 14), white, 0, -SHIN + 0.12, 0); // sock
+    // chunky sneaker: rounded upper, thick white sole, contrast toe cap
+    kS.add(sph(0.07, 14, 10), shoes, 0, -SHIN + 0.07, 0.06, 0, 0, 0, 1.0, 0.85, 1.75);
+    kS.add(box(0.13, 0.035, 0.3), sole, 0, -SHIN + 0.02, 0.07, 0, 0, 0);
+    kS.add(sph(0.05, 10, 8), M('#ffffff', 0.5), 0, -SHIN + 0.06, 0.15, 0, 0, 0, 1, 0.7, 0.9);
     attach(kS, knee);
     return { hip, knee };
   };
   const legL = leg(-1);
   const legR = leg(1);
 
+  // ---- casual clothes: the shapes that make a crowd look varied ----
+  if (casual) {
+    const detail = M(look.top % 2 ? '#ffffff' : '#2b3140', 0.6);
+    if (tStyle === 2) {
+      // puffer jacket: quilted bands, a high collar and a zip
+      for (const y of [0.1, 0.22, 0.34]) kT.add(new THREE.TorusGeometry(0.19 * b.sw * 1.07, 0.011, 6, 28), dark, 0, HIP_Y + 0.18 + y, 0, Math.PI / 2, 0, 0, 1.05, CZ * 1.08 / 1.05, 1);
+      kT.add(new THREE.TorusGeometry(0.095, 0.045, 10, 20), top, 0, SHOULDER_Y + 0.05, 0, Math.PI / 2, 0, 0, 1.2, 1.1, 1);
+      kT.add(box(0.014, 0.42, 0.012), detail, 0, HIP_Y + 0.4, FZ * 1.08 + 0.004);
+    } else if (tStyle === 3) {
+      // vest over a shirt: contrasting layer with a zip and a pocket
+      kT.add(lathe(chest), M(TOP[(look.top + 2) % TOP.length], 0.8), 0, HIP_Y + 0.18, 0, 0, 0, 0, 1.075 * b.sw, 1, CZ * 1.06);
+      kT.add(box(0.014, 0.42, 0.012), detail, 0, HIP_Y + 0.4, FZ * 1.06 + 0.002);
+      kT.add(box(0.07, 0.07, 0.014), detail, 0.1 * b.sw, HIP_Y + 0.32, FZ * 1.06);
+      kT.add(box(0.15, 0.03, 0.04), white, 0, SHOULDER_Y + 0.0, FZ * 0.8, 0, 0, 0);
+    } else if (tStyle === 4) {
+      // polo: collar and placket
+      for (const sx of [-1, 1]) kT.add(box(0.07, 0.02, 0.05), detail, sx * 0.045, SHOULDER_Y + 0.0, FZ * 0.9, 0.4, 0, sx * 0.5);
+      kT.add(box(0.025, 0.12, 0.01), M('#ffffff', 0.6), 0, SHOULDER_Y - 0.06, FZ + 0.002);
+    } else if (tStyle === 6) {
+      // hoodie: hood bunched at the neck, drawstrings, kangaroo pocket
+      kT.add(sph(0.15, 14, 10), top, 0, SHOULDER_Y + 0.02, -0.1, 0, 0, 0, 1.2, 0.7, 0.9);
+      kT.add(new THREE.TorusGeometry(0.1, 0.028, 8, 18), top, 0, SHOULDER_Y + 0.04, 0.0, Math.PI / 2.2, 0, 0);
+      for (const sx of [-1, 1]) kT.add(cyl(0.007, 0.007, 0.16), M('#f4f1ea', 0.7), sx * 0.04, SHOULDER_Y - 0.08, FZ + 0.01);
+      kT.add(box(0.24, 0.1, 0.014), M(shadeHex(topC, -0.08), 0.85), 0, HIP_Y + 0.3, FZ + 0.004);
+    } else if (tStyle === 5) {
+      // dress: the top colour flares out to the knee
+      const dress: [number, number][] = [[0.33, -0.4], [0.3, -0.26], [0.24, -0.1], [0.17, 0.0], [0.001, 0.0]];
+      kT.add(lathe(dress), top, 0, HIP_Y + 0.25, 0, 0, 0, 0, 1.08 * b.hw, 1, CZ * 0.95);
+      kT.add(cyl(0.2 * b.sw, 0.2 * b.sw, 0.04, 22), M('#f4f1ea', 0.6), 0, HIP_Y + 0.2, 0, 0, 0, 0, 1.08, 1, CZ * 0.92);
+    } else if (tStyle === 1) {
+      kT.add(box(0.2, 0.03, 0.012), detail, 0, HIP_Y + 0.5, FZ + 0.004); // a stripe across the chest
+    }
+    if (bStyle === 3 && tStyle !== 5) {
+      // skirt
+      const skirt: [number, number][] = [[0.29, -0.22], [0.25, -0.1], [0.19, 0.0], [0.001, 0.0]];
+      kT.add(lathe(skirt), bottom, 0, HIP_Y + 0.15, 0, 0, 0, 0, 1.08 * b.hw, 1, CZ * 0.95);
+    }
+    if (acc === 'backpack') {
+      const bag = M(['#ff5a4a', '#3b82f6', '#ffd23f', '#3ec46d'][look.shoes % 4], 0.7);
+      kT.add(box(0.28, 0.36, 0.14), bag, 0, HIP_Y + 0.5, -(0.16 * b.belly + 0.04), 0, 0, 0);
+      kT.add(box(0.2, 0.14, 0.03), M('#ffffff', 0.7), 0, HIP_Y + 0.42, -(0.16 * b.belly + 0.12));
+      for (const sx of [-1, 1]) kT.add(box(0.04, 0.36, 0.02), M('#2b3140', 0.7), sx * 0.1, HIP_Y + 0.5, FZ - 0.02);
+    }
+  }
+
   // ---- work outfits: clothing details and props that make each profession readable ----
   const colour = (c: string, r = 0.6, em?: string) => M(c, r, em);
-  const FZ = 0.135 * b.belly; // front of the chest
   const kBody = kT; // details that stay on the torso
   const hold = (arm: { el: THREE.Group }, k: Kit) => {
     const g = new THREE.Group();
@@ -577,7 +678,7 @@ export function createCharacter(look: AvatarLook, label?: string, title?: string
     (s.material as THREE.SpriteMaterial).map?.dispose();
     s.material.dispose();
   };
-  const TAG_Y = 1.98;
+  const TAG_Y = 2.12;
   let tagH = 0.3;
   const setLabel = (text: string, color = '#1b1a21', ttl?: string, ttlColor?: string) => {
     drop(tag);

@@ -174,7 +174,7 @@ export function buildWorld(o: WorldOptions): World {
 
   // a few small moths flutter around the statue
   const flock: { m: Moth; r: number; h: number; s: number; p: number }[] = [];
-  for (let i = 0; i < (mobile ? 3 : 6); i++) {
+  for (let i = 0; i < (mobile ? 2 : 3); i++) {
     const m = createMoth();
     m.group.scale.setScalar(0.9);
     root.add(m.group);
@@ -249,7 +249,7 @@ export function buildWorld(o: WorldOptions): World {
     return true;
   };
   const treeSpots: { x: number; z: number; s: number }[] = [];
-  const want = mobile ? 70 : 150;
+  const want = mobile ? 45 : 90;
   for (let tries = 0; tries < want * 8 && treeSpots.length < want; tries++) {
     const x = ext.minX - 25 + rand() * (ext.maxX - ext.minX + 50);
     const z = ext.minZ + 6 + rand() * (ext.maxZ - ext.minZ - 12);
@@ -373,7 +373,7 @@ export function buildWorld(o: WorldOptions): World {
   // ---------- skyline behind the city (instanced) ----------
   const skyW = curtainMaterial();
   const towers: { x: number; z: number; w: number; h: number; d: number }[] = [];
-  for (let i = 0; i < (mobile ? 40 : 90); i++) {
+  for (let i = 0; i < (mobile ? 26 : 56); i++) {
     const side = rand();
     let x: number;
     let z: number;
@@ -436,26 +436,24 @@ export function buildWorld(o: WorldOptions): World {
   root.add(sunDisc, moonDisc);
   const cloudMat = own(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, opacity: 0.97, emissive: '#dfeeff', emissiveIntensity: 0.35 }));
   const cloudShade = own(new THREE.MeshStandardMaterial({ color: '#eaf3fc', roughness: 1, transparent: true, opacity: 0.97, emissive: '#bcd6ee', emissiveIntensity: 0.4 }));
-  const clouds: THREE.Group[] = [];
-  const puff = own(new THREE.SphereGeometry(1, 12, 9));
-  for (let i = 0; i < (mobile ? 8 : 16); i++) {
-    const c = new THREE.Group();
-    const n = 7 + Math.floor(rand() * 5);
-    for (let k = 0; k < n; k++) {
-      const base = new THREE.Mesh(puff, cloudShade);
-      const top = new THREE.Mesh(puff, cloudMat);
-      const s = 5 + rand() * 6 - Math.abs(k - n / 2) * 0.35;
-      const px = (k - n / 2) * 5.2 + rand() * 2;
-      const py = rand() * 3 + (s > 7 ? 2 : 0);
-      base.scale.set(s, s * 0.62, s * 0.9);
-      base.position.set(px, py - 0.9, rand() * 3);
-      top.scale.set(s * 0.95, s * 0.62, s * 0.85);
-      top.position.set(px, py + 0.5, rand() * 3);
-      c.add(base, top);
+  // clouds: each one is merged into two draw calls (shade + top), and they drift with the shared clock
+  const clouds: { g: THREE.Group; x0: number; sp: number }[] = [];
+  const cloudSpan = ext.maxX - ext.minX + 320;
+  for (let i = 0; i < (mobile ? 5 : 9); i++) {
+    const k = new Kit();
+    const n = 6 + Math.floor(rand() * 4);
+    for (let j = 0; j < n; j++) {
+      const sz = 5 + rand() * 6 - Math.abs(j - n / 2) * 0.35;
+      const px = (j - n / 2) * 5.2 + rand() * 2;
+      const py = rand() * 3 + (sz > 7 ? 2 : 0);
+      const pz = rand() * 3;
+      k.sphere(1, cloudShade, px, py - 0.9, pz, sz, sz * 0.62, sz * 0.9, 10);
+      k.sphere(1, cloudMat, px, py + 0.5, pz, sz * 0.95, sz * 0.62, sz * 0.85, 10);
     }
-    c.position.set(ext.minX - 100 + rand() * (ext.maxX - ext.minX + 200), 60 + rand() * 35, ext.minZ - 60 + rand() * (ext.maxZ - ext.minZ + 140));
-    clouds.push(c);
-    root.add(c);
+    const g = k.build();
+    g.position.set(0, 60 + rand() * 35, ext.minZ - 60 + rand() * (ext.maxZ - ext.minZ + 140));
+    clouds.push({ g, x0: rand() * cloudSpan, sp: 0.5 + rand() * 0.6 });
+    root.add(g);
   }
   // the blimp that carries the date of this city
   const blimp = new THREE.Group();
@@ -560,7 +558,7 @@ export function buildWorld(o: WorldOptions): World {
       }
       // a couple of stores per frame at most, nearest first
       for (let n = 0; n < 2 && wantBuilt.length; n++) build(wantBuilt.shift()!);
-      for (const s of spinners) s.rotation.y += dt * 0.6;
+      for (const s of spinners) s.rotation.y = t * 0.6;
       for (const b of stores) b?.tick(t);
       statue.update(t);
       statue.group.rotation.y = Math.sin(t * 0.25) * 0.6;
@@ -571,11 +569,8 @@ export function buildWorld(o: WorldOptions): World {
         f.m.group.rotation.y = -a;
         f.m.update(t + f.p, 7);
       }
-      for (const r of portalSpinners) r.rotation.z += dt * 1.2;
-      clouds.forEach((c, i) => {
-        c.position.x += dt * (0.5 + i * 0.05);
-        if (c.position.x > ext.maxX + 120) c.position.x = ext.minX - 120;
-      });
+      for (const r of portalSpinners) r.rotation.z = t * 1.2;
+      for (const c of clouds) c.g.position.x = ext.minX - 160 + ((c.x0 + t * c.sp) % cloudSpan);
       // the blimp circles the plaza, banner trailing
       const ba = t * 0.035;
       blimp.position.set(Math.cos(ba) * 62, 40, Math.sin(ba) * 62);

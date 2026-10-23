@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import type { AvatarLook, CityStore } from '@/lib/city/types.ts';
 import { layoutStores, storeBoxes, resolve, PLAZA_HALF, ROAD_HALF, avenueZ } from '@/lib/city/layout.ts';
-import { lookFor, sanitizeLook } from '@/lib/city/look.ts';
+import { lookFor, sanitizeLook, rng } from '@/lib/city/look.ts';
 import { PLAYER_OUTFITS, OUTFIT_LABEL, outfitForRole, type OutfitKey } from '@/lib/city/outfits.ts';
 import { cityHour, clockLabel, dayLabel, skyAt, type Sky } from '@/lib/city/time.ts';
 import { ROLES, money } from '@/lib/roles.ts';
@@ -64,16 +64,22 @@ const RUN = 7.6;
 interface Npc {
   ch: Character;
   info: NpcInfo;
-  mode: 'stand' | 'walk' | 'patrol';
+  mode: 'stand' | 'walk' | 'patrol' | 'pair';
   speed: number;
-  to: THREE.Vector3;
   z0: number;
+  /** patrol: start angle. */
   a: number;
   r: number;
+  /** walkers: the stretch of street they pace, and where in it they start (metres). */
+  x0: number;
+  len: number;
+  phase: number;
+  /** pairs: which pair, and which side of the lane (-1 or 1). */
+  pair: number;
+  side: number;
   say?: string[];
-  next: number;
-  /** Standing still to talk with a neighbour. */
-  paused?: boolean;
+  /** The last thing said, so a line is spoken once. */
+  last: string;
 }
 
 const TIPS = [
@@ -108,9 +114,14 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
   const [shareOpen, setShareOpen] = useState(false);
   const [deciding, setDeciding] = useState<string | null>(null);
 
-  const api = useRef<{ interact(): void; teleport(i: number): void; setLook(l: AvatarLook): void; wave(): void; exit(): void; say(t: string): void; setLocked(id: string, v: boolean): void; leaveIfLocked(id: string): void; where(): { x: number; z: number; inside: boolean }; setRequests(list: RoomRequest[]): void; refreshRoom(next: CityStore): void } | null>(null);
+  const api = useRef<{ interact(): void; teleport(i: number): void; setLook(l: AvatarLook): void; wave(): void; exit(): void; say(t: string): void; setLocked(id: string, v: boolean): void; leaveIfLocked(id: string): void; where(): { x: number; z: number; inside: boolean }; hear(handle: string, text: string): void; go(href: string): boolean; setRequests(list: RoomRequest[]): void; refreshRoom(next: CityStore): void } | null>(null);
   const modal = useRef(false);
-  modal.current = dialog !== null || panel === 'avatar' || panel === 'directory' || panel === 'help';
+  const guest = !viewer;
+  const [signupAsk, setSignupAsk] = useState(false);
+  const guestRef = useRef(guest);
+  guestRef.current = guest;
+  const askRef = useRef(() => setSignupAsk(true));
+  modal.current = dialog !== null || panel === 'avatar' || panel === 'directory' || panel === 'help' || signupAsk;
   const chatCtl = useRef({ open: () => {} });
   chatCtl.current.open = () => {
     setChatOpen(true);
@@ -156,16 +167,34 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
     if (!host) return;
     let disposed = false;
     const mobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 800;
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ antialias: !mobile, powerPreference: 'high-performance' });
-    } catch {
-      setFailed('Your browser could not start 3D graphics.');
+    // Browsers differ in what they will start: try the nicest setup first, then plainer ones.
+    let renderer: THREE.WebGLRenderer | null = null;
+    const attempts: THREE.WebGLRendererParameters[] = [
+      { antialias: !mobile && (window.devicePixelRatio || 1) < 1.75, powerPreference: 'high-performance' },
+      { antialias: false, powerPreference: 'default' },
+      { antialias: false, powerPreference: 'low-power', precision: 'mediump', stencil: false, depth: true },
+    ];
+    for (const a of attempts) {
+      try {
+        renderer = new THREE.WebGLRenderer(a);
+        if (renderer.getContext()) break;
+        renderer.dispose();
+        renderer = null;
+      } catch {
+        renderer = null;
+      }
+    }
+    if (!renderer) {
+      setFailed('Your browser could not start 3D graphics. In Chrome: Settings → System → turn on “Use graphics acceleration when available”, then restart the browser. Closing other tabs that use 3D can also help.');
       return;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2));
+    // Sharp but cheap: cap the resolution, and let it fall further on its own if the frame rate drops (see the loop).
+    const prMax = Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.5);
+    let pr = prMax;
+    renderer.setPixelRatio(pr);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false; // refreshed every few frames: shadows barely change between frames
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
@@ -181,9 +210,9 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
     scene.add(hemi);
     const sun = new THREE.DirectionalLight('#fff1d6', 2.1);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
+    sun.shadow.mapSize.set(mobile ? 768 : 1536, mobile ? 768 : 1536);
     const sc = sun.shadow.camera;
-    const SH = mobile ? 30 : 42;
+    const SH = mobile ? 26 : 36;
     sc.left = -SH;
     sc.right = SH;
     sc.top = SH;
@@ -221,7 +250,7 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
       const ch = createCharacter({ ...lookFor(lookSeed), outfit }, label, titleOf(outfit), '#3b5bdb');
       ch.group.position.set(x, 0, z);
       scene.add(ch.group);
-      npcs.push({ ch, info, mode, speed: 1.2, to: new THREE.Vector3(x, 0, z), z0: z, a: 0, r: 9.6, next: 3 + Math.random() * 5, ...o });
+      npcs.push({ ch, info, mode, speed: 1.2, z0: z, a: 0, r: 9.6, x0: ext.minX + 10, len: ext.maxX - ext.minX - 20, phase: 0, pair: -1, side: 1, last: '', ...o });
     };
     const sup = world.booths.find((b) => b.kind === 'support')!;
     const sec = world.booths.find((b) => b.kind === 'security')!;
@@ -254,32 +283,51 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
     npcs[2].ch.group.rotation.y = Math.PI;
     addNpc('guard-ravi', 'security', 'Ravi · Security', securityInfo('Ravi'), 'patrol', 0, PLAZA_HALF - 1.8, { r: PLAZA_HALF - 2.4, a: 0.5, speed: 1.4 });
     addNpc('guard-lena', 'security', 'Lena · Security', securityInfo('Lena'), 'patrol', 0, 0, { r: PLAZA_HALF - 3.4, a: 3.6, speed: -1.2 });
-    addNpc('moth-mascot', 'mascot', 'Moth · Mascot', { title: 'Moth the mascot', subtitle: 'Your guide to the market', lines: ['Flap flap! Every table is a little shop here. Walk up to a door and press E.', TIPS[Math.floor(Math.random() * TIPS.length)]], links: [{ href: '/how-it-works', label: 'How it works' }] }, 'patrol', 0, 0, { r: 8.2, a: 2, speed: 1.0, say: TIPS });
-    for (let i = 0; i < 2; i++) addNpc(`courier-${i}`, 'courier', 'Courier', { title: 'Courier', subtitle: 'Delivering parcels', lines: ['Fresh deliveries for the clients! Busy day.'], links: [] }, 'walk', (i - 0.5) * 40, -(ROAD_HALF + 1.6), { z0: -(ROAD_HALF + 1.6), speed: 1.9 });
+    addNpc('moth-mascot', 'mascot', 'Moth · Mascot', { title: 'Moth the mascot', subtitle: 'Your guide to the market', lines: ['Flap flap! Every table is a little shop here. Walk up to a door and press E.', TIPS[0]], links: [{ href: '/how-it-works', label: 'How it works' }] }, 'patrol', 0, 0, { r: 8.2, a: 2, speed: 1.0, say: TIPS });
+
+    // Everything that moves on its own is a pure function of the UTC clock and the day, so every visitor sees the
+    // same people in the same place saying the same thing at the same moment.
+    const R = rng(`crowd|${day}`);
+    const span = ext.maxX - ext.minX - 20;
+    for (let i = 0; i < 2; i++) addNpc(`courier-${i}`, 'courier', 'Courier', { title: 'Courier', subtitle: 'Delivering parcels', lines: ['Fresh deliveries for the clients! Busy day.'], links: [] }, 'walk', 0, -(ROAD_HALF + 1.6), { z0: -(ROAD_HALF + 1.6), speed: 1.9, len: span, phase: i * span });
     const handles: { handle: string; role: CityStore['seats'][number]['role'] }[] = [];
     for (const s of list) for (const seat of s.seats) if (seat.handle && !handles.some((h) => h.handle === seat.handle)) handles.push({ handle: seat.handle, role: seat.role });
-    const citizens = Math.min(mobile ? 7 : 12, Math.max(6, handles.length + 4));
     const avCount = Math.max(1, ...slots.map((s) => s.avenue + 1));
-    for (let i = 0; i < citizens; i++) {
-      const h = handles[i];
-      const av = Math.floor(Math.random() * avCount);
-      const z0 = (av === 0 ? 0 : avenueZ(av)) + (Math.random() < 0.5 ? -1 : 1) * (ROAD_HALF + 1.7);
+    const pairs = mobile ? 2 : 3;
+    const singles = mobile ? 2 : 4;
+    let hi = 0;
+    const citizen = (i: number, pair: number, side: number, lane: number, speed: number, phase: number) => {
+      const h = handles[hi++];
       const outfit = h ? outfitForRole(h.role) : PLAYER_OUTFITS[(i * 3 + 1) % PLAYER_OUTFITS.length];
       const info: NpcInfo = h
         ? { title: `@${h.handle}`, subtitle: 'Neighbour', lines: ['A member of the market. Open the profile to see their record.'], links: [{ href: `/u/${h.handle}`, label: 'View profile' }] }
         : { title: 'Neighbour', subtitle: 'Out for a walk', lines: [TIPS[i % TIPS.length]], links: [] };
-      addNpc(h?.handle ?? `neighbour-${day}-${i}`, outfit, h ? `@${h.handle}` : undefined, info, 'walk', (Math.random() - 0.5) * (ext.maxX - ext.minX) * 0.8, z0, { z0, speed: 1.1 + Math.random() * 0.6 });
+      addNpc(h?.handle ?? `neighbour-${day}-${i}`, outfit, h ? `@${h.handle}` : undefined, info, pair >= 0 ? 'pair' : 'walk', 0, lane, { z0: lane, speed, len: span, phase, pair, side });
+    };
+    let ci = 0;
+    for (let p = 0; p < pairs; p++) {
+      const av = Math.floor(R() * avCount);
+      const lane = (av === 0 ? 0 : avenueZ(av)) + (R() < 0.5 ? -1 : 1) * (ROAD_HALF + 1.7);
+      const speed = 1.0 + R() * 0.3;
+      const phase = R() * span * 2;
+      citizen(ci++, p, -1, lane, speed, phase);
+      citizen(ci++, p, 1, lane, speed, phase);
+    }
+    for (let i = 0; i < singles; i++) {
+      const av = Math.floor(R() * avCount);
+      const lane = (av === 0 ? 0 : avenueZ(av)) + (R() < 0.5 ? -1 : 1) * (ROAD_HALF + 1.7);
+      citizen(ci++, -1, 1, lane, 1.1 + R() * 0.6, R() * span * 2);
     }
 
-    // ---- the people of the city talk to each other ----
-    const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
-    const timers: { t: number; fn: () => void }[] = [];
-    const later = (sec: number, fn: () => void) => timers.push({ t: sec, fn });
+    // ---- conversations: scripted by the clock ----
+    const CYCLE = 44; // a pair walks for 32 s, then stops and talks for 12 s
+    const WALK_S = 32;
+    const pickR = <T,>(r: () => number, a: T[]): T => a[Math.floor(r() * a.length)];
     const shorten = (x: string, n = 70) => (x.length > n ? `${x.slice(0, n - 1)}…` : x);
-    const script = (): string[] => {
-      const open = list.filter((x) => x.state === 'open');
-      const st = open.length ? pick(open) : null;
-      const seat = st ? pick(st.seats.filter((x) => x.status === 'open').concat(st.seats.slice(0, 1))) : null;
+    const openStores = list.filter((x) => x.state === 'open' && !x.locked);
+    const script = (r: () => number): string[] => {
+      const st = openStores.length ? pickR(r, openStores) : null;
+      const seat = st ? pickR(r, st.seats.filter((x) => x.status === 'open').concat(st.seats.slice(0, 1))) : null;
       const out: string[][] = [
         ['Morning! Seen the new tables today?', 'Plenty. I want one with a clear question.', 'Same. A clear question makes a better review.', 'Exactly. Good luck out there!'],
         ['Are you taking a seat today?', 'Maybe. Which role pays best?', 'Depends on the table. Check the boards inside.', 'Good idea. I will look around.'],
@@ -291,84 +339,71 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         out.push([`${st.name} needs a ${role}.`, 'Really? What do they pay?', `${money(seat.cents)} for the take.`, 'I will go and have a look!']);
         out.push([`Have you been inside ${st.name}?`, 'Not yet. What are they asking?', `“${shorten(st.question || st.tagline || st.name)}”`, 'Interesting. Let me think about it.']);
       }
-      return pick(out);
+      return pickR(r, out);
     };
-    let talk: { a: Npc; b: Npc; phase: 'meet' | 'chat'; lines: string[]; i: number; wait: number; age: number } | null = null;
-    let talkCool = 5;
-    const staff = { next: 14 };
-    const endTalk = () => {
-      if (!talk) return;
-      talk.a.paused = false;
-      talk.b.to.set(ext.minX + 10 + Math.random() * (ext.maxX - ext.minX - 20), 0, talk.b.z0);
-      talk = null;
-      talkCool = 12 + Math.random() * 12;
-    };
-    const tickTalk = (dt: number) => {
-      for (let i = timers.length - 1; i >= 0; i--) {
-        timers[i].t -= dt;
-        if (timers[i].t <= 0) timers.splice(i, 1)[0].fn();
-      }
-      const near = (n: Npc, r: number) => Math.hypot(n.ch.group.position.x - pos.x, n.ch.group.position.z - pos.z) < r;
-      // the two support staff chat behind their booth
-      staff.next -= dt;
-      if (staff.next < 0) {
-        staff.next = 20 + Math.random() * 14;
-        if (near(npcs[0], 30)) {
-          const [l1, l2] = pick([
-            ['Anyone asking about payouts today?', 'Two so far. Both sorted in a minute.'],
-            ['Did you restock the tea?', 'Always. And the moth snacks.'],
-            ['Quiet morning at the desk.', 'Enjoy it. Midday rush is coming!'],
-            ['A new client asked how seats work.', 'The How it works page is the best answer.'],
-          ]);
-          npcs[0].ch.say(l1, 4);
-          later(3.6, () => npcs[1].ch.say(l2, 4));
-        }
-      }
-      if (!talk) {
-        talkCool -= dt;
-        if (talkCool < 0) {
-          talkCool = 4;
-          const c = npcs.filter((n) => n.mode === 'walk' && n.ch.group.visible && near(n, 38));
-          if (c.length >= 2) {
-            const a = pick(c);
-            const b = pick(c.filter((x) => x !== a));
-            a.paused = true;
-            talk = { a, b, phase: 'meet', lines: script(), i: 0, wait: 0.4, age: 0 };
+    const STAFF = [
+      ['Anyone asking about payouts today?', 'Two so far. Both sorted in a minute.'],
+      ['Did you restock the tea?', 'Always. And the moth snacks.'],
+      ['Quiet morning at the desk.', 'Enjoy it. Midday rush is coming!'],
+      ['A new client asked how seats work.', 'The How it works page is the best answer.'],
+    ];
+    const walkClock = (T: number, paired: boolean) => (paired ? Math.floor(T / CYCLE) * WALK_S + Math.min(T % CYCLE, WALK_S) : T);
+    /** Positions and speech of everybody, from the clock alone. `near` limits who actually speaks aloud. */
+    const simulate = (T: number, near: (n: Npc) => boolean) => {
+      for (const n of npcs) {
+        const p = n.ch.group.position;
+        if (n.mode === 'stand') continue;
+        if (n.mode === 'patrol') {
+          const a = n.a + (T * n.speed) / n.r;
+          const nx = Math.cos(a) * n.r;
+          const nz = Math.sin(a) * n.r;
+          n.ch.group.rotation.y = Math.atan2(-Math.sin(a) * Math.sign(n.speed), Math.cos(a) * Math.sign(n.speed));
+          p.set(nx, 0, nz);
+        } else {
+          const paired = n.mode === 'pair';
+          const L = n.len;
+          const u = (((walkClock(T, paired) * n.speed + n.phase) % (2 * L)) + 2 * L) % (2 * L);
+          const fwd = u < L;
+          p.x = n.x0 + (fwd ? u : 2 * L - u);
+          const talking = paired && T % CYCLE >= WALK_S;
+          p.z = n.z0 + (paired ? n.side * 0.45 : 0);
+          if (talking) {
+            n.ch.group.rotation.y = n.side < 0 ? 0 : Math.PI;
+          } else {
+            n.ch.group.rotation.y = fwd ? Math.PI / 2 : -Math.PI / 2;
           }
         }
-        return;
       }
-      const { a, b } = talk;
-      talk.age += dt;
-      const pa = a.ch.group.position;
-      const pb = b.ch.group.position;
-      a.ch.update(dt, 0);
-      if (talk.phase === 'meet') {
-        const tx = pa.x + 1.5;
-        const dx = tx - pb.x;
-        const dz = pa.z - pb.z;
-        const d = Math.hypot(dx, dz);
-        if (d < 0.3) talk.phase = 'chat';
-        else {
-          pb.x += (dx / d) * 1.7 * dt;
-          pb.z += (dz / d) * 1.7 * dt;
-          b.ch.group.rotation.y = Math.atan2(dx, dz);
-          b.ch.update(dt, 1.7);
-        }
-        if (talk.age > 30 || !near(a, 60)) endTalk();
-      } else {
-        a.ch.faceTowards(pb.x, pb.z);
-        b.ch.faceTowards(pa.x, pa.z);
-        b.ch.update(dt, 0);
-        talk.wait -= dt;
-        if (talk.wait <= 0) {
-          if (talk.i >= talk.lines.length) endTalk();
-          else {
-            (talk.i % 2 ? b : a).ch.say(talk.lines[talk.i], 3.6);
-            talk.i++;
-            talk.wait = 3.8;
+    };
+    const speak = (T: number, near: (n: Npc) => boolean) => {
+      const c = Math.floor(T / CYCLE);
+      const ph = T % CYCLE;
+      for (const n of npcs) {
+        if (n.mode === 'pair' && ph >= WALK_S && n.side < 0) {
+          const li = Math.floor((ph - WALK_S) / 3);
+          const mate = npcs.find((m) => m.mode === 'pair' && m.pair === n.pair && m.side > 0);
+          const key = `${c}:${li}`;
+          if (mate && li < 4 && n.last !== key) {
+            n.last = key;
+            const lines = script(rng(`${day}|talk|${n.pair}|${c}`));
+            if (near(n)) (li % 2 ? mate : n).ch.say(lines[li], 3);
           }
         }
+      }
+      // support staff chat behind their booth, the mascot shares a tip
+      const sc = Math.floor(T / 30);
+      const sp = T % 30;
+      const sk = `${sc}:${sp < 3.6 ? 'a' : 'b'}`;
+      if (npcs[0].last !== sk) {
+        npcs[0].last = sk;
+        const [l1, l2] = pickR(rng(`${day}|staff|${sc}`), STAFF);
+        if (near(npcs[0])) (sp < 3.6 ? npcs[0] : npcs[1]).ch.say(sp < 3.6 ? l1 : l2, 4);
+      }
+      const mc = Math.floor(T / 24);
+      const mascot = npcs.find((n) => n.say);
+      if (mascot && mascot.last !== `m${mc}`) {
+        mascot.last = `m${mc}`;
+        if (near(mascot)) mascot.ch.say(TIPS[mc % TIPS.length], 5);
       }
     };
 
@@ -401,6 +436,11 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       const k = e.key.toLowerCase();
+      if (guestRef.current && !modal.current && ['w', 'a', 's', 'd', 'e', 'q', 't', 'enter', '/', ' ', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+        e.preventDefault();
+        askRef.current();
+        return;
+      }
       if (k === 't' || k === 'enter' || k === '/') {
         if (modal.current) return;
         e.preventDefault();
@@ -466,6 +506,10 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
     const knob = host.querySelector<HTMLDivElement>('[data-knob]');
     const tds = (e: PointerEvent) => {
       if (e.pointerType !== 'touch' || modal.current) return;
+      if (guestRef.current && e.clientX < window.innerWidth / 2) {
+        askRef.current();
+        return;
+      }
       const left = e.clientX < window.innerWidth / 2;
       if (left && stickId < 0) {
         stickId = e.pointerId;
@@ -581,7 +625,6 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         const st = list[i];
         interior?.group.removeFromParent();
         interior?.dispose();
-        endTalk();
         interior = buildInterior(st);
         scene.add(interior.group);
         world.group.visible = false;
@@ -595,6 +638,8 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         dist = window.innerWidth < 700 ? 9 : 6.5;
         interiorSky();
         setInside(i);
+        syncRemotes();
+        postPresence();
         setPanel(null);
       });
     };
@@ -613,10 +658,16 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         applySky();
         insideIdx = -1;
         setInside(null);
+        syncRemotes();
+        postPresence();
         setDialog(null);
       });
     };
     const interact = () => {
+      if (guestRef.current) {
+        askRef.current();
+        return;
+      }
       const t = findTarget();
       if (!t) return;
       if (t.kind === 'door') {
@@ -655,7 +706,58 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         scene.add(player.group);
       },
       wave: () => player.wave(),
+      go: (href) => {
+        if (guestRef.current) {
+          askRef.current();
+          return true;
+        }
+        let q: URLSearchParams;
+        try {
+          q = new URL(href, window.location.origin).searchParams;
+        } catch {
+          return false;
+        }
+        const qDay = q.get('day');
+        const slug = q.get('store');
+        const seatId = q.get('seat');
+        const at = q.get('at');
+        const idx = seatId ? list.findIndex((st) => st.seats.some((x) => x.id === seatId)) : slug ? list.findIndex((st) => st.slug === slug) : -1;
+        if ((slug || seatId) && idx < 0) return false; // a store from another day: let the page load that city
+        if (qDay && qDay !== day && idx < 0) return false;
+        const m = at ? /^(-?\d+(?:\.\d)?),(-?\d+(?:\.\d)?)$/.exec(at) : null;
+        if (!m && idx < 0) return false;
+        const doIt = () => {
+          if (idx >= 0) {
+            const st = list[idx];
+            if (isLocked(st) && !st.member) {
+              sayRef.current('That store’s door is locked by the client.');
+              return;
+            }
+            placeAt(idx);
+            if (seatId) {
+              enter(idx);
+              window.setTimeout(() => {
+                const seat = st.seats.find((x) => x.id === seatId);
+                if (seat && !disposed) setDialog({ kind: 'seat', seat });
+              }, 800);
+            }
+          } else if (m) {
+            pos.set(Math.max(ext.minX, Math.min(ext.maxX, +m[1])), 0, Math.max(ext.minZ, Math.min(ext.maxZ, +m[2])));
+            const r = resolve(pos.x, pos.z, PR, boxes);
+            pos.set(r.x, 0, r.z);
+            setPanel(null);
+            sayRef.current('You walked over to the place that was shared with you.');
+          }
+          setChatOpen(false);
+        };
+        if (where === 'inside') {
+          leave();
+          window.setTimeout(doIt, 700);
+        } else doIt();
+        return true;
+      },
       where: () => ({ x: pos.x, z: pos.z, inside: where === 'inside' }),
+      hear: (handle, text) => remotes.get(handle)?.ch.say(text.replace(/\S*\/city\?\S*/g, '📍 a place'), 6),
       setRequests: (l) => interior?.setRequests(l),
       refreshRoom: (n) => interior?.refresh(n),
       say: (t) => player.say(t, 6),
@@ -667,6 +769,98 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         }
       },
     };
+
+    // ---- other people, live: signed-in visitors of this same city, seen as they walk ----
+    interface Remote {
+      ch: Character;
+      tx: number;
+      tz: number;
+      th: number;
+      inside: string;
+      key: string;
+    }
+    const remotes = new Map<string, Remote>();
+    let lastPlayers: { handle: string; name: string; x: number; z: number; h: number; inside: string; look: AvatarLook }[] = [];
+    const hereId = () => (where === 'inside' ? (list[insideIdx]?.id ?? '') : '');
+    const dropRemote = (id: string) => {
+      const r = remotes.get(id);
+      if (!r) return;
+      scene.remove(r.ch.group);
+      r.ch.dispose();
+      remotes.delete(id);
+    };
+    /** Show the people who share my place (the street, or the same store) and drop the rest. */
+    const syncRemotes = () => {
+      const here = hereId();
+      const want = new Set<string>();
+      for (const p of lastPlayers) {
+        if (p.inside !== here) continue;
+        want.add(p.handle);
+        const key = JSON.stringify(p.look);
+        let r = remotes.get(p.handle);
+        if (r && r.key !== key) {
+          dropRemote(p.handle);
+          r = undefined;
+        }
+        if (!r) {
+          const ch = createCharacter(p.look, p.name, titleOf(p.look.outfit), '#3b5bdb');
+          ch.group.position.set(p.x, 0, p.z);
+          scene.add(ch.group);
+          r = { ch, tx: p.x, tz: p.z, th: p.h, inside: p.inside, key };
+          remotes.set(p.handle, r);
+        }
+        r.tx = p.x;
+        r.tz = p.z;
+        r.th = p.h;
+      }
+      for (const id of [...remotes.keys()]) if (!want.has(id)) dropRemote(id);
+    };
+    const stepRemotes = (dt: number) => {
+      for (const r of remotes.values()) {
+        const g = r.ch.group;
+        const dx = r.tx - g.position.x;
+        const dz = r.tz - g.position.z;
+        const d = Math.hypot(dx, dz);
+        const far = Math.hypot(g.position.x - pos.x, g.position.z - pos.z) > (mobile ? 50 : 80);
+        g.visible = !far;
+        if (d > 12) {
+          g.position.x = r.tx;
+          g.position.z = r.tz;
+        } else if (d > 0.02) {
+          const k = Math.min(1, dt * 5);
+          g.position.x += dx * k;
+          g.position.z += dz * k;
+        }
+        let dh = r.th - g.rotation.y;
+        dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+        g.rotation.y += dh * Math.min(1, dt * 8);
+        if (!far) r.ch.update(dt, dt > 0 ? Math.min(7.6, (d * Math.min(1, dt * 5)) / dt) : 0);
+      }
+    };
+    let presenceBusy = false;
+    const postPresence = async () => {
+      if (guestRef.current || presenceBusy || document.hidden || disposed) return;
+      presenceBusy = true;
+      try {
+        const r = await fetch('/api/city/presence', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          cache: 'no-store',
+          body: JSON.stringify({ day, x: +pos.x.toFixed(2), z: +pos.z.toFixed(2), h: +heading.toFixed(2), inside: hereId(), look: playerLook }),
+        });
+        if (!r.ok) return;
+        const j = (await r.json()) as { ok: boolean; players?: typeof lastPlayers };
+        if (disposed || !j.ok || !j.players) return;
+        lastPlayers = j.players.map((p) => ({ ...p, look: sanitizeLook(p.look, lookFor(p.handle)) }));
+        syncRemotes();
+      } catch {
+        /* offline: try again next tick */
+      } finally {
+        presenceBusy = false;
+      }
+    };
+    const presenceTimer = window.setInterval(postPresence, mobile ? 1500 : 1000);
+    postPresence();
 
     // an invitation to a seat: walk into that store and open the seat
     if (startSeat) {
@@ -741,10 +935,15 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
     let speedNow = 0;
     let skyTimer = 0;
     let isReady = false;
+    let shadowTick = 0;
+    let perfAcc = 0;
+    let perfN = 0;
+    let perfCool = 1;
     const loop = () => {
       raf = requestAnimationFrame(loop);
       const dt = Math.min(0.05, clock.getDelta());
       t += dt;
+      if (guestRef.current && !dragging && where === 'street') yaw += dt * 0.07; // guests get a slow look around the plaza
       let ix = joy.x;
       let iy = joy.y;
       if (!modal.current) {
@@ -789,44 +988,21 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         }
         pos.x = Math.max(ext.minX, Math.min(ext.maxX, pos.x));
         pos.z = Math.max(ext.minZ, Math.min(ext.maxZ, pos.z));
-        world.update(t, dt, pos, camera);
-        // the city's people
+        world.update(Date.now() / 1000, dt, pos, camera);
+        // the city's people: placed by the shared clock, animated only when close enough to matter
+        const T = Date.now() / 1000;
+        simulate(T, (n) => Math.hypot(n.ch.group.position.x - pos.x, n.ch.group.position.z - pos.z) < 26);
         for (const n of npcs) {
           const p = n.ch.group.position;
-          const far = Math.hypot(p.x - pos.x, p.z - pos.z) > (mobile ? 60 : 95);
-          n.ch.group.visible = !far;
-          if (talk && (n === talk.a || n === talk.b)) continue;
-          if (far && n.mode === 'walk') continue;
-          if (n.mode === 'patrol') {
-            n.a += (n.speed / n.r) * dt;
-            const nx = Math.cos(n.a) * n.r;
-            const nz = Math.sin(n.a) * n.r;
-            n.ch.group.rotation.y = Math.atan2(nx - p.x, nz - p.z);
-            p.set(nx, 0, nz);
-            n.ch.update(dt, Math.abs(n.speed));
-          } else if (n.mode === 'walk') {
-            const dx = n.to.x - p.x;
-            const dz = n.to.z - p.z;
-            const d = Math.hypot(dx, dz);
-            if (d < 0.6) {
-              n.to.set(ext.minX + 10 + Math.random() * (ext.maxX - ext.minX - 20), 0, n.z0);
-              if (Math.random() < 0.2) n.ch.wave();
-            } else {
-              p.x += (dx / d) * n.speed * dt;
-              p.z += (dz / d) * n.speed * dt;
-              n.ch.group.rotation.y = Math.atan2(dx, dz);
-            }
-            n.ch.update(dt, d < 0.6 ? 0 : n.speed);
-          } else n.ch.update(dt, 0);
-          if (n.say) {
-            n.next -= dt;
-            if (n.next < 0 && Math.hypot(p.x - pos.x, p.z - pos.z) < 22) {
-              n.ch.say(n.say[Math.floor(Math.random() * n.say.length)], 5);
-              n.next = 14 + Math.random() * 10;
-            }
-          }
+          const d = Math.hypot(p.x - pos.x, p.z - pos.z);
+          const show = d < (mobile ? 45 : 70);
+          n.ch.group.visible = show;
+          if (!show) continue;
+          const paired = n.mode === 'pair';
+          const talking = paired && T % CYCLE >= WALK_S;
+          n.ch.update(dt, n.mode === 'stand' || talking ? 0 : Math.abs(n.speed));
         }
-        tickTalk(dt);
+        speak(T, (n) => Math.hypot(n.ch.group.position.x - pos.x, n.ch.group.position.z - pos.z) < 26);
       } else if (interior) {
         const b = interior.bounds;
         pos.x = Math.max(b.minX, Math.min(b.maxX, pos.x));
@@ -842,6 +1018,7 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         }
         interior.update(t, dt);
       }
+      stepRemotes(dt);
       player.group.position.copy(pos);
       player.group.rotation.y = heading;
       player.update(dt, speedNow * (running ? 0.75 : 1));
@@ -885,6 +1062,26 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         isReady = true;
         setReady(true);
       }
+      if (++shadowTick % 3 === 0) renderer.shadowMap.needsUpdate = true;
+      // adaptive resolution: if frames take too long, draw fewer pixels; give them back when there is headroom
+      perfAcc += dt;
+      if (++perfN >= 40) {
+        const avg = perfAcc / perfN;
+        perfAcc = 0;
+        perfN = 0;
+        if (perfCool > 0) perfCool--;
+        else if (avg > 1 / 36 && pr > 0.65) {
+          pr = Math.max(0.65, pr - 0.15);
+          renderer.setPixelRatio(pr);
+          resize();
+          perfCool = 2;
+        } else if (avg < 1 / 57 && pr < prMax) {
+          pr = Math.min(prMax, pr + 0.1);
+          renderer.setPixelRatio(pr);
+          resize();
+          perfCool = 3;
+        }
+      }
       renderer.render(scene, camera);
     };
     loop();
@@ -906,11 +1103,14 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
       pad?.removeEventListener('pointerup', tup);
       pad?.removeEventListener('pointercancel', tup);
       api.current = null;
+      window.clearInterval(presenceTimer);
+      for (const id of [...remotes.keys()]) dropRemote(id);
       interior?.dispose();
       world.dispose();
       player.dispose();
       for (const n of npcs) n.ch.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       renderer.domElement.remove();
     };
     // the scene is built once per city (day); look changes go through api.setLook
@@ -1154,10 +1354,10 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
               </div>
             ) : null}
           </div>
-          <button type="button" className="city-chip" onClick={() => setPanel(panel === 'avatar' ? null : 'avatar')}>
+          <button type="button" className="city-chip" onClick={() => (guest ? setSignupAsk(true) : setPanel(panel === 'avatar' ? null : 'avatar'))}>
             Avatar
           </button>
-          <button type="button" className="city-chip" onClick={() => api.current?.wave()} title="Wave (Q)">
+          <button type="button" className="city-chip" onClick={() => (guest ? setSignupAsk(true) : api.current?.wave())} title="Wave (Q)">
             👋
           </button>
           <button type="button" className="city-chip" onClick={() => setPanel('help')} aria-label="Controls">
@@ -1249,7 +1449,40 @@ export default function CityGame({ stores, viewer, start, startSeat, startAt, si
         onOpen={() => chatCtl.current.open()}
         onClose={() => setChatOpen(false)}
         onSaid={(t) => api.current?.say(t)}
+        onHeard={(h, t) => api.current?.hear(h, t)}
+        onGo={(href) => {
+          if (!api.current?.go(href)) router.push(href);
+        }}
       />
+
+      {guest ? (
+        <div className="city-guest" role="status">
+          <span>👀 You are looking around. Sign up free to walk, chat and sit at tables.</span>
+          <button type="button" className="city-chip" onClick={() => setSignupAsk(true)}>
+            Join
+          </button>
+        </div>
+      ) : null}
+      {signupAsk ? (
+        <div className="city-modal city-signup" role="dialog" aria-label="Sign up to enter the city">
+          <button type="button" className="city-x" onClick={() => setSignupAsk(false)} aria-label="Close">
+            ×
+          </button>
+          <h2 style={{ margin: '0 0 6px' }}>Join the market to walk in</h2>
+          <p>Anyone can look around. To move, chat, open doors and sit at tables you need a free account. It takes a minute.</p>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <Link className="btn btn-ember" href={`/signup?next=${encodeURIComponent('/city')}`}>
+              Create a free account
+            </Link>
+            <Link className="btn btn-ghost" href={`/login?next=${encodeURIComponent('/city')}`}>
+              Log in
+            </Link>
+            <button type="button" className="btn btn-ghost" onClick={() => setSignupAsk(false)}>
+              Keep looking
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {fade ? <div className="city-fade" /> : null}
 

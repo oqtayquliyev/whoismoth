@@ -130,3 +130,27 @@ test('brand: logo and colour are the client’s to set', async () => {
   assert.deepEqual(p, { brand_color: '#ff5a1f', approve_seats: 1, logo_id: null });
   assert.equal((await setBrand(owner, false, t.id, { logoId: 'someone-elses-upload' })).ok, false);
 });
+
+test('live presence: people in the same city see each other, other days and stale rows stay hidden', async () => {
+  freshDb();
+  const ida = await makeUser('Ann Walker');
+  const idb = await makeUser('Bob Walker');
+  const db = await getDb();
+  const a = (await db.get<{ id: string; name: string; handle: string }>('SELECT id, name, handle FROM users WHERE id = ?', [ida]))!;
+  const b = (await db.get<{ id: string; name: string; handle: string }>('SELECT id, name, handle FROM users WHERE id = ?', [idb]))!;
+  const day = '2026-10-23';
+  const at = (x: number) => ({ day, x, z: 2, h: 0, inside: '', look: {} });
+  const { updatePresence, cleanPresence } = await import('../src/lib/city/presence.ts');
+  const t0 = new Date('2026-10-23T10:00:00Z');
+  assert.equal((await updatePresence(a, at(1), t0)).length, 0);
+  const seen = await updatePresence(b, at(5), new Date(t0.getTime() + 1000));
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].handle, a.handle);
+  // a different day is a different city
+  const other = await updatePresence(b, { ...at(5), day: '2026-10-22' }, new Date(t0.getTime() + 2000));
+  assert.equal(other.length, 0);
+  // Ann went quiet for longer than the window
+  const late = await updatePresence(b, at(5), new Date(t0.getTime() + 20000));
+  assert.equal(late.length, 0);
+  assert.equal(cleanPresence({ day: 'nope', x: 1, z: 1 }), null);
+});

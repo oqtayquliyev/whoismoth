@@ -1,6 +1,6 @@
--- WhoIsMoth clean reinstall for Supabase: drops every WhoIsMoth table, then applies 010 to 015.
+-- WhoIsMoth clean reinstall for Supabase: drops every WhoIsMoth table, then applies 010 to 016.
 -- DESTRUCTIVE for WhoIsMoth tables only (Supabase Auth users in the auth schema are untouched).
-DROP TABLE IF EXISTS seat_requests, product_tasks, city_locks, city_messages, bug_reports, error_log, payout_requests, contractor_terms, table_views, idempotency_keys, creator_ratings, saved_reviewers, account_links, match_alert_log, role_badges, seat_reminders, hold_lapses, reports, messages, domain_proofs, refund_requests, credit_entries, invites, uploads, integrity_signals, followups, contribution_events, rate_limits, audit_events, notifications, disputes, ledger_entries, payouts, payment_events, orders, xp_events, upvotes, takes, seats, products, email_tokens, sessions, auth_accounts, users, schema_migrations CASCADE;
+DROP TABLE IF EXISTS city_presence, seat_requests, product_tasks, city_locks, city_messages, bug_reports, error_log, payout_requests, contractor_terms, table_views, idempotency_keys, creator_ratings, saved_reviewers, account_links, match_alert_log, role_badges, seat_reminders, hold_lapses, reports, messages, domain_proofs, refund_requests, credit_entries, invites, uploads, integrity_signals, followups, contribution_events, rate_limits, audit_events, notifications, disputes, ledger_entries, payouts, payment_events, orders, xp_events, upvotes, takes, seats, products, email_tokens, sessions, auth_accounts, users, schema_migrations CASCADE;
 
 
 -- ===== 010_whoismoth_tables =====
@@ -695,4 +695,26 @@ BEGIN
 END $$;
 
 
-INSERT INTO schema_migrations (name, applied_at) VALUES ('010_whoismoth_tables.sql', now()::text), ('011_contribution_protocol.sql', now()::text), ('012_visibility_invites_uploads.sql', now()::text), ('013_trust_money_disputes.sql', now()::text), ('014_city.sql', now()::text), ('015_tasks_requests_brand.sql', now()::text) ON CONFLICT (name) DO NOTHING;
+-- ===== 016_city_presence =====
+-- Marketplace City, part 3: who is walking in the city right now (live presence, so everyone sees the same people).
+-- One row per signed-in person; rows older than a few seconds are ignored and cleaned up. Timestamps are ISO-8601 strings.
+
+CREATE TABLE IF NOT EXISTS city_presence (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  x REAL NOT NULL,
+  z REAL NOT NULL,
+  heading REAL NOT NULL DEFAULT 0,
+  inside TEXT NOT NULL DEFAULT '',
+  look TEXT NOT NULL DEFAULT '{}',
+  seen_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS city_presence_day_idx ON city_presence (day, seen_at);
+
+DO $$
+BEGIN
+  ALTER TABLE public.city_presence ENABLE ROW LEVEL SECURITY;
+  REVOKE ALL ON public.city_presence FROM anon, authenticated;
+END $$;
+
+INSERT INTO schema_migrations (name, applied_at) VALUES ('010_whoismoth_tables.sql', now()::text), ('011_contribution_protocol.sql', now()::text), ('012_visibility_invites_uploads.sql', now()::text), ('013_trust_money_disputes.sql', now()::text), ('014_city.sql', now()::text), ('015_tasks_requests_brand.sql', now()::text), ('016_city_presence.sql', now()::text) ON CONFLICT (name) DO NOTHING;

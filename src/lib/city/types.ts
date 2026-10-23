@@ -74,9 +74,13 @@ export interface AvatarLook {
   top: number;
   bottom: number;
   shoes: number;
-  accessory: 'none' | 'glasses' | 'headphones' | 'scarf';
+  accessory: 'none' | 'glasses' | 'sunglasses' | 'headphones' | 'scarf' | 'beanie' | 'bucket' | 'backpack';
   /** Body shape: 0 slender, 1 regular, 2 broad. */
   build: number;
+  /** Casual clothes: 0 T-shirt, 1 long sleeve, 2 puffer, 3 vest, 4 polo, 5 dress, 6 hoodie. */
+  topStyle: number;
+  /** 0 trousers, 1 shorts, 2 striped, 3 skirt. */
+  bottomStyle: number;
   /** A work outfit. 'casual' uses the colours above. */
   outfit: OutfitKey;
 }

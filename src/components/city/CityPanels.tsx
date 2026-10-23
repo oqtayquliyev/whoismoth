@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import type { AvatarLook, CitySeat, CityStore } from '@/lib/city/types.ts';
-import { SKIN, HAIR, TOP, BOTTOM, SHOES, HAIR_STYLES, ACCESSORIES, BUILDS } from '@/lib/city/look.ts';
+import { SKIN, HAIR, TOP, BOTTOM, SHOES, HAIR_STYLES, ACCESSORIES, BUILDS, TOP_STYLES, BOTTOM_STYLES } from '@/lib/city/look.ts';
 import { PLAYER_OUTFITS, OUTFIT_LABEL } from '@/lib/city/outfits.ts';
 import { ROLES, money } from '@/lib/roles.ts';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
@@ -72,6 +72,26 @@ export function AvatarEditor({ look, setLook, onClose, reset, signedIn }: { look
         </div>
       </div>
       <Swatches label="Hair colour" colors={HAIR} value={look.hair} onPick={(i) => set({ hair: i })} />
+      <div className="av-row" style={uniform ? { opacity: 0.45 } : undefined}>
+        <span>Clothes</span>
+        <div className="av-pills">
+          {TOP_STYLES.map((n, i) => (
+            <button key={n} type="button" disabled={uniform} aria-pressed={look.topStyle === i} onClick={() => set({ topStyle: i })}>
+              {n}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="av-row" style={uniform || look.topStyle === 5 ? { opacity: 0.45 } : undefined}>
+        <span>Bottoms</span>
+        <div className="av-pills">
+          {BOTTOM_STYLES.map((n, i) => (
+            <button key={n} type="button" disabled={uniform || look.topStyle === 5} aria-pressed={look.bottomStyle === i} onClick={() => set({ bottomStyle: i })}>
+              {n}
+            </button>
+          ))}
+        </div>
+      </div>
       <Swatches label={uniform ? 'Top (casual only)' : 'Top'} colors={TOP} value={look.top} onPick={(i) => set({ top: i })} disabled={uniform} />
       <Swatches label={uniform ? 'Trousers (casual only)' : 'Trousers'} colors={BOTTOM} value={look.bottom} onPick={(i) => set({ bottom: i })} disabled={uniform} />
       <Swatches label={uniform ? 'Shoes (casual only)' : 'Shoes'} colors={SHOES} value={look.shoes} onPick={(i) => set({ shoes: i })} disabled={uniform} />

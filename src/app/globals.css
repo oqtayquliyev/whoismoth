@@ -2517,3 +2517,6 @@ body:has(.city) .footer { display: none; }
 .city-req-no { background: rgba(0,0,0,.08); color: #1b1a21; }
 .city-link { display: inline-block; margin: 0 2px; padding: 2px 9px; border-radius: 999px; background: #e8553d; color: #fff !important; font-weight: 800; font-size: 12px; text-decoration: none; }
 .city-link:hover { filter: brightness(1.08); }
+.city-guest { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 22; display: flex; align-items: center; gap: 10px; background: rgba(27,26,33,.9); color: #fff; border-radius: 999px; padding: 8px 8px 8px 16px; font-size: 13px; font-weight: 600; max-width: calc(100% - 24px); }
+.city-guest .city-chip { background: #e8553d; color: #fff; border: 0; }
+.city-signup { z-index: 40; }
