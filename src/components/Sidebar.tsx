@@ -20,6 +20,16 @@ export async function Sidebar() {
         </Link>
       </section>
 
+      <section className="card stack" style={{ ['--gap' as string]: '10px' }}>
+        <h2 className="h3">Hire a professional</h2>
+        <p className="small" style={{ color: 'var(--ink-2)' }}>
+          Browse verified profiles with LinkedIn, track record and usual seat price, then invite them to your table.
+        </p>
+        <Link href="/pros" className="btn btn-sm" style={{ alignSelf: 'flex-start' }}>
+          Find talent
+        </Link>
+      </section>
+
       <section>
         <div className="row spread" style={{ marginBottom: 10 }}>
           <h2 className="h3">Top moths this week</h2>
@@ -42,7 +52,7 @@ export async function Sidebar() {
                     </span>
                     <span className="tiny muted">{u.topRole ? ROLES[u.topRole].name : 'Reviewer'}</span>
                   </span>
-                  <span className="pill pill-ember num">${u.xp} USD</span>
+                  <span className="pill pill-ember num">{u.xp} XP</span>
                 </Link>
               </li>
             ))}
@@ -61,10 +71,10 @@ export async function Sidebar() {
             <b style={{ color: 'var(--ink)' }}>Put it on the table.</b> Share your site, app, deck or idea and say what you want to learn.
           </li>
           <li>
-            <b style={{ color: 'var(--ink)' }}>Pick who sits down.</b> Designer, security tester, copywriter, final QA. Whoever you need.
+            <b style={{ color: 'var(--ink)' }}>Pick who sits down.</b> 3 to 5 seats: designer, developer, tester, copywriter, final QA. Whoever you need.
           </li>
           <li>
-            <b style={{ color: 'var(--ink)' }}>Set the pay.</b> Every seat has a USD price you can see before anyone starts.
+            <b style={{ color: 'var(--ink)' }}>Set the budget.</b> From $25. You decide how it is split, and can change the split later. Big budgets start with a deposit.
           </li>
           <li>
             <b style={{ color: 'var(--ink)' }}>Approve the work, not the opinion.</b> Tough feedback is never a reason to reject. Every approved take is paid the price on its seat, and earns {XP.approvedTake} XP. The best one gets the bottle: +{XP.topTake} XP.

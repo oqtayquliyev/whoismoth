@@ -27,7 +27,7 @@ export default function HowItWorks() {
       <header className="stack span-all" style={{ ['--gap' as string]: '10px' }}>
         <h1 className="h1">How WhoIsMoth works</h1>
         <p className="lead">
-          A creator puts a product on a table and sets a price for each seat. Specialists take a seat, write one structured take, and get paid when the creator approves it. Every step has a clock and a written rule, so neither side is left waiting or guessing.
+          A client puts a product on a table, sets one budget from $25 and decides how it is shared between 3 to 5 seats. Specialists take a seat, write one structured take, and get paid when the creator approves it. Every step has a clock and a written rule, so neither side is left waiting or guessing.
         </p>
         <div className="row row-wrap" style={{ ['--gap' as string]: '10px' }}>
           <Link className="btn btn-ember" href="/submit">Put a product on the table</Link>
@@ -39,10 +39,10 @@ export default function HowItWorks() {
         <h2 id="creators" className="h2">If you have a product</h2>
         <ol className="how" style={{ margin: 0 }}>
           <Step n={1} title="Set up the table">
-            Pick the roles you need (up to five), set what each seat pays, and say what “done” means for each one. We show a fair floor and a suggested price per role. Choose whether roles work <b>all at once</b> or <b>in order</b>, where each starts after the one before is approved and reads their summary first.
+            Pick the roles you need (3 to 5), choose a budget (a fixed amount, or your own from $25, no upper limit) and share it between the seats. You can change the split later. We show a fair floor per role. Choose whether roles work <b>all at once</b> or <b>in order</b>, where each starts after the one before is approved and reads their summary first.
           </Step>
-          <Step n={2} title="Fund the rewards">
-            You pay the rewards plus a {fee}% platform fee. Seats open when payment is confirmed. Free practice tables skip this step. Security tester seats also need you to prove you own the domain once, with a DNS record, a file or a meta tag.
+          <Step n={2} title="Pay the budget">
+            The budget includes a {fee}% platform fee. Seats open when payment is confirmed. Big budgets start with a deposit; the rest is paid once the work is done, and approved rewards beyond the deposit are released then. Every table is paid: there are no free tables. Security tester seats also need you to prove you own the domain once, with a DNS record, a file or a meta tag.
           </Step>
           <Step n={3} title="Reviewers take seats">
             Matching reviewers get an alert. Each reviewer holds a seat for up to 48 hours. You get a fill-time estimate, and can invite people by link or invite a saved reviewer again. You can message each reviewer privately; emails and phone numbers are hidden automatically.
@@ -51,7 +51,7 @@ export default function HowItWorks() {
             Approve, ask for a revision, or reject for one of the published reasons. Disagreeing with an opinion is not a reason. If you do nothing, the take approves itself after <b>5 days</b>, and you can extend that once by 3 days.
           </Step>
           <Step n={5} title="Unfilled seats come back to you">
-            After the deadline, money for empty seats returns as platform credit that can fund your next table, or as a cash refund on request. A table with no takers gets one automatic 3-day extension first.
+            After the deadline, money for empty seats returns as platform credit that can fund your next table, or as a cash refund on request. A table with no takers gets one automatic 3-day extension first. Nobody hired yet? Cancel the table for a full refund.
           </Step>
         </ol>
       </section>

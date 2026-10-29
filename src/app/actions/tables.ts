@@ -6,7 +6,9 @@ import { createTable, claimSeat, leaveSeat, toggleUpvote, closeTable, getProduct
 import { saveTake, decideTake, passBottle, appeal, REJECT_REASONS, type RejectReason } from '@/lib/takes.ts';
 import { askFollowup, answerFollowup, parseRating } from '@/lib/protocol.ts';
 import { startFunding } from '@/lib/payments.ts';
-import { env, paymentsConfigured } from '@/lib/env.ts';
+import { env } from '@/lib/env.ts';
+import { getProfile } from '@/lib/users.ts';
+import { proGaps } from '@/lib/pros.ts';
 import { hitRateLimit } from '@/lib/ratelimit.ts';
 import { currentUser, requireUser, safeNext, isAdmin } from '@/lib/session.ts';
 import { getDb } from '@/lib/db.ts';
@@ -31,8 +33,15 @@ export async function createTableAction(_: FormState, fd: FormData): Promise<For
     return { error: 'Something went wrong reading the form. Reload and try again.' };
   }
   // One request per form load: a double click or a retry returns the first answer instead of making a second table.
-  const r = await withIdempotency(user.id, str(fd, 'idem'), 'create_table', () => createTable(user.id, payload, env(), paymentsConfigured()));
+  const r = await withIdempotency(user.id, str(fd, 'idem'), 'create_table', () => createTable(user.id, payload, env(), true));
   if (!r.ok) return { error: r.error };
+  // Posting a table makes you a client (privately). Their country shows on the client card professionals see.
+  {
+    const db = await getDb();
+    const country = typeof (payload as { clientCountry?: unknown }).clientCountry === 'string' ? String((payload as { clientCountry?: unknown }).clientCountry) : '';
+    await db.run("UPDATE users SET account_type = CASE WHEN account_type = '' THEN 'client' ELSE account_type END, onboarded_at = COALESCE(onboarded_at, ?) WHERE id = ?", [new Date().toISOString(), user.id]);
+    if (/^[A-Z]{2}$/.test(country)) await db.run('UPDATE users SET country = COALESCE(country, ?) WHERE id = ?', [country, user.id]);
+  }
   let fill = '';
   try {
     if (!r.needsFunding) await sendMatchAlerts(r.id);
@@ -58,6 +67,9 @@ export async function claimSeatAction(_: FormState, fd: FormData): Promise<FormS
   const user = await currentUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(back)}`);
   if (!(await hitRateLimit(`claim:${user.id}`, 20, 3600)).allowed) return { error: 'You are claiming seats very quickly. Finish a take first.' };
+  // Professionals finish their profile (LinkedIn, headline, country, experience) before their first seat.
+  const profile = await getProfile(user.id);
+  if (profile && proGaps(profile).length) redirect(`/pro/setup?next=${encodeURIComponent(back)}&seat=${encodeURIComponent(str(fd, 'seatId'))}`);
   const r = await claimSeat(user.id, str(fd, 'seatId'), str(fd, 'viaSpin') === '1', new Date(), str(fd, 'terms') === 'on');
   if (!r.ok) return { error: CLAIM_MESSAGES[r.error] };
   redirect(`/seat/${r.seatId}?new=1`);
@@ -145,16 +157,17 @@ export async function appealAction(_: FormState, fd: FormData): Promise<FormStat
 
 export async function fundAction(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser();
-  const r = await startFunding(str(fd, 'productId'), user.id, env());
+  const r = await startFunding(str(fd, 'productId'), user.id, env(), new Date(), { isAdmin: await isAdmin(user) });
   if (!r.ok) {
-    return {
-      error:
-        r.error === 'not_configured'
-          ? 'Payments are not set up on this server yet.'
-          : r.error === 'already_funded'
-            ? 'This table is already funded.'
-            : 'Only the creator can fund this table.',
+    const msg: Record<string, string> = {
+      not_configured: 'Payments are not set up on this server yet.',
+      already_funded: 'This table is already funded.',
+      nothing_due: 'Nothing is due on this table.',
+      no_product_for_amount: 'There is no Gumroad product for this amount yet. The admin needs to add a custom-amount product (Admin → Pricing).',
+      not_found: 'Table not found.',
+      not_owner: 'Only the client can pay for this table.',
     };
+    return { error: msg[r.error] ?? 'Could not start the payment.' };
   }
   redirect(r.url);
 }

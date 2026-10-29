@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { freshDb, testEnv, makeUser, makeTable, goodTake } from './helpers.ts';
-import { claimSeat, seatsFor, leaveSeat, createTable } from '../src/lib/tables.ts';
+import { freshDb, testEnv, makeUser, makeTable, goodTake, createTable } from './helpers.ts';
+import {claimSeat, seatsFor, leaveSeat} from '../src/lib/tables.ts';
 import { saveTake, decideTake } from '../src/lib/takes.ts';
 import {
   askFollowup,
@@ -172,7 +172,7 @@ test('approval records the quality rubric separately from contribution, and the 
   const owner = await makeUser();
   const judge = await makeUser();
   const t = await makeTable(owner, e, [1000, 0, 0, 0, 0]);
-  await db.run("UPDATE products SET status = 'open', funded_at = ? WHERE id = ?", [new Date().toISOString(), t.id]);
+  await db.run("UPDATE products SET status = 'open', funded_at = ?, paid_cents = budget_cents WHERE id = ?", [new Date().toISOString(), t.id]);
   const s0 = (await seats(t.id))[0];
   await claimSeat(judge, s0.id, false, new Date(Date.now() - 15 * 60_000), true);
   await saveTake(judge, s0.id, goodTake, true);

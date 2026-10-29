@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import type { TableCard } from '@/lib/tables.ts';
-import { money } from '@/lib/roles.ts';
+import { ROLES, money } from '@/lib/roles.ts';
 import { upvoteAction } from '@/app/actions/tables.ts';
-import { IconChair, IconUp, SeatBar, Tile, timeLeft } from './ui.tsx';
+import { IconChair, IconUp, timeLeft } from './ui.tsx';
+import { MiniTable } from './MiniTable.tsx';
+import { RoleIcon } from './RoleIcon.tsx';
 
 export function UpvoteButton({ productId, count, on, back, large = false }: { productId: string; count: number; on: boolean; back: string; large?: boolean }) {
   return (
@@ -17,13 +19,16 @@ export function UpvoteButton({ productId, count, on, back, large = false }: { pr
   );
 }
 
+/** One table in a list: a small round table with every profession and its pay around it, then the details. */
 export function TableRow({ card, rank, upvoted, back }: { card: TableCard; rank?: number; upvoted: boolean; back: string }) {
   const p = card.product;
+  const total = card.seats.length;
   const open = card.seats.filter((s) => s.status === 'open').length;
+  const pool = card.seats.reduce((a, s) => a + s.reward_cents, 0);
   return (
-    <div className="trow">
-      <Link href={`/p/${p.slug}`} tabIndex={-1} aria-hidden="true">
-        <Tile name={p.name} seed={p.id} />
+    <div className="trow trow-v2">
+      <Link href={`/p/${p.slug}`} tabIndex={-1} aria-hidden="true" className="trow-mini">
+        <MiniTable seats={card.seats.map((s) => ({ role: s.role, cents: s.reward_cents, open: s.status === 'open' }))} total={pool} size={124} />
       </Link>
       <div style={{ minWidth: 0 }}>
         <Link href={`/p/${p.slug}`} className="trow-title">
@@ -31,18 +36,22 @@ export function TableRow({ card, rank, upvoted, back }: { card: TableCard; rank?
           {p.name}
         </Link>
         <p className="trow-tag">{p.tagline}</p>
+        <ul className="seat-chips" aria-label="Seats at this table">
+          {card.seats.map((s) => (
+            <li key={s.id} className={s.status === 'open' ? 'open' : 'taken'} style={{ ['--c' as string]: ROLES[s.role].color }}>
+              <RoleIcon role={s.role} size={14} />
+              <span>{ROLES[s.role].name}</span>
+              <b>{money(s.reward_cents)}</b>
+              {s.status === 'open' ? <i>open</i> : <i aria-label="taken">✓</i>}
+            </li>
+          ))}
+        </ul>
         <div className="tags">
-          <SeatBar seats={card.seats} />
-          <span className="sep" />
-          <span>{open ? `${open} open seat${open === 1 ? '' : 's'}` : 'Table full'}</span>
+          <span>{open ? `${open} of ${total} seats open` : 'Table full'}</span>
           <span className="sep" />
           <span>{p.category}</span>
-          {p.reward_pool_cents > 0 ? (
-            <>
-              <span className="sep" />
-              <span style={{ color: 'var(--ok)', fontWeight: 600 }}>{money(p.reward_pool_cents)} in rewards</span>
-            </>
-          ) : null}
+          <span className="sep" />
+          <span style={{ color: 'var(--ok)', fontWeight: 600 }}>{money(pool)} for the team</span>
           {p.status === 'open' ? (
             <>
               <span className="sep" />
@@ -52,9 +61,11 @@ export function TableRow({ card, rank, upvoted, back }: { card: TableCard; rank?
         </div>
       </div>
       <div className="counters">
-        <Link href={`/p/${p.slug}#table`} className="counter counter-static hide-xs" aria-label={`${5 - open} of 5 seats taken`}>
+        <Link href={`/p/${p.slug}#table`} className="counter counter-static hide-xs" aria-label={`${total - open} of ${total} seats taken`}>
           <IconChair />
-          <span className="num">{5 - open}/5</span>
+          <span className="num">
+            {total - open}/{total}
+          </span>
         </Link>
         <UpvoteButton productId={p.id} count={p.upvote_count} on={upvoted} back={back} />
       </div>

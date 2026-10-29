@@ -244,7 +244,9 @@ export async function saveReviewer(ownerId: string, reviewerId: string, save: bo
   const db = await getDb();
   if (ownerId === reviewerId) return false;
   const worked = await db.get("SELECT 1 AS x FROM seats s JOIN products p ON p.id = s.product_id WHERE p.owner_id = ? AND s.judge_id = ? AND s.status = 'approved'", [ownerId, reviewerId]);
-  if (!worked) return false;
+  // Like a freelancer marketplace: you can save anyone with a public professional profile (LinkedIn on file), or anyone you worked with.
+  const listed = await db.get("SELECT 1 AS x FROM users WHERE id = ? AND account_type = 'pro' AND linkedin_url <> '' AND banned_at IS NULL", [reviewerId]);
+  if (!worked && !listed) return false;
   if (!save) {
     await db.run('DELETE FROM saved_reviewers WHERE owner_id = ? AND reviewer_id = ?', [ownerId, reviewerId]);
     return true;
@@ -288,10 +290,10 @@ export async function inviteSaved(ownerId: string, reviewerId: string, seatId: s
   if (seat.status !== 'open' || seat.pstatus !== 'open') return { ok: false, error: 'That seat is not open.' };
   const owner = await db.get<{ name: string }>('SELECT name FROM users WHERE id = ?', [ownerId]);
   const role = isRole(seat.role) ? ROLES[seat.role].name : 'reviewer';
-  const text = `${owner?.name ?? 'A creator you worked with'} invited you back to the ${role.toLowerCase()} seat at ${seat.name}.`;
+  const text = `${(owner?.name ?? 'A client').split(' ')[0]} invited you to the ${role.toLowerCase()} seat at ${seat.name}.`;
   await notify(reviewerId, text, `/p/${seat.slug}`, db);
   const u = await db.get<{ email: string; notify_email: number }>('SELECT email, notify_email FROM users WHERE id = ?', [reviewerId]);
-  if (u?.notify_email && emailConfigured()) await sendEmail(env(), u.email, 'You were invited back to a WhoIsMoth table', `${text}\n\n${env().appUrl}/p/${seat.slug}`);
+  if (u?.notify_email && emailConfigured()) await sendEmail(env(), u.email, 'You were invited to a WhoIsMoth table', `${text}\n\n${env().appUrl}/p/${seat.slug}`);
   return { ok: true };
 }
 

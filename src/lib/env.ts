@@ -82,7 +82,7 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   }
 
   const minCents = int(source, 'REWARD_MIN_CENTS', 300, problems);
-  const maxCents = int(source, 'REWARD_MAX_CENTS', 10_000, problems);
+  const maxCents = int(source, 'REWARD_MAX_CENTS', 10_000_000, problems);
   const feePercent = int(source, 'PLATFORM_FEE_PERCENT', 10, problems);
   if (minCents < 100) problems.push('REWARD_MIN_CENTS must be at least 100');
   if (maxCents < minCents) problems.push('REWARD_MAX_CENTS must be at least REWARD_MIN_CENTS');

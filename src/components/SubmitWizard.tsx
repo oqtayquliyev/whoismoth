@@ -1,5 +1,6 @@
 'use client';
-// Submit flow: 1 which roles you need → 2 your budget → 3 the product (link or screenshot, public or private) → 4 review.
+// Submit flow: 1 which roles you need (3 to 5) → 2 your budget (a fixed amount from $25 or your own) and how it is split
+// → 3 the product (link or screenshot, public or private) → 4 review. Every table is paid; big budgets start with a deposit.
 import { useActionState, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { CATEGORIES, DEFAULT_MODE, DEFAULT_TABLE, GOALS, MAIN_ROLES, ROLES, ROLE_ORDER, STAGES, defaultEvidence, inWorkingOrder, money, type RoleKey } from '@/lib/roles.ts';
@@ -7,10 +8,11 @@ import { createTableAction } from '@/app/actions/tables.ts';
 import { RoundTableSvg } from './RoundTable.tsx';
 import { RolePicker } from './RolePicker.tsx';
 import { shrinkImage } from './ImagePicker.tsx';
-import { floorFor, suggestedFor } from '@/lib/pricing.ts';
+import { floorFor } from '@/lib/pricing.ts';
+import { MIN_BUDGET_CENTS, MIN_SEATS, depositFor, evenSplit, splitBudget, type Tier } from '@/lib/budget.ts';
+import { COUNTRIES } from '@/lib/countries.ts';
 
 const STEP_NAMES = ['Roles', 'Budget', 'Product', 'Review'];
-const SEATS = 5;
 const MAX_BYTES = 5 * 1024 * 1024;
 
 interface Draft {
@@ -29,6 +31,7 @@ interface Draft {
   deadlineDays: number;
   visibility: 'public' | 'private';
   anonymous: boolean;
+  clientCountry: string;
 }
 
 function Publish() {
@@ -45,9 +48,20 @@ export interface WizardInitial {
   roles: RoleKey[];
   cents: number[];
   workOrder: 'parallel' | 'sequential';
+  budgetCents?: number;
 }
 
-export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent, minHourlyCents, newSeatCapCents, initial }: { paidAllowed: boolean; minCents: number; maxCents: number; feePercent: number; minHourlyCents: number; newSeatCapCents: number | null; initial?: WizardInitial }) {
+export interface WizardRules {
+  maxSeats: number;
+  presets: number[];
+  tiers: Tier[];
+  hasCustom: boolean;
+  depositAboveCents: number;
+  depositPercent: number;
+}
+
+export function SubmitWizard({ minCents, feePercent, minHourlyCents, rules, country, initial }: { minCents: number; feePercent: number; minHourlyCents: number; rules: WizardRules; country: string; initial?: WizardInitial }) {
+  const SEATS = rules.maxSeats;
   const [step, setStep] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   const [roles, setRoles] = useState<RoleKey[]>(initial?.roles ?? []);
@@ -58,13 +72,15 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent, minH
     const ord = inWorkingOrder(initial.roles.map((role, i) => ({ role, cents: initial.cents[i] ?? 0 })));
     return Object.fromEntries(ord.map((s, i) => [`${s.role}-${i}`, s.cents ? String(s.cents / 100) : '']));
   });
+  const [budget, setBudget] = useState<number>(initial?.budgetCents ?? (initial ? Math.round(initial.cents.reduce((a, b) => a + b, 0) * (1 + feePercent / 100)) : 10000));
+  const [custom, setCustom] = useState<string>(initial?.budgetCents && !rules.presets.includes(initial.budgetCents) ? String(initial.budgetCents / 100) : '');
   const [how, setHow] = useState<'link' | 'shot'>('link');
   const [shot, setShot] = useState<{ url: string; name: string } | null>(null);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [d, setD] = useState<Draft>({
     name: '', tagline: '', url: '', imageId: null, description: '', category: '', audience: '', stage: '',
-    question: '', instructions: '', competitors: '', testScope: '', deadlineDays: 7, visibility: 'public', anonymous: false,
+    question: '', instructions: '', competitors: '', testScope: '', deadlineDays: 7, visibility: 'public', anonymous: false, clientCountry: country,
     ...(initial?.draft ?? {}),
   });
   const [state, action] = useActionState(createTableAction, {});
@@ -73,11 +89,33 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent, minH
   const ordered = inWorkingOrder(roles.map((role) => ({ role })));
   const keyOf = (i: number) => `${ordered[i]?.role}-${i}`;
   const cents = ordered.map((_, i) => Math.round((Number(dollars[keyOf(i)]) || 0) * 100));
-  const pool = cents.reduce((a, b) => a + b, 0);
-  const fee = Math.round((pool * feePercent) / 100);
+  const seatSum = cents.reduce((a, b) => a + b, 0);
+  const { poolCents: pool, feeCents: fee } = splitBudget(budget, feePercent);
+  const left = pool - seatSum;
+  const deposit = depositFor(budget, { depositAboveCents: rules.depositAboveCents, depositPercent: rules.depositPercent, tiers: rules.tiers, custom: rules.hasCustom ? { url: 'x', productId: 'x' } : null });
   const hasBreaker = roles.includes('breaker');
 
-  const setAll = (v: string) => setDollars(Object.fromEntries(ordered.map((_, i) => [keyOf(i), v])));
+  const splitEvenly = (b = budget, list = ordered) => {
+    const parts = evenSplit(splitBudget(b, feePercent).poolCents, list.length);
+    setDollars(Object.fromEntries(list.map((s, i) => [`${s.role}-${i}`, String(parts[i] / 100)])));
+  };
+  const pickBudget = (c: number) => {
+    setBudget(c);
+    splitEvenly(c);
+  };
+  const weighted = () => {
+    // Longer jobs get a bigger share: split by each role's usual time.
+    const mins = ordered.map((s) => ROLES[s.role].minutes);
+    const all = mins.reduce((a, b) => a + b, 0);
+    let rest = pool;
+    const parts = mins.map((m, i) => {
+      if (i === mins.length - 1) return rest;
+      const v = Math.floor((pool * m) / all / 100) * 100;
+      rest -= v;
+      return v;
+    });
+    setDollars(Object.fromEntries(ordered.map((s, i) => [keyOf(i), String(parts[i] / 100)])));
+  };
 
   const upload = async (f: File | undefined) => {
     if (!f) return;
@@ -105,14 +143,14 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent, minH
   };
 
   const check = (s: number): string | null => {
-    if (s === 0 && roles.length !== SEATS) return `Pick ${SEATS} roles for your table (${roles.length} so far).`;
+    if (s === 0 && (roles.length < MIN_SEATS || roles.length > SEATS)) return `Pick ${MIN_SEATS} to ${SEATS} roles for your table (${roles.length} so far).`;
     if (s === 1) {
-      for (const c of cents) if (c < 0 || (c > 0 && (c < minCents || c > maxCents))) return `Each price is $0 (free) or between ${money(minCents)} and ${money(maxCents)}.`;
+      if (budget < MIN_BUDGET_CENTS) return `The minimum budget is ${money(MIN_BUDGET_CENTS)}.`;
       for (let i = 0; i < cents.length; i++) {
-        if (cents[i] > 0 && minHourlyCents > 0 && cents[i] < floorFor(ordered[i].role, minHourlyCents)) return `A ${ROLES[ordered[i].role].name} seat takes about ${ROLES[ordered[i].role].minutes} minutes, so it has to pay at least ${money(floorFor(ordered[i].role, minHourlyCents))} to be fair.`;
-        if (newSeatCapCents !== null && cents[i] > newSeatCapCents) return `While your account is new a seat can pay up to ${money(newSeatCapCents)}. The limit lifts as you complete work.`;
+        if (cents[i] < minCents) return `Every seat is paid: at least ${money(minCents)} each.`;
+        if (minHourlyCents > 0 && cents[i] < floorFor(ordered[i].role, minHourlyCents)) return `A ${ROLES[ordered[i].role].name} seat takes about ${ROLES[ordered[i].role].minutes} minutes, so it has to pay at least ${money(floorFor(ordered[i].role, minHourlyCents))} to be fair. Raise the budget or move money to it.`;
       }
-      if (pool > 0 && !paidAllowed) return 'Paid seats are not available yet. Set every price to $0.';
+      if (left !== 0) return left > 0 ? `${money(left)} of the team's share is not given to a seat yet. Split it, or press “Split evenly”.` : `The seats add up to ${money(-left)} more than the team's share. Lower a seat or raise the budget.`;
     }
     if (s === 2) {
       if (!d.name.trim()) return 'Give the product a name.';
@@ -134,7 +172,11 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent, minH
     if (uploading) return;
     const p = check(step);
     setProblem(p);
-    if (!p) setStep((s) => Math.min(3, s + 1));
+    if (!p) {
+      // Entering the budget step for the first time: share the budget out evenly.
+      if (step === 0 && seatSum === 0) splitEvenly(budget, ordered);
+      setStep((s) => Math.min(3, s + 1));
+    }
   };
 
   const payload = JSON.stringify({
@@ -142,6 +184,7 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent, minH
     url: how === 'link' ? d.url : '',
     imageId: how === 'shot' ? d.imageId : null,
     workOrder,
+    budgetCents: budget,
     seats: ordered.map((s, i) => ({ role: s.role, rewardCents: cents[i], mode: DEFAULT_MODE, evidence: defaultEvidence(s.role), criteria: '' })),
   });
 
@@ -159,13 +202,16 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent, minH
       {step === 0 ? (
         <div className="stack" style={{ ['--gap' as string]: '16px' }}>
           <h2 className="h2">Which roles do you need?</h2>
-          <p className="muted small">Pick {SEATS}. They sit in working order, and the bottle points at the next step that needs someone.</p>
+          <p className="muted small">Pick {MIN_SEATS} to {SEATS}. They sit in working order, and the bottle points at the next step that needs someone.</p>
           <div className="chips">
-            <button type="button" className="chip" onClick={() => setRoles([...DEFAULT_TABLE])} aria-pressed={roles.join() === DEFAULT_TABLE.join()}>
+            <button type="button" className="chip" onClick={() => setRoles([...DEFAULT_TABLE].slice(0, SEATS))} aria-pressed={roles.join() === DEFAULT_TABLE.slice(0, SEATS).join()}>
               Recommended mix
             </button>
+            <button type="button" className="chip" onClick={() => setRoles(['analyst', 'designer', 'human'])} aria-pressed={roles.join() === 'analyst,designer,human'}>
+              Small team of 3
+            </button>
             {GOALS.slice(0, 6).map((g) => (
-              <button key={g.key} type="button" className="chip" aria-pressed={roles.join() === g.roles.join()} onClick={() => setRoles([...g.roles])}>
+              <button key={g.key} type="button" className="chip" aria-pressed={roles.join() === g.roles.slice(0, SEATS).join()} onClick={() => setRoles(g.roles.slice(0, SEATS))}>
                 {g.label}
               </button>
             ))}
@@ -177,34 +223,74 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent, minH
       {step === 1 ? (
         <div className="stack" style={{ ['--gap' as string]: '16px' }}>
           <h2 className="h2">What is your budget?</h2>
-          <p className="muted small">Set a price for each role, any amount from {money(minCents)} to {money(maxCents)}. $0 makes a free seat.</p>
-          {paidAllowed ? (
-            <div className="chips">
-              <button type="button" className="chip" onClick={() => setAll('0')}>All free</button>
-              <button type="button" className="chip" onClick={() => setAll('5')}>$5 each</button>
-              <button type="button" className="chip" onClick={() => setAll('10')}>$10 each</button>
-              <button type="button" className="chip" onClick={() => setAll('25')}>$25 each</button>
-              <button type="button" className="chip" onClick={() => setDollars(Object.fromEntries(ordered.map((s, i) => [keyOf(i), String(suggestedFor(s.role, minHourlyCents || 1200) / 100)])))}>Suggested prices</button>
-            </div>
-          ) : (
-            <p className="notice small">Paid seats are not available on this server yet, so every seat is free. Reviewers still build reputation.</p>
-          )}
+          <p className="muted small">
+            One amount for the whole table, platform fee included. From {money(MIN_BUDGET_CENTS)}, no upper limit. You decide how it is shared, and can change it later.
+          </p>
+          <div className="budget-grid" role="radiogroup" aria-label="Budget">
+            {rules.presets.map((c) => (
+              <button key={c} type="button" role="radio" aria-checked={budget === c && !custom} className={`budget-tile${budget === c && !custom ? ' on' : ''}`} onClick={() => (setCustom(''), pickBudget(c))}>
+                {money(c)}
+              </button>
+            ))}
+          </div>
+          <label className="budget-custom">
+            <span aria-hidden="true">$</span>
+            <input
+              className="input"
+              inputMode="decimal"
+              placeholder="Other amount"
+              value={custom}
+              onChange={(e) => {
+                const v = e.target.value.replace(/[^0-9.]/g, '').slice(0, 9);
+                setCustom(v);
+                const c = Math.round((Number(v) || 0) * 100);
+                if (c >= MIN_BUDGET_CENTS) pickBudget(c);
+              }}
+              aria-label="Other amount in dollars"
+            />
+            <i>USD · min {money(MIN_BUDGET_CENTS)}</i>
+          </label>
+          {custom && Math.round((Number(custom) || 0) * 100) < MIN_BUDGET_CENTS ? <p className="small" style={{ color: 'var(--bad, #c92a2a)' }}>The minimum is {money(MIN_BUDGET_CENTS)}.</p> : null}
+
+          <div className="card card-mist small">
+            <div className="summary-row"><span>Budget</span><b className="num">{money(budget)}</b></div>
+            <div className="summary-row"><span>Platform fee ({feePercent}%)</span><span className="num">{money(fee)}</span></div>
+            <div className="summary-row"><span>For the team</span><b className="num">{money(pool)}</b></div>
+            {deposit ? (
+              <p className="notice notice-ember small" style={{ marginTop: 10 }}>
+                Big budget: you pay a {money(deposit)} deposit now to open the table, and the remaining {money(budget - deposit)} once the work is done.
+              </p>
+            ) : (
+              <p className="tiny muted" style={{ marginTop: 8 }}>Paid once, up front. Nobody hired? You get it back.</p>
+            )}
+          </div>
+
+          <div className="row spread row-wrap">
+            <span className="label" style={{ margin: 0 }}>How is it shared?</span>
+            <span className="chips">
+              <button type="button" className="chip" onClick={() => splitEvenly()}>Split evenly</button>
+              <button type="button" className="chip" onClick={weighted}>By time each role takes</button>
+            </span>
+          </div>
           <div className="bd-list">
             {ordered.map((s, i) => (
               <label key={keyOf(i)} className="bd-row" style={{ ['--c' as string]: ROLES[s.role].color }}>
                 <span className="bd-n">{i + 1}</span>
                 <span className="bd-t">
                   <b>{ROLES[s.role].name}</b>
-                  <i>{ROLE_ORDER[s.role].step}</i>
-                  <i>Fair floor {money(floorFor(s.role, minHourlyCents || 1200))} · suggested {money(suggestedFor(s.role, minHourlyCents || 1200))}</i>
+                  <i>{ROLE_ORDER[s.role].step} · about {ROLES[s.role].minutes} min</i>
+                  {minHourlyCents > 0 ? <i>Fair floor {money(floorFor(s.role, minHourlyCents))}</i> : null}
                 </span>
                 <span className="money-input">
                   <span aria-hidden="true">$</span>
-                  <input className="input" inputMode="decimal" value={dollars[keyOf(i)] ?? ''} placeholder="0" disabled={!paidAllowed} onChange={(e) => setDollars((x) => ({ ...x, [keyOf(i)]: e.target.value.replace(/[^0-9.]/g, '').slice(0, 6) }))} aria-label={`${ROLES[s.role].name} price in dollars`} />
+                  <input className="input" inputMode="decimal" value={dollars[keyOf(i)] ?? ''} placeholder="0" onChange={(e) => setDollars((x) => ({ ...x, [keyOf(i)]: e.target.value.replace(/[^0-9.]/g, '').slice(0, 9) }))} aria-label={`${ROLES[s.role].name} share in dollars`} />
                 </span>
               </label>
             ))}
           </div>
+          <p className={`small ${left === 0 ? 'muted' : ''}`} style={left === 0 ? undefined : { color: 'var(--ember-ink)' }}>
+            {left === 0 ? `All ${money(pool)} is shared out.` : left > 0 ? `${money(left)} still to share out.` : `${money(-left)} over the team's share.`}
+          </p>
           <div className="field">
             <span className="label">How should the table work?</span>
             <div className="chips" role="radiogroup" aria-label="Working order">
@@ -212,11 +298,6 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent, minH
               <button type="button" className="chip" role="radio" aria-checked={workOrder === 'sequential'} aria-pressed={workOrder === 'sequential'} onClick={() => setWorkOrder('sequential')}>In order</button>
             </div>
             <span className="hint">{workOrder === 'parallel' ? 'Fastest: every role can start straight away.' : 'Each role starts after the one before it is approved, and reads their summary first. Slower, with less repeated work. You can skip a step later.'}</span>
-          </div>
-          <div className="card card-mist small">
-            <div className="summary-row"><span>Rewards</span><b className="num">{money(pool)}</b></div>
-            <div className="summary-row"><span>Platform fee ({feePercent}%)</span><b className="num">{money(fee)}</b></div>
-            <div className="summary-row"><span>Total</span><b className="num">{money(pool + fee)}</b></div>
           </div>
         </div>
       ) : null}
@@ -319,20 +400,27 @@ export function SubmitWizard({ paidAllowed, minCents, maxCents, feePercent, minH
             </div>
           </div>
           <div className="card card-mist">
-            <RoundTableSvg seats={ordered.map((s, i) => ({ id: `p${i}`, role: s.role, open: true, judgeName: null, rewardCents: cents[i] }))} rotation={0} lit={null} label="Preview of your table" centerTitle={d.name || 'Your table'} centerSub={money(pool)} />
+            <RoundTableSvg seats={ordered.map((s, i) => ({ id: `p${i}`, role: s.role, open: true, judgeName: null, rewardCents: cents[i] }))} rotation={0} lit={null} label="Preview of your table" centerTitle={d.name || 'Your table'} centerSub={money(pool)} moth={false} />
           </div>
           <div className="card small">
-            <div className="summary-row"><span>Reviewer rewards</span><b className="num">{money(pool)}</b></div>
+            <div className="summary-row"><span>For the team</span><b className="num">{money(pool)}</b></div>
             <div className="summary-row"><span>Platform fee ({feePercent}%)</span><b className="num">{money(fee)}</b></div>
-            <div className="summary-row"><span>Total you pay</span><b className="num">{money(pool + fee)}</b></div>
-            <div className="summary-row"><span>Takes arrive</span><span>within {d.deadlineDays} days{pool ? ', counted from funding' : ''}</span></div>
+            <div className="summary-row"><span>Budget</span><b className="num">{money(budget)}</b></div>
+            {deposit ? <div className="summary-row"><span>You pay now (deposit)</span><b className="num">{money(deposit)}</b></div> : null}
+            {deposit ? <div className="summary-row"><span>After the work is done</span><b className="num">{money(budget - deposit)}</b></div> : null}
+            <div className="summary-row"><span>Takes arrive</span><span>within {d.deadlineDays} days, counted from payment</span></div>
           </div>
-          {pool ? (
-            <p className="notice notice-ember small">Next you will pay {money(pool + fee)} through Gumroad. Paid seats open once the payment is confirmed. You only owe a reward for takes you approve. Seats nobody fills come back to you as platform credit after the deadline (or as a cash refund on request).</p>
-          ) : (
-            <p className="notice small">This is a free table. It opens as soon as you publish.</p>
-          )}
+          <p className="notice notice-ember small">
+            Next you pay {money(deposit || budget)} through Gumroad. Seats open once the payment is confirmed. You can change the split later. Nobody hired by the deadline? Unfilled seats come back to you, and you can cancel for a full refund before anyone starts.
+          </p>
           {d.visibility === 'private' ? <p className="notice small">After publishing, open your table and create an invite link for each seat.</p> : null}
+          <label className="field">
+            <span className="label">Your country (private: professionals see only the country on the client card)</span>
+            <select className="select" value={d.clientCountry} onChange={(e) => set('clientCountry', e.target.value)} style={{ maxWidth: 320 }}>
+              <option value="">Prefer not to say</option>
+              {COUNTRIES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+            </select>
+          </label>
         </div>
       ) : null}
 

@@ -7,15 +7,21 @@ import { followupsForProduct } from '@/lib/protocol.ts';
 import { currentUser, isAdmin } from '@/lib/session.ts';
 import { getDb } from '@/lib/db.ts';
 import { ROLES, ROLE_ORDER, STAGES, money } from '@/lib/roles.ts';
-import { env, paymentsConfigured } from '@/lib/env.ts';
+import { env } from '@/lib/env.ts';
+import { getPricing, paymentsReady } from '@/lib/settings.ts';
+import { checkoutFor } from '@/lib/budget.ts';
+import { nextPayment } from '@/lib/payments.ts';
+import { clientCard } from '@/lib/pros.ts';
+import { ClientCardView, LinkedInBadge } from '@/components/ProBits.tsx';
+import { FundingPanel, SplitEditor, CancelForm } from '@/components/MoneyPanel.tsx';
 import { activeInvites } from '@/lib/invites.ts';
-import { claimSeatAction, closeTableAction, fundAction, createInviteAction, revokeInviteAction } from '@/app/actions/tables.ts';
+import { claimSeatAction, closeTableAction, createInviteAction, revokeInviteAction } from '@/app/actions/tables.ts';
 import { ProductTable } from '@/components/TableSpinners.tsx';
 import { UpvoteButton } from '@/components/TableRow.tsx';
 import { TakeView } from '@/components/TakeView.tsx';
 import { AskFollowup, DecisionPanel, PassBottle } from '@/components/DecisionPanel.tsx';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
-import { MessageThread, CreatorDisputeForm, ProposalForm, ExtendReviewForm, TipForm, SaveReviewerButton, InviteSavedForm, FundWithCreditForm, OwnershipPanel, ReportForm, SkipButton } from '@/components/WorkflowForms.tsx';
+import { MessageThread, CreatorDisputeForm, ProposalForm, ExtendReviewForm, TipForm, SaveReviewerButton, InviteSavedForm, OwnershipPanel, ReportForm, SkipButton } from '@/components/WorkflowForms.tsx';
 import { listMessages } from '@/lib/workflow.ts';
 import { creatorRecord, creatorWarning, savedReviewers, logTableView, tableViews } from '@/lib/records.ts';
 import { creditBalance } from '@/lib/settlement.ts';
@@ -51,6 +57,8 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   if (!p) notFound();
   const isOwner = user?.id === p.owner_id;
   if (p.status === 'hidden' && !isOwner && !admin) notFound();
+  // Test-lab tables are only visible to admins and the sandbox accounts at the table.
+  if (p.is_test && !admin && !isOwner && !(user && (await (await getDb()).get('SELECT 1 AS x FROM seats WHERE product_id = ? AND judge_id = ?', [p.id, user.id])))) notFound();
   // Private tables look like they do not exist to anyone who was not invited or seated.
   if (!(await canViewProduct(p, user, admin))) notFound();
 
@@ -120,6 +128,17 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   const toDecide = seats.filter((s) => s.status === 'submitted').length;
   const stage = STAGES.find((s) => s.key === p.stage)?.label ?? p.stage;
   const e = env();
+  const rules = await getPricing(e);
+  const next = nextPayment(p);
+  const judgeIds = seats.map((s) => s.judge_id).filter((x): x is string => Boolean(x));
+  const judgeInfo = new Map(
+    judgeIds.length
+      ? (await db.all<{ id: string; linkedin_url: string; headline: string; country: string | null }>(`SELECT id, linkedin_url, headline, country FROM users WHERE id IN (${judgeIds.map(() => '?').join(',')})`, judgeIds)).map((r) => [r.id, r])
+      : [],
+  );
+  const client = !isOwner ? await clientCard(p.owner_id) : null;
+  const pendingRewards = seats.reduce((a, s) => a + Number(s.reward_pending ?? 0), 0);
+  const nobodyStarted = !seats.some((s) => ['taken', 'submitted', 'revision', 'approved', 'rejected'].includes(s.status));
 
   return (
     <div className="wrap section">
@@ -133,7 +152,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
       ) : null}
       {warning && !isOwner ? (
         <p className="notice notice-warn small" style={{ marginBottom: 20 }}>
-          Heads up: this creator {warning}. <Link className="link" href={`/u/${owner.handle}`}>See their record</Link>.
+          Heads up: this client {warning}. See the client record on the right.
         </p>
       ) : null}
       {sequential ? <p className="notice small" style={{ marginBottom: 20 }}>This table works in order: each role starts after the one before it is approved, and reads their summary first.</p> : null}
@@ -226,8 +245,11 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                     </span>
                   )}
                   <div className="pp-t">
-                    <b>{s.judge_name ?? 'Open seat'}</b>
-                    <span>{ROLES[s.role].name} · {ROLE_ORDER[s.role].step}</span>
+                    <b className="row" style={{ ['--gap' as string]: '6px', display: 'flex' }}>
+                      {s.judge_name ?? 'Open seat'}
+                      {s.judge_handle && s.judge_id && judgeInfo.get(s.judge_id)?.linkedin_url ? <LinkedInBadge url={judgeInfo.get(s.judge_id)!.linkedin_url} size={14} /> : null}
+                    </b>
+                    <span>{s.judge_handle && s.judge_id && judgeInfo.get(s.judge_id)?.headline ? judgeInfo.get(s.judge_id)!.headline : `${ROLES[s.role].name} · ${ROLE_ORDER[s.role].step}`}</span>
                   </div>
                   <span className="pp-price num">{money(s.reward_cents)}</span>
                 </div>
@@ -242,7 +264,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                 Tasks
               </h2>
               <p className="muted small" style={{ marginBottom: 12 }}>
-                {isOwner ? 'The five seats are the funded jobs. Add more tasks here whenever the work grows, hand them to a seat and set the payment now or later.' : 'More work the client has lined up at this table.'}
+                {isOwner ? 'The seats are the funded jobs. Add more tasks here whenever the work grows, hand them to a seat and set the payment now or later.' : 'More work the client has lined up at this table.'}
               </p>
               <TaskBoard productId={p.id} back={back} canManage={isOwner || admin} seats={boardSeats} tasks={tasks} mySeatId={mySeatId} />
             </section>
@@ -312,52 +334,54 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
 
         <aside className="stack" style={{ ['--gap' as string]: '16px' }}>
           <div className="card stack" style={{ ['--gap' as string]: '0px' }}>
-            <Fact k="Created by">
-              <Link href={`/u/${owner.handle}`} className="row" style={{ ['--gap' as string]: '8px' }}>
-                <Avatar name={owner.name} seed={owner.handle} size={24} />
-                <span className="strong small">{owner.name}</span>
-              </Link>
-            </Fact>
+            <Fact k="Seats">{seats.length}</Fact>
             <Fact k="Deadline">{shortDate(p.deadline_at)}</Fact>
-            <Fact k="Rewards">{p.reward_pool_cents ? `${money(p.reward_pool_cents)} ${funded ? 'funded' : 'pledged'}` : 'Free practice table'}</Fact>
+            <Fact k="For the team">{`${money(p.reward_pool_cents)} ${funded ? (Number(p.paid_cents) >= Number(p.budget_cents) ? 'fully paid' : 'deposit paid') : 'not paid yet'}`}</Fact>
             <Fact k="Opened">{shortDate(p.created_at)}</Fact>
           </div>
+          {client ? <ClientCardView c={client} warning={warning} /> : null}
 
           {isOwner ? (
             <div className="card stack" style={{ ['--gap' as string]: '12px' }}>
               <h2 className="h3">Your table</h2>
-              {p.status === 'awaiting_funding' ? (
-                <>
-                  <div className="small">
-                    <div className="summary-row">
-                      <span>Reviewer rewards</span>
-                      <b className="num">{money(p.reward_pool_cents)}</b>
-                    </div>
-                    <div className="summary-row">
-                      <span>Platform fee ({e.rewards.feePercent}%)</span>
-                      <b className="num">{money(p.fee_cents)}</b>
-                    </div>
-                    <div className="summary-row">
-                      <span>You pay</span>
-                      <b className="num">{money(p.reward_pool_cents + p.fee_cents)}</b>
-                    </div>
-                  </div>
-                  {credit >= p.reward_pool_cents + p.fee_cents ? <FundWithCreditForm productId={p.id} balanceLabel={money(credit)} needLabel={money(p.reward_pool_cents + p.fee_cents)} /> : credit > 0 ? <p className="tiny muted">You have {money(credit)} of platform credit. It can fund a table once it covers the full amount.</p> : null}
-                  {paymentsConfigured() ? (
-                    <ActionForm action={fundAction}>
-                      <input type="hidden" name="productId" value={p.id} />
-                      <SubmitButton className="btn btn-ember btn-block" pendingText="Opening Gumroad…">
-                        Fund with Gumroad
-                      </SubmitButton>
-                      <p className="tiny muted" style={{ marginTop: 8 }}>
-                        Enter exactly {money(p.reward_pool_cents + p.fee_cents)} if Gumroad asks for an amount. Seats open when Gumroad confirms the payment, usually within a minute.
-                      </p>
-                    </ActionForm>
-                  ) : (
-                    <p className="notice notice-warn small">Payments are not set up on this server yet, so this table cannot be funded.</p>
-                  )}
-                </>
+              {p.status !== 'hidden' ? (
+                <FundingPanel
+                  f={{
+                    productId: p.id,
+                    status: p.status,
+                    budget: Number(p.budget_cents) || p.reward_pool_cents + p.fee_cents,
+                    pool: p.reward_pool_cents,
+                    fee: p.fee_cents,
+                    feePercent: e.rewards.feePercent,
+                    paid: Number(p.paid_cents),
+                    deposit: Number(p.deposit_cents),
+                    next,
+                    checkout: next ? (checkoutFor(next.amountCents, rules) ? { fixed: checkoutFor(next.amountCents, rules)!.fixed } : null) : null,
+                    paymentsReady: paymentsReady(rules, e),
+                    credit,
+                    canSimulate: admin && (isOwner || Boolean(p.is_test)),
+                    isAdmin: admin,
+                    pendingRewards,
+                  }}
+                />
               ) : null}
+              {!p.settled_at && p.status !== 'hidden' ? (
+                <details>
+                  <summary className="small strong" style={{ cursor: 'pointer' }}>
+                    Budget and split: who gets how much
+                  </summary>
+                  <div style={{ marginTop: 10 }}>
+                    <SplitEditor
+                      productId={p.id}
+                      budget={Number(p.budget_cents) || p.reward_pool_cents + p.fee_cents}
+                      feePercent={e.rewards.feePercent}
+                      minSeatCents={e.rewards.minCents}
+                      seats={seats.map((s) => ({ id: s.id, role: s.role, cents: s.reward_cents, status: s.status, who: s.judge_name, committed: s.status !== 'open' }))}
+                    />
+                  </div>
+                </details>
+              ) : null}
+              {nobodyStarted && !p.settled_at && p.status !== 'hidden' ? <CancelForm productId={p.id} paid={Number(p.paid_cents)} /> : null}
               {proof ? <OwnershipPanel productId={p.id} back={back} info={proofRow ? proof : null} /> : null}
               {p.visibility === 'private' ? (
                 <details>

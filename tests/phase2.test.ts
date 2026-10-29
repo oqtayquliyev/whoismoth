@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { freshDb, makeUser, testEnv, tableInput, goodTake, makePng } from './helpers.ts';
-import { claimSeat, createTable, HOLD_MS, holdMsFor, effectiveStatus, type SeatRow } from '../src/lib/tables.ts';
+import { freshDb, makeUser, testEnv, tableInput, goodTake, makePng, createTable } from './helpers.ts';
+import {claimSeat, HOLD_MS, holdMsFor, effectiveStatus, type SeatRow} from '../src/lib/tables.ts';
 import { saveTake, decideTake, appeal, resolveDispute, reputation } from '../src/lib/takes.ts';
 import { maskContacts, postMessage, listMessages, requestInfo, resumeSeat, skipSeat, runReminders, canSeeThread } from '../src/lib/workflow.ts';
 import { reviewerRecord, creatorRecord, creatorWarning, checkCreatorHealth, rateCreator, fileReport, openReports, resolveReport, saveReviewer, savedReviewers, inviteSaved, tipReviewer, logTableView, tableViews, exportAccount, deleteAccount, deletionBlocker } from '../src/lib/records.ts';
@@ -186,7 +186,7 @@ test('similarity between two reviewers at one table is flagged as a signal', asy
   assert.equal(similarity('short text', 'other text entirely'), 0);
 });
 
-test('free seats give half XP and one creator cannot farm a reviewer', async () => {
+test('one creator cannot farm a reviewer for XP', async () => {
   freshDb();
   const e = testEnv();
   const judge = await makeUser();
@@ -200,7 +200,7 @@ test('free seats give half XP and one creator cannot farm a reviewer', async () 
     await decideTake(owner, s0, { kind: 'approve' });
   }
   const xp = (await reputation(judge)).xp;
-  assert.ok(xp <= 15, `capped (${xp})`);
+  assert.ok(xp <= 30, `capped at three approvals per creator per week (${xp})`);
 });
 
 test('reviewer and creator records, creator auto-warning, ratings', async () => {
@@ -281,7 +281,7 @@ test('saved reviewers, invite again, tips from credit, private view log', async 
   const t = await createTable(owner, tableInput({ visibility: 'private', seats: five() }), e, false);
   assert.ok(t.ok);
   const [s0, s1] = await seatIds(t.id);
-  assert.equal(await saveReviewer(owner, nobody, true), false, 'only people you worked with');
+  assert.equal(await saveReviewer(owner, nobody, true), false, 'only people you worked with, or listed professionals');
   await claimSeat(judge, s0, false, new Date(), true);
   await saveTake(judge, s0, goodTake, true);
   assert.equal(await saveReviewer(owner, judge, true), false, 'not approved yet');
@@ -290,7 +290,7 @@ test('saved reviewers, invite again, tips from credit, private view log', async 
   assert.equal((await savedReviewers(owner)).length, 1);
   assert.equal((await inviteSaved(owner, judge, s1)).ok, true);
   assert.equal((await inviteSaved(owner, nobody, s1)).ok, false);
-  assert.ok(await db.get("SELECT 1 AS x FROM notifications WHERE user_id = ? AND text LIKE '%invited you back%'", [judge]));
+  assert.ok(await db.get("SELECT 1 AS x FROM notifications WHERE user_id = ? AND text LIKE '%invited you to%'", [judge]));
   assert.equal((await tipReviewer(owner, s0, 500)).ok, false, 'no credit yet');
   await db.run("INSERT INTO credit_entries (id, user_id, amount_cents, kind, memo, created_at) VALUES ('c1', ?, 1000, 'unfilled', 'x', ?)", [owner, new Date().toISOString()]);
   assert.equal((await tipReviewer(owner, s0, 50)).ok, false, 'at least $1');
@@ -310,7 +310,7 @@ test('account export has no secrets; deletion needs settled money and anonymises
   const judge = await makeUser();
   const t = await createTable(owner, tableInput({ seats: five([1000, 0, 0, 0, 0]) }), e, true);
   assert.ok(t.ok);
-  await db.run("UPDATE products SET status = 'open', funded_at = ? WHERE id = ?", [new Date().toISOString(), t.id]);
+  await db.run("UPDATE products SET status = 'open', funded_at = ?, paid_cents = budget_cents WHERE id = ?", [new Date().toISOString(), t.id]);
   const [s0] = await seatIds(t.id);
   await claimSeat(judge, s0, false, new Date(), true);
   assert.match((await deletionBlocker(judge)) ?? '', /in progress/);

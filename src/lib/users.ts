@@ -27,9 +27,20 @@ export interface Profile {
   created_at: string;
   has_password: boolean;
   has_google: boolean;
+  /** '' until they choose after sign-up, then 'client' or 'pro'. */
+  account_type: '' | 'client' | 'pro';
+  headline: string;
+  linkedin_url: string;
+  years_experience: number | null;
+  languages: string;
+  rate_cents: number | null;
+  available: number;
+  company: string;
+  client_goal: string;
+  is_test: number;
 }
 
-type Raw = Omit<Profile, 'skills' | 'has_password' | 'has_google' | 'payout_set' | 'totp_enabled'> & { skills: string; password_hash: string | null; banned_at: string | null; payout_last4: string | null; totp_enabled_at: string | null };
+type Raw = Omit<Profile, 'skills' | 'has_password' | 'has_google' | 'payout_set' | 'totp_enabled' | 'account_type'> & { account_type: string } & { skills: string; password_hash: string | null; banned_at: string | null; payout_last4: string | null; totp_enabled_at: string | null };
 
 async function hydrate(r: Raw | undefined): Promise<Profile | null> {
   if (!r || r.banned_at) return null;
@@ -56,6 +67,16 @@ async function hydrate(r: Raw | undefined): Promise<Profile | null> {
     created_at: r.created_at,
     has_password: Boolean(r.password_hash),
     has_google: Boolean(google),
+    account_type: r.account_type === 'client' || r.account_type === 'pro' ? r.account_type : '',
+    headline: r.headline ?? '',
+    linkedin_url: r.linkedin_url ?? '',
+    years_experience: r.years_experience ?? null,
+    languages: r.languages ?? '',
+    rate_cents: r.rate_cents ?? null,
+    available: Number(r.available ?? 1),
+    company: r.company ?? '',
+    client_goal: r.client_goal ?? '',
+    is_test: Number(r.is_test ?? 0),
   };
 }
 

@@ -1,4 +1,4 @@
-// Extra tasks on a table. The five seats are the funded jobs; the client can add more tasks later, give them a
+// Extra tasks on a table. The seats are the funded jobs; the client can add more tasks later, give them a
 // due date, hand them to one of the seats, and set or change the planned payment whenever they like.
 // The planned payment is a number both people can see and agree on: it is not part of the funded pool.
 import { getDb, nowIso } from './db.ts';

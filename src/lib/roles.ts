@@ -1,4 +1,4 @@
-// The seats a creator can put at their table. Five seats per table; each seat
+// The seats a creator can put at their table. 3 to 5 seats per table by default; each seat
 // is one role. Pure data, safe to import from client components.
 
 export type RoleKey = 'designer' | 'copywriter' | 'analyst' | 'breaker' | 'human' | 'developer' | 'marketer' | 'investor' | 'user' | 'tester' | 'humanizer' | 'strategist';
@@ -229,7 +229,7 @@ export function inWorkingOrder<T extends { role: RoleKey }>(items: readonly T[])
     .sort((a, b) => ROLE_ORDER[a.it.role].rank - ROLE_ORDER[b.it.role].rank || a.i - b.i)
     .map((x) => x.it);
 }
-export const SEATS_PER_TABLE = 5;
+/** Seats per table: at least 3; the admin sets the maximum (5 by default). See budget.ts. */
 
 export function isRole(v: unknown): v is RoleKey {
   return typeof v === 'string' && (ROLE_KEYS as string[]).includes(v);

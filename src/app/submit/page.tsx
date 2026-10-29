@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import { requireUser } from '@/lib/session.ts';
-import { env, paymentsConfigured } from '@/lib/env.ts';
+import { env } from '@/lib/env.ts';
+import { getPricing } from '@/lib/settings.ts';
+import { presetAmounts } from '@/lib/budget.ts';
+import { getProfile } from '@/lib/users.ts';
 import { SubmitWizard, type WizardInitial } from '@/components/SubmitWizard.tsx';
 import { duplicateInput, getProductBySlug } from '@/lib/tables.ts';
-import { trustFor } from '@/lib/trust.ts';
 import { isRole, type RoleKey } from '@/lib/roles.ts';
 
 export const metadata: Metadata = { title: 'Put a product on the table' };
@@ -13,7 +15,8 @@ export default async function SubmitPage({ searchParams }: { searchParams: Promi
   const user = await requireUser('/submit');
   const { from } = await searchParams;
   const e = env();
-  const trust = await trustFor(user.id);
+  const rules = await getPricing(e);
+  const profile = await getProfile(user.id);
   // "Duplicate this table": start from one of your own tables.
   let initial: WizardInitial | undefined;
   if (from) {
@@ -41,13 +44,21 @@ export default async function SubmitPage({ searchParams }: { searchParams: Promi
         roles: seats.map((s) => s.role as RoleKey),
         cents: seats.map((s) => Number(s.rewardCents) || 0),
         workOrder: copy.workOrder === 'sequential' ? 'sequential' : 'parallel',
+        budgetCents: Number(copy.budgetCents) || undefined,
       };
     }
   }
   return (
     <div className="wrap section" >
       {initial ? <p className="notice small" style={{ marginBottom: 18 }}>Started from your earlier table. Change anything you like; nothing is published until the last step.</p> : null}
-      <SubmitWizard paidAllowed={paymentsConfigured(e)} minCents={e.rewards.minCents} maxCents={e.rewards.maxCents} feePercent={e.rewards.feePercent} minHourlyCents={e.rewards.minHourlyCents} newSeatCapCents={trust.limits.maxSeatCents} initial={initial} />
+      <SubmitWizard
+        minCents={e.rewards.minCents}
+        feePercent={e.rewards.feePercent}
+        minHourlyCents={e.rewards.minHourlyCents}
+        rules={{ maxSeats: rules.maxSeats, presets: presetAmounts(rules), tiers: rules.tiers, hasCustom: Boolean(rules.custom), depositAboveCents: rules.depositAboveCents, depositPercent: rules.depositPercent }}
+        country={profile?.country ?? ''}
+        initial={initial}
+      />
     </div>
   );
 }

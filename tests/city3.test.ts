@@ -14,7 +14,7 @@ async function open(ownerCount = 1) {
   const owner = await makeUser('Olive Owner');
   const t = await makeTable(owner, e);
   const db = await getDb();
-  await db.run("UPDATE products SET status = 'open', funded_at = ? WHERE id = ?", [new Date().toISOString(), t.id]);
+  await db.run("UPDATE products SET status = 'open', funded_at = ?, paid_cents = budget_cents WHERE id = ?", [new Date().toISOString(), t.id]);
   const seats = await db.all<{ id: string }>('SELECT id FROM seats WHERE product_id = ? ORDER BY position', [t.id]);
   void ownerCount;
   return { e, owner, t, db, seats: seats.map((s) => s.id) };

@@ -35,7 +35,7 @@ function SeatTerms({ seat, funded }: { seat: TableSeat; funded: boolean }) {
         <b>Approved when:</b> {t.criteria || `you deliver this: ${r.deliverable}`}
       </p>
       <p>
-        <b>Reward:</b> {seat.rewardCents ? `${money(seat.rewardCents)} USD${funded ? '' : ' after funding'}` : 'free practice seat'} · <b>Deadline:</b> {t.deadline.slice(0, 10)}
+        <b>Reward:</b> {`${money(seat.rewardCents)} USD${funded ? '' : ' after funding'}`} · <b>Deadline:</b> {t.deadline.slice(0, 10)}
       </p>
       <label className="check">
         <input type="checkbox" name="terms" required />
@@ -55,7 +55,7 @@ function SeatBrief({ seat, funded }: { seat: TableSeat; funded: boolean }) {
       <div className="grow">
         <p className="strong">{r.name} seat</p>
         <p className="small muted">
-          {r.asks} · about {r.minutes} min · {seat.rewardCents ? `${money(seat.rewardCents)}${funded ? '' : ' (after funding)'}` : 'free practice seat'}
+          {r.asks} · about {r.minutes} min · {`${money(seat.rewardCents)}${funded ? '' : ' (after funding)'}`}
         </p>
       </div>
     </div>
@@ -73,7 +73,7 @@ export function HeroTable({ seats }: { seats: TableSeat[] }) {
   };
   return (
     <div>
-      <RoundTableSvg seats={seats} rotation={rotation} lit={landed} label="Review table with five seats" portraits idPrefix="hero" />
+      <RoundTableSvg seats={seats} rotation={rotation} lit={landed} label={`Review table with ${seats.length} seats`} portraits idPrefix="hero" />
       <div className="rt-controls" style={{ gap: 10, flexWrap: 'wrap' }}>
         <button className="btn btn-ink" onClick={spin} disabled={spinning}>
           <IconBottle /> {spinning ? 'Spinning…' : landed === null ? 'Spin the bottle' : 'Spin again'}

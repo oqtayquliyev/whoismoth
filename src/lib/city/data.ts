@@ -1,4 +1,4 @@
-// Builds the city from real tables: every table is a store, its five seats are the five spots at the table inside.
+// Builds the city from real tables: every table is a store, its seats (3 to 5) are the spots at the table inside.
 // Private tables are only shown to their owner. Anonymous tables keep names hidden, like the table page.
 import { listTables, maskSeats, effectiveStatus, type TableCard } from '../tables.ts';
 import { ROLES, inWorkingOrder, type RoleKey } from '../roles.ts';

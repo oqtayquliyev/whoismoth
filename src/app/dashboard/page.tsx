@@ -116,7 +116,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         ) : (
           <div className="empty">
             <h3 className="h3">No tables yet</h3>
-            <p className="small">Put a product on the table and choose your five seats.</p>
+            <p className="small">Put a product on the table and choose 3 to 5 seats.</p>
             <p style={{ marginTop: 14 }}>
               <Link className="btn btn-ember" href="/submit">
                 Put a product on the table

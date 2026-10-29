@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { freshDb, makeUser, testEnv, tableInput, goodTake } from './helpers.ts';
-import { claimSeat, createTable } from '../src/lib/tables.ts';
+import { freshDb, makeUser, testEnv, tableInput, goodTake, createTable } from './helpers.ts';
+import {claimSeat} from '../src/lib/tables.ts';
 import { saveTake, decideTake, appeal, balances, resolveDispute, creatorRespond, proposeMediation, respondToProposal, advanceDisputes, clawback, extendReview, autoApproveStale } from '../src/lib/takes.ts';
 import { settleExpiredTables, extendEmptyTables, creditBalance, fundWithCredit, requestCashRefund, resolveRefund } from '../src/lib/settlement.ts';
 import { markOrderRefunded } from '../src/lib/payments.ts';
@@ -25,7 +25,7 @@ async function seatIds(productId: string): Promise<string[]> {
 }
 async function fund(id: string) {
   const db = await getDb();
-  await db.run("UPDATE products SET status = 'open', funded_at = ? WHERE id = ?", [new Date().toISOString(), id]);
+  await db.run("UPDATE products SET status = 'open', funded_at = ?, paid_cents = budget_cents WHERE id = ?", [new Date().toISOString(), id]);
 }
 const days = (n: number) => new Date(Date.now() + n * 86_400_000);
 
@@ -55,8 +55,10 @@ test('new creators: price cap, tables per day, fair-pay floor and link rules', a
   freshDb();
   const e = testEnv({ MIN_HOURLY_CENTS: '1200' });
   const owner = await makeUser();
-  const seats = (r: number[]) => tableInput({ seats: (['analyst', 'copywriter', 'designer', 'strategist', 'human'] as const).map((role, i) => ({ role, rewardCents: r[i] })) });
-  assert.equal((await createTable(owner, seats([6000, 0, 0, 0, 0]), e, true)).ok, false, 'over the New cap of $50');
+  const seats = (r: number[]) => tableInput({ seats: (['analyst', 'copywriter', 'designer', 'strategist', 'human'] as const).map((role, i) => ({ role, rewardCents: r[i] || 800 })) });
+  const tiny = await createTable(owner, tableInput({ seats: (['analyst', 'copywriter', 'designer'] as const).map((role) => ({ role, rewardCents: 300 })) }), e, true);
+  assert.equal(tiny.ok, false, 'a table costs at least $25');
+  assert.match(!tiny.ok ? tiny.error : '', /minimum budget/);
   const low = await createTable(owner, seats([500, 0, 0, 0, 0]), e, true);
   assert.equal(low.ok, false, 'analyst seat takes 40 min, floor is $8');
   assert.match(!low.ok ? low.error : '', /at least \$8/);
@@ -66,8 +68,8 @@ test('new creators: price cap, tables per day, fair-pay floor and link rules', a
   assert.equal(floorFor('analyst', 1200), 800);
   assert.ok(suggestedFor('analyst', 1200) > floorFor('analyst', 1200));
   // 2 tables per day at the New level (one already made above).
-  assert.equal((await createTable(owner, tableInput({ name: 'Second', url: 'https://second.example.com' }), e, false)).ok, true);
-  const third = await createTable(owner, tableInput({ name: 'Third', url: 'https://third.example.com' }), e, false);
+  assert.equal((await createTable(owner, { ...seats([800]), name: 'Second', url: 'https://second.example.com' }, e, false)).ok, true);
+  const third = await createTable(owner, { ...seats([800]), name: 'Third', url: 'https://third.example.com' }, e, false);
   assert.equal(third.ok, false);
   assert.match(!third.ok ? third.error : '', /last day/);
 });
@@ -230,20 +232,21 @@ test('unfilled seats become platform credit; credit funds the next table; cash r
   await db.run('UPDATE products SET deadline_at = ? WHERE id = ?', [new Date(Date.now() - 1000).toISOString(), t.id]);
   const out = await settleExpiredTables();
   assert.equal(out.closed, 1);
-  assert.equal(out.creditedCents, 2000);
-  assert.equal(await creditBalance(owner), 2000);
+  // Seats: 1000 + 1000 + three $6 seats.
+  assert.equal(out.creditedCents, 3800);
+  assert.equal(await creditBalance(owner), 3800);
   assert.deepEqual(await settleExpiredTables(), { closed: 0, creditedCents: 0 }, 'idempotent');
-  assert.equal(await creditBalance(owner), 2000);
+  assert.equal(await creditBalance(owner), 3800);
 
-  // Spend it on a table that needs 1000 + 10% fee.
+  // Spend it on a table that needs 1000 + 4 x 600 + 10% fee = 3740.
   const t2 = await createTable(owner, tableInput({ name: 'Next', url: 'https://next.example.com', seats: (['analyst', 'copywriter', 'designer', 'strategist', 'human'] as const).map((role, i) => ({ role, rewardCents: i === 0 ? 1000 : 0 })) }), e, true);
   assert.ok(t2.ok && t2.needsFunding);
   assert.equal((await fundWithCredit(owner, t2.id)).ok, true);
-  assert.equal(await creditBalance(owner), 2000 - 1100);
+  assert.equal(await creditBalance(owner), 3800 - 3740);
   assert.equal((await fundWithCredit(owner, t2.id)).ok, false, 'already funded');
   assert.equal((await requestCashRefund(owner, 5000, '')).ok, false, 'cannot refund more than the credit');
-  assert.equal((await requestCashRefund(owner, 900, 'please')).ok, true);
-  assert.equal((await requestCashRefund(owner, 100, 'again')).ok, false, 'open requests reserve the credit');
+  assert.equal((await requestCashRefund(owner, 60, 'please')).ok, true);
+  assert.equal((await requestCashRefund(owner, 1, 'again')).ok, false, 'open requests reserve the credit');
   const req = await db.get<{ id: string }>('SELECT id FROM refund_requests');
   assert.equal((await resolveRefund(admin, req!.id, true, 'Sent via Gumroad')).ok, true);
   assert.equal(await creditBalance(owner), 0);
@@ -264,15 +267,16 @@ test('rejected seats return to the creator once the appeal window closes or the 
   await decideTake(owner, s0, { kind: 'reject', reason: 'off_topic', note: 'This reviews a different product entirely.' });
   await db.run('UPDATE products SET status = ?, deadline_at = ? WHERE id = ?', ['closed', new Date(Date.now() - 1000).toISOString(), t.id]);
   await settleExpiredTables();
-  assert.equal(await creditBalance(owner), 0, 'the reviewer can still appeal');
+  // The four unfilled $6 seats come back straight away; the rejected seat waits.
+  assert.equal(await creditBalance(owner), 2400, 'the reviewer can still appeal');
   assert.equal((await appeal(judge, s0, 'My take covers the exact product with three concrete fixes.')).ok, true);
   await settleExpiredTables();
-  assert.equal(await creditBalance(owner), 0, 'open dispute holds the money');
+  assert.equal(await creditBalance(owner), 2400, 'open dispute holds the money');
   const d = await db.get<{ id: string }>('SELECT id FROM disputes');
   assert.equal((await resolveDispute(admin, d!.id, 'uphold', 'The rejection stands.')).ok, true);
-  assert.equal(await creditBalance(owner), 1000);
+  assert.equal(await creditBalance(owner), 3400);
   await settleExpiredTables();
-  assert.equal(await creditBalance(owner), 1000);
+  assert.equal(await creditBalance(owner), 3400);
 });
 
 test('dispute ladder: settle, mediation proposal, both accept or final decision', async () => {

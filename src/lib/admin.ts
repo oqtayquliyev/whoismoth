@@ -6,6 +6,7 @@ import { proofHost, isHostVerified } from './ownership.ts';
 import { balances } from './takes.ts';
 import { verifySale, fulfilOrder } from './payments.ts';
 import type { AppEnv } from './env.ts';
+import { allowedProductIds, getPricing } from './settings.ts';
 
 export async function adminStats() {
   const db = await getDb();
@@ -142,7 +143,9 @@ export async function auditLog() {
 /** For a ping that never arrived: confirm a sale id with Gumroad and attach it to an order ref. */
 export async function confirmSaleManually(adminId: string, ref: string, saleId: string, e: AppEnv, fetchImpl: typeof fetch = fetch): Promise<{ ok: boolean; message: string }> {
   if (!/^[A-Za-z0-9_=-]{4,80}$/.test(saleId)) return { ok: false, message: 'That does not look like a Gumroad sale id.' };
-  const v = await verifySale(saleId, e, fetchImpl);
+  const db = await getDb();
+  const order = await db.get<{ allow_test: number }>('SELECT allow_test FROM orders WHERE ref = ?', [ref]);
+  const v = await verifySale(saleId, e, fetchImpl, { productIds: allowedProductIds(await getPricing(e)), allowTest: Boolean(order?.allow_test) });
   if (!v.ok) return { ok: false, message: `Gumroad did not confirm this sale (${v.error}).` };
   if (v.sale.refunded || v.sale.disputed) return { ok: false, message: 'That sale was refunded or disputed.' };
   const outcome = await fulfilOrder(ref, v.sale);

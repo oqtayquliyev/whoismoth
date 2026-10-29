@@ -161,7 +161,7 @@ export function TaskBoard({ productId, back, canManage, seats, tasks, mySeatId }
           <button className="btn btn-ember btn-sm" type="submit" disabled={pending}>
             {pending ? 'Saving…' : 'Add task'}
           </button>
-          <p className="tiny muted">The planned payment is an agreement between you and the person on the task. It is not held by WhoIsMoth like the five funded seats are.</p>
+          <p className="tiny muted">The planned payment is an agreement between you and the person on the task. It is not held by WhoIsMoth like the funded seats are.</p>
         </form>
       ) : null}
     </div>

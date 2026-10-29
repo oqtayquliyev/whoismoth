@@ -5,7 +5,8 @@ import { randomId } from './crypto.ts';
 import { notify } from './notify.ts';
 import { audit } from './audit.ts';
 import { ROLES } from './roles.ts';
-import { APPEAL_WINDOW_MS, creditRejected, reverseReward } from './takes.ts';
+import { APPEAL_WINDOW_MS, committedRewards, creditRejected, reverseReward } from './takes.ts';
+import { coveredRewards, balanceDue, splitBudget, MIN_BUDGET_CENTS } from './budget.ts';
 import type { ProductRow, SeatRow } from './tables.ts';
 
 export const EXTENSION_MS = 3 * 86_400_000;
@@ -66,18 +67,27 @@ export async function settleExpiredTables(now = new Date()): Promise<{ closed: n
   for (const p of tables) {
     credited += await db.tx(async (t) => {
       const seats = await t.all<SeatRow>('SELECT * FROM seats WHERE product_id = ?', [p.id]);
+      // Only money actually received comes back: with a deposit, unfilled seats may never have been paid for.
+      const covered = coveredRewards(Number(p.paid_cents ?? 0), Number(p.budget_cents) || p.reward_pool_cents + p.fee_cents, p.reward_pool_cents);
+      const credited = await t.get<{ total: number }>("SELECT COALESCE(SUM(amount_cents), 0) AS total FROM credit_entries WHERE product_id = ? AND amount_cents > 0", [p.id]);
+      const pendingSum = seats.reduce((a, x) => a + Number(x.reward_pending ?? 0), 0);
+      let room = Math.max(0, covered - (await committedRewards(t, p.id)) - pendingSum - Number(credited?.total ?? 0));
       let sum = 0;
       let unresolved = 0;
       for (const s of seats) {
         const lapsed = s.status === 'open' || (s.status === 'taken' && (!s.hold_expires_at || s.hold_expires_at <= iso));
         if (lapsed) {
-          if (s.reward_cents > 0) {
+          const back = Math.min(s.reward_cents, room);
+          if (back > 0) {
             const n = await t.run(
               `INSERT INTO credit_entries (id, user_id, amount_cents, kind, product_id, seat_id, memo, created_at) VALUES (?, ?, ?, 'unfilled', ?, ?, ?, ?)
                ON CONFLICT (kind, seat_id) DO NOTHING`,
-              [randomId(), p.owner_id, s.reward_cents, p.id, s.id, `Unfilled ${ROLES[s.role].name} seat · ${p.name}`, iso],
+              [randomId(), p.owner_id, back, p.id, s.id, `Unfilled ${ROLES[s.role].name} seat · ${p.name}`, iso],
             );
-            if (n) sum += s.reward_cents;
+            if (n) {
+              sum += back;
+              room -= back;
+            }
           }
         } else if (s.status === 'rejected') {
           const d = await t.get<{ status: string }>('SELECT status FROM disputes WHERE seat_id = ?', [s.id]);
@@ -122,23 +132,136 @@ export async function voidTableRewards(productId: string, memo: string, now = ne
 
 // ---------- using credit ----------
 
-/** Funds a free-of-charge table entirely from credit when the credit covers pool + fee. */
+/** Pays what is due on a table (the opening payment or the balance) from platform credit, when the credit covers it. */
 export async function fundWithCredit(userId: string, productId: string, now = new Date()): Promise<{ ok: true } | { ok: false; error: string }> {
   return (await getDb()).tx(async (db) => {
     const p = await db.get<ProductRow>('SELECT * FROM products WHERE id = ?', [productId]);
     if (!p || p.owner_id !== userId) return { ok: false as const, error: 'Not found.' };
-    if (p.status !== 'awaiting_funding') return { ok: false as const, error: 'This table does not need funding.' };
-    const cost = p.reward_pool_cents + p.fee_cents;
+    const budget = Number(p.budget_cents) || p.reward_pool_cents + p.fee_cents;
+    const cost = balanceDue(budget, Number(p.paid_cents ?? 0));
+    if (p.status === 'hidden' || cost <= 0) return { ok: false as const, error: 'Nothing is due on this table.' };
     const bal = await creditBalance(userId, db);
     if (bal < cost) return { ok: false as const, error: `Your credit is ${(bal / 100).toFixed(2)} USD; this table needs ${(cost / 100).toFixed(2)} USD.` };
     const n = await db.run(
       `INSERT INTO credit_entries (id, user_id, amount_cents, kind, product_id, seat_id, memo, created_at) VALUES (?, ?, ?, 'spent', ?, NULL, ?, ?)`,
-      [randomId(), userId, -cost, p.id, `Funded ${p.name} from credit`, nowIso(now)],
+      [randomId(), userId, -cost, p.id, `Paid ${p.name} from credit`, nowIso(now)],
     );
     if (!n) return { ok: false as const, error: 'Could not use your credit.' };
+    await db.run('UPDATE products SET paid_cents = paid_cents + ?, updated_at = ? WHERE id = ?', [cost, nowIso(now), p.id]);
     await db.run("UPDATE products SET status = 'open', funded_at = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_funding'", [nowIso(now), nowIso(now), p.id]);
+    const { releasePendingRewards } = await import('./payments.ts');
+    await releasePendingRewards(db, p.id, now);
     await audit('table.funded_by_credit', userId, { productId: p.id, cost }, db);
     return { ok: true as const };
+  });
+}
+
+// ---------- the client changes the budget and the split ----------
+
+export interface SplitInput {
+  budgetCents: number;
+  seats: { seatId: string; cents: number }[];
+}
+
+/**
+ * The client re-divides the budget, or raises / lowers it. Rules that keep it fair to people already working:
+ * a seat someone accepted can be raised but not lowered; approved and rejected seats are final; every seat pays
+ * at least the minimum; the seats add up to the team's share of the budget. A higher budget adds to the balance due
+ * (paid by the client later, at least $25 at a time); money already paid beyond a lower budget becomes platform credit.
+ */
+export async function adjustSplit(ownerId: string, productId: string, input: SplitInput, minSeatCents: number, feePercent: number, now = new Date()): Promise<{ ok: true; dueCents: number; creditedCents: number } | { ok: false; error: string }> {
+  if (!Number.isInteger(input.budgetCents) || input.budgetCents < MIN_BUDGET_CENTS) return { ok: false, error: `The minimum budget is $${MIN_BUDGET_CENTS / 100}.` };
+  return (await getDb()).tx(async (db) => {
+    const p = await db.get<ProductRow>('SELECT * FROM products WHERE id = ?', [productId]);
+    if (!p || p.owner_id !== ownerId) return { ok: false as const, error: 'Not found.' };
+    if (p.status === 'hidden' || p.settled_at) return { ok: false as const, error: 'This table is settled; its budget can no longer change.' };
+    const seats = await db.all<SeatRow>('SELECT * FROM seats WHERE product_id = ? ORDER BY position', [productId]);
+    const want = new Map(input.seats.map((x) => [x.seatId, Math.round(Number(x.cents))]));
+    const { poolCents, feeCents } = splitBudget(input.budgetCents, feePercent);
+    let total = 0;
+    const changes: { id: string; cents: number }[] = [];
+    for (const seat of seats) {
+      const next = want.has(seat.id) ? want.get(seat.id)! : seat.reward_cents;
+      if (!Number.isInteger(next) || next < 0) return { ok: false as const, error: 'Amounts must be whole cents.' };
+      const final = seat.status === 'approved' || seat.status === 'rejected';
+      if (final && next !== seat.reward_cents) return { ok: false as const, error: `The ${ROLES[seat.role].name} seat is already decided; its amount is final.` };
+      const committed = seat.status !== 'open' && !(seat.status === 'taken' && seat.hold_expires_at && seat.hold_expires_at <= nowIso(now));
+      if (committed && next < seat.reward_cents) return { ok: false as const, error: `Someone accepted the ${ROLES[seat.role].name} seat at ${(seat.reward_cents / 100).toFixed(2)} USD. You can raise it, not lower it.` };
+      if (!final && next < minSeatCents) return { ok: false as const, error: `Every seat pays at least ${(minSeatCents / 100).toFixed(2)} USD.` };
+      total += next;
+      if (next !== seat.reward_cents) changes.push({ id: seat.id, cents: next });
+    }
+    if (total !== poolCents) return { ok: false as const, error: `The seats add up to ${(total / 100).toFixed(2)} USD, but the team's share of a ${(input.budgetCents / 100).toFixed(2)} USD budget is ${(poolCents / 100).toFixed(2)} USD.` };
+    const paid = Number(p.paid_cents ?? 0);
+    const due = balanceDue(input.budgetCents, paid);
+    if (due > 0 && due < MIN_BUDGET_CENTS && paid > 0) return { ok: false as const, error: `Payments are at least $${MIN_BUDGET_CENTS / 100}. Raise the budget by at least that much, or keep it as it is.` };
+    const surplus = Math.max(0, paid - input.budgetCents);
+    for (const c of changes) await db.run('UPDATE seats SET reward_cents = ? WHERE id = ?', [c.cents, c.id]);
+    await db.run('UPDATE products SET budget_cents = ?, reward_pool_cents = ?, fee_cents = ?, paid_cents = ?, deposit_cents = CASE WHEN paid_cents = 0 THEN 0 ELSE deposit_cents END, updated_at = ? WHERE id = ?', [
+      input.budgetCents,
+      poolCents,
+      feeCents,
+      paid - surplus,
+      nowIso(now),
+      productId,
+    ]);
+    if (surplus > 0) {
+      await db.run(`INSERT INTO credit_entries (id, user_id, amount_cents, kind, product_id, seat_id, memo, created_at) VALUES (?, ?, ?, 'budget_cut', ?, NULL, ?, ?)`, [
+        randomId(),
+        ownerId,
+        surplus,
+        productId,
+        `Budget lowered · ${p.name}`,
+        nowIso(now),
+      ]);
+    }
+    for (const c of changes) {
+      const seat = seats.find((x) => x.id === c.id)!;
+      if (seat.judge_id && c.cents > seat.reward_cents) await notify(seat.judge_id, `${p.name} raised your seat to ${(c.cents / 100).toFixed(2)} USD.`, `/seat/${seat.id}`, db);
+    }
+    const { releasePendingRewards } = await import('./payments.ts');
+    await releasePendingRewards(db, productId, now);
+    await audit('table.split_adjusted', ownerId, { productId, budgetCents: input.budgetCents, changes: changes.length, surplus }, db);
+    return { ok: true as const, dueCents: due, creditedCents: surplus };
+  });
+}
+
+/**
+ * Nobody sat down (or the client changed their mind before anyone did): close the table and give back everything paid.
+ * The money goes to platform credit and a cash refund request is opened for it automatically.
+ */
+export async function cancelAndRefund(ownerId: string, productId: string, now = new Date()): Promise<{ ok: true; refundCents: number } | { ok: false; error: string }> {
+  return (await getDb()).tx(async (db) => {
+    const p = await db.get<ProductRow>('SELECT * FROM products WHERE id = ?', [productId]);
+    if (!p || p.owner_id !== ownerId) return { ok: false as const, error: 'Not found.' };
+    if (p.settled_at) return { ok: false as const, error: 'This table is already settled.' };
+    const busy = await db.get<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM seats WHERE product_id = ? AND (status IN ('submitted','revision','approved','rejected') OR (status = 'taken' AND hold_expires_at > ?))",
+      [productId, nowIso(now)],
+    );
+    if (Number(busy?.n ?? 0) > 0) return { ok: false as const, error: 'Someone is already working at this table. Close it to new people instead; unfilled seats come back as credit after the deadline.' };
+    const paid = Number(p.paid_cents ?? 0);
+    await db.run("UPDATE products SET status = 'closed', settled_at = ?, updated_at = ? WHERE id = ?", [nowIso(now), nowIso(now), productId]);
+    if (paid > 0) {
+      await db.run(`INSERT INTO credit_entries (id, user_id, amount_cents, kind, product_id, seat_id, memo, created_at) VALUES (?, ?, ?, 'cancelled', ?, NULL, ?, ?)`, [
+        randomId(),
+        ownerId,
+        paid,
+        productId,
+        `Table cancelled before anyone started · ${p.name}`,
+        nowIso(now),
+      ]);
+      await db.run('INSERT INTO refund_requests (id, user_id, amount_cents, status, note, created_at) VALUES (?, ?, ?, ?, ?, ?)', [
+        randomId(),
+        ownerId,
+        paid,
+        'open',
+        `Automatic: ${p.name} was cancelled before anyone was hired.`,
+        nowIso(now),
+      ]);
+    }
+    await audit('table.cancelled', ownerId, { productId, refundCents: paid }, db);
+    return { ok: true as const, refundCents: paid };
   });
 }
 

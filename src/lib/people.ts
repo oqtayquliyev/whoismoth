@@ -28,7 +28,7 @@ export interface HeroScenario {
   seats: HeroSeat[];
 }
 
-/** Three different tables, three different prices. Seats are listed in working order. */
+/** Three different tables, three different prices, 3 to 5 seats each. Seats are listed in working order. */
 export const HERO_SCENARIOS: HeroScenario[] = [
   {
     product: 'Fernlight pitch deck',
@@ -41,7 +41,6 @@ export const HERO_SCENARIOS: HeroScenario[] = [
       { role: 'copywriter', name: 'Hannah Weiss', country: 'de', cents: 2500 },
       { role: 'designer', name: 'Tomás Rivera', country: 'es', cents: 3500 },
       { role: 'investor', name: 'Daniel Brooks', country: 'us', cents: 3000 },
-      { role: 'user', name: 'Kofi Mensah', country: 'gh', cents: 2000 },
     ],
   },
   {
@@ -65,11 +64,9 @@ export const HERO_SCENARIOS: HeroScenario[] = [
     client: 'Elena Petrova',
     clientCountry: 'ua',
     seats: [
-      { role: 'marketer', name: 'Amara Diallo', country: 'gb', cents: 2000 },
       { role: 'copywriter', name: 'Ben Carter', country: 'ca', cents: 2500 },
       { role: 'humanizer', name: 'Nora Lindqvist', country: 'se', cents: 2500 },
-      { role: 'tester', name: 'Nigar Hasanova', country: 'az', cents: 1500 },
-      { role: 'user', name: 'Jun Park', country: 'jp', cents: 1000 },
+      { role: 'user', name: 'Nigar Hasanova', country: 'az', cents: 1500 },
     ],
   },
 ];

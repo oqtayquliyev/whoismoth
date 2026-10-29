@@ -1,7 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { freshDb, testEnv, makeUser, makeTable, tableInput, goodTake } from './helpers.ts';
-import { createTable, claimSeat, leaveSeat, seatsFor, spinCandidates, toggleUpvote, listTables, effectiveStatus, HOLD_MS } from '../src/lib/tables.ts';
+import { freshDb, testEnv, makeUser, makeTable, tableInput, goodTake, createTable } from './helpers.ts';
+import { createTable as createTableRaw } from '../src/lib/tables.ts';
+import { savePricing } from '../src/lib/settings.ts';
+
+async function saveRules(over: { maxSeats?: number }) {
+  const r = await savePricing('admin', { tiers: [], customUrl: '', customProductId: '', depositAboveDollars: 250, depositPercent: 20, maxSeats: over.maxSeats ?? 5, adminTestPurchases: true });
+  assert.ok(r.ok);
+}
+import {claimSeat, leaveSeat, seatsFor, spinCandidates, toggleUpvote, listTables, effectiveStatus, HOLD_MS} from '../src/lib/tables.ts';
 import { saveTake, decideTake, passBottle, appeal, resolveDispute, autoApproveStale, reputation, balances, recordPayout, markPayoutFailed, ledgerFor } from '../src/lib/takes.ts';
 import { buildReport } from '../src/lib/report.ts';
 import { takesForProduct } from '../src/lib/takes.ts';
@@ -11,41 +18,51 @@ async function seatIds(productId: string) {
   return (await seatsFor([productId])).get(productId)!.map((s) => s.id);
 }
 
-test('free table opens immediately with five seats; paid table waits for funding', async () => {
+test('every table is paid and waits for funding; 3 to 5 seats', async () => {
   freshDb();
   const e = testEnv();
   const owner = await makeUser();
-  const free = await makeTable(owner, e);
-  assert.equal(free.needsFunding, false);
-  assert.equal((await getProduct(free.id))!.status, 'open');
-  assert.equal((await seatIds(free.id)).length, 5);
-
-  const paid = await makeTable(owner, e, [1000, 1000, 1000, 1000, 1000]);
+  const paid = await createTableRaw(owner, tableInput({}, [1000, 1000, 1000, 1000, 1000]), e);
+  assert.ok(paid.ok && paid.needsFunding);
   const p = (await getProduct(paid.id))!;
   assert.equal(p.status, 'awaiting_funding');
   assert.equal(p.reward_pool_cents, 5000);
-  assert.equal(p.fee_cents, 500, '10% platform fee');
-  assert.notEqual(p.slug, (await getProduct(free.id))!.slug, 'unique slugs');
+  assert.equal(p.fee_cents, 500, '10% platform fee on top when no budget is given');
+  assert.equal(p.budget_cents, 5500);
+  assert.equal((await seatIds(paid.id)).length, 5);
+  const three = await createTableRaw(owner, tableInput({ name: 'Three', url: 'three.example.com', testScope: '', seats: (['analyst', 'designer', 'human'] as const).map((role) => ({ role, rewardCents: 1500 })) }), e);
+  assert.ok(three.ok);
+  assert.notEqual((await getProduct(three.id))!.slug, p.slug, 'unique slugs');
+  assert.equal((await seatIds(three.id)).length, 3);
 
   const viewer = await makeUser();
   const [s0] = await seatIds(paid.id);
-  assert.deepEqual(await claimSeat(viewer, s0, false, new Date(), true), { ok: false, error: 'not_open' }, 'unfunded paid seats cannot be claimed');
+  assert.deepEqual(await claimSeat(viewer, s0, false, new Date(), true), { ok: false, error: 'not_open' }, 'unfunded seats cannot be claimed');
 });
 
 test('table validation', async () => {
   freshDb();
   const e = testEnv();
-  const owner = await makeUser();
-  const bad = async (over: object, rewards?: number[], paid = true) => (await createTable(owner, tableInput(over, rewards), e, paid)).ok;
-  assert.equal(await bad({ name: '' }), false);
-  assert.equal(await bad({ url: 'not a url' }), false);
-  assert.equal(await bad({ seats: [{ role: 'designer', rewardCents: 0 }] }), false, 'exactly five seats');
-  assert.equal(await bad({ seats: Array(5).fill({ role: 'wizard', rewardCents: 0 }) }), false);
-  assert.equal(await bad({}, [100, 0, 0, 0, 0]), false, 'below minimum reward');
-  assert.equal(await bad({}, [999999, 0, 0, 0, 0]), false, 'above maximum reward');
-  assert.equal(await bad({}, [500, 0, 0, 0, 0], false), false, 'paid seats refused when payments are off');
-  assert.equal(await bad({ testScope: '' }), false, 'breaker seat needs a test scope');
-  assert.equal(await bad({ seats: Array(5).fill({ role: 'human', rewardCents: 0 }) }), true, 'duplicate roles allowed');
+  // A fresh owner per table: New accounts may open two tables a day.
+  const ok = async (over: object, rewards = [1000, 1000, 1000, 1000, 1000]) => (await createTableRaw(await makeUser(), tableInput(over, rewards), e)).ok;
+  assert.equal(await ok({ name: '' }), false);
+  assert.equal(await ok({ url: 'not a url' }), false);
+  assert.equal(await ok({ seats: [{ role: 'designer', rewardCents: 3000 }, { role: 'analyst', rewardCents: 3000 }] }), false, 'at least three seats');
+  assert.equal(await ok({ seats: Array(6).fill({ role: 'human', rewardCents: 1000 }) }), false, 'at most five seats by default');
+  assert.equal(await ok({ seats: Array(5).fill({ role: 'wizard', rewardCents: 1000 }) }), false);
+  assert.equal(await ok({}, [0, 1000, 1000, 1000, 1000]), false, 'no free seats');
+  assert.equal(await ok({}, [100, 1000, 1000, 1000, 1000]), false, 'below minimum reward');
+  assert.equal(await ok({ seats: Array(3).fill({ role: 'human', rewardCents: 500 }) }), false, 'below the $25 minimum budget');
+  assert.equal(await ok({ testScope: '' }), false, 'breaker seat needs a test scope');
+  assert.equal(await ok({ seats: Array(5).fill({ role: 'human', rewardCents: 1000 }) }), true, 'duplicate roles allowed');
+  // An explicit budget includes the fee, and the seats must add up to the team's share.
+  assert.equal(await ok({ budgetCents: 5000, seats: Array(3).fill({ role: 'human', rewardCents: 1500 }) }), true, '$50 budget: $45 split three ways');
+  assert.equal(await ok({ budgetCents: 5000, seats: Array(3).fill({ role: 'human', rewardCents: 1000 }) }), false, 'split does not match the budget');
+  assert.equal(await ok({ budgetCents: 2000, seats: Array(3).fill({ role: 'human', rewardCents: 600 }) }), false, 'budget below $25');
+  // The admin can allow more than five seats.
+  await saveRules({ maxSeats: 7 });
+  assert.equal(await ok({ seats: Array(7).fill({ role: 'human', rewardCents: 1000 }) }), true, 'seven seats once the admin allows it');
+  assert.equal(await ok({ seats: Array(8).fill({ role: 'human', rewardCents: 1000 }) }), false);
 });
 
 test('seat claiming: no self-review, one seat per person, no double booking', async () => {
@@ -93,7 +110,7 @@ test('full review flow on a funded table: submit, revise, approve, bottle, ledge
   const owner = await makeUser();
   const judge = await makeUser();
   const t = await makeTable(owner, e, [1000, 0, 0, 0, 0]);
-  await db.run("UPDATE products SET status = 'open', funded_at = ? WHERE id = ?", [new Date().toISOString(), t.id]);
+  await db.run("UPDATE products SET status = 'open', funded_at = ?, paid_cents = budget_cents WHERE id = ?", [new Date().toISOString(), t.id]);
   const [s0] = await seatIds(t.id);
   assert.equal((await claimSeat(judge, s0, true, new Date(), true)).ok, true);
 
@@ -139,20 +156,6 @@ test('full review flow on a funded table: submit, revise, approve, bottle, ledge
   assert.equal((await ledgerFor(judge)).length, 3, 'reward, payout, payout_return');
 });
 
-test('free tables give XP but never money', async () => {
-  freshDb();
-  const e = testEnv();
-  const owner = await makeUser();
-  const judge = await makeUser();
-  const t = await makeTable(owner, e);
-  const [s0] = await seatIds(t.id);
-  await claimSeat(judge, s0, false, new Date(), true);
-  await saveTake(judge, s0, goodTake, true);
-  await decideTake(owner, s0, { kind: 'approve' });
-  assert.equal((await balances(judge)).availableCents, 0);
-  assert.equal((await reputation(judge)).xp, 5, 'free seats are worth half the XP');
-});
-
 test('rejection needs a published reason; appeal overturned by admin pays out', async () => {
   const db = freshDb();
   const e = testEnv();
@@ -160,7 +163,7 @@ test('rejection needs a published reason; appeal overturned by admin pays out', 
   const judge = await makeUser();
   const admin = await makeUser();
   const t = await makeTable(owner, e, [500, 0, 0, 0, 0]);
-  await db.run("UPDATE products SET status = 'open', funded_at = ? WHERE id = ?", [new Date().toISOString(), t.id]);
+  await db.run("UPDATE products SET status = 'open', funded_at = ?, paid_cents = budget_cents WHERE id = ?", [new Date().toISOString(), t.id]);
   const [s0] = await seatIds(t.id);
   await claimSeat(judge, s0, false, new Date(), true);
   await saveTake(judge, s0, goodTake, true);

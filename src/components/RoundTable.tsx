@@ -1,11 +1,12 @@
 'use client';
-// The table: five seats around a round table with a bottle in the middle.
+// The table: 3 to 5 seats (more if the admin allows) around a round table with a bottle in the middle, and a moth flying over it.
 // Spinning the bottle picks an open seat. Pure presentation plus a small hook;
 // claiming is done by the server action passed in by the page.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ROLES, money, type EvidenceKey, type ModeKey, type RoleKey } from '@/lib/roles.ts';
 import { RoleIcon } from './RoleIcon.tsx';
 import { PortraitArt, photoFor } from './Portrait.tsx';
+import { MothOrbit } from './Moth.tsx';
 
 export interface TableSeat {
   id: string;
@@ -94,6 +95,7 @@ export function RoundTableSvg({
   idPrefix = 'rt',
   centerTitle,
   centerSub,
+  moth = true,
 }: {
   seats: TableSeat[];
   rotation: number;
@@ -107,10 +109,13 @@ export function RoundTableSvg({
   /** Task name and price printed on a plaque in the middle of the table. */
   centerTitle?: string;
   centerSub?: string;
+  /** A moth circling the table. */
+  moth?: boolean;
 }) {
   const n = seats.length;
   return (
-    <div className="rt">
+    <div className="rt" style={{ position: 'relative' }}>
+      {moth ? <MothOrbit radius={27} size={30} seconds={16} /> : null}
       <svg className="rt-svg" viewBox="-24 0 508 460" role="group" aria-label={label}>
         <defs>
           <radialGradient id="rt-top" cx="38%" cy="32%" r="75%">

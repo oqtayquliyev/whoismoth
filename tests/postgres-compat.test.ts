@@ -26,7 +26,11 @@ test('application SQL avoids SQLite-only syntax', () => {
 });
 
 test('Postgres migration locks tables with RLS and mirrors the SQLite schema', () => {
-  const tables = (s: string) => [...s.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?(\w+)/g)].map((m) => m[1]).filter((t) => t !== 'IF' && t !== 'schema_migrations').sort();
+  // A SQLite table rebuild (CREATE x_v2, copy, DROP x, RENAME x_v2 TO x) is an ALTER in Postgres, so renamed temp tables do not count.
+  const tables = (s: string) => {
+    const renamed = new Set([...s.matchAll(/ALTER TABLE (\w+) RENAME TO/g)].map((m) => m[1]));
+    return [...s.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?(\w+)/g)].map((m) => m[1]).filter((t) => t !== 'IF' && t !== 'schema_migrations' && !renamed.has(t)).sort();
+  };
   const files = fs.readdirSync('migrations').filter((f) => f.endsWith('.sql')).sort();
   assert.deepEqual(fs.readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort(), files);
   for (const f of files) {

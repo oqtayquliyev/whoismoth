@@ -44,7 +44,7 @@ test('room chat: members, locks, rate limits and anonymity', async () => {
   const stranger = await makeUser('Sam Stranger');
   const t = await makeTable(owner, e);
   const db = await getDb();
-  await db.run("UPDATE products SET status = 'open', funded_at = ? WHERE id = ?", [new Date().toISOString(), t.id]);
+  await db.run("UPDATE products SET status = 'open', funded_at = ?, paid_cents = budget_cents WHERE id = ?", [new Date().toISOString(), t.id]);
   const u = async (id: string) => (await db.get<{ id: string; name: string; handle: string }>('SELECT id, name, handle FROM users WHERE id = ?', [id]))!;
   const o = await u(owner);
   const s = await u(stranger);
@@ -101,7 +101,7 @@ test('city loads one day at a time and reports locks, logo and membership', asyn
   const owner = await makeUser('Olive Owner');
   const t = await makeTable(owner, e);
   const db = await getDb();
-  await db.run("UPDATE products SET status = 'open', funded_at = ?, created_at = ? WHERE id = ?", [new Date().toISOString(), '2026-10-01T10:00:00.000Z', t.id]);
+  await db.run("UPDATE products SET status = 'open', funded_at = ?, paid_cents = budget_cents, created_at = ? WHERE id = ?", [new Date().toISOString(), '2026-10-01T10:00:00.000Z', t.id]);
   const old = await loadCity(owner, false, '2026-10-01');
   assert.equal(old.length, 1);
   assert.equal(old[0].mine, true);

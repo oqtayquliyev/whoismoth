@@ -9,6 +9,7 @@ import { notify } from './notify.ts';
 import { audit } from './audit.ts';
 import { cleanUrl, getProduct, AUTO_APPROVE_MS, AUTO_APPROVE_EXT_MS, type SeatRow } from './tables.ts';
 import { clearingDaysFor, maybeAwardBadge } from './trust.ts';
+import { coveredRewards } from './budget.ts';
 import { checklistComplete, checklistItems, logEvent, normalizeChecklist, protocolError, queueFollowup, runChecks, saveRatings, type Ratings } from './protocol.ts';
 
 export const MAX_REVISIONS = 2;
@@ -209,6 +210,38 @@ async function xpForApproval(db: Db, seat: SeatRow, ownerId: string, now: Date):
   return seat.reward_cents > 0 ? XP.approvedTake : FREE_SEAT_XP;
 }
 
+/** Rewards already credited (or reserved) to reviewers at a table. */
+export async function committedRewards(db: Db, productId: string): Promise<number> {
+  const r = await db.get<{ total: number }>(
+    "SELECT COALESCE(SUM(l.amount_cents), 0) AS total FROM ledger_entries l JOIN seats s ON s.id = l.seat_id WHERE s.product_id = ? AND l.kind = 'reward'",
+    [productId],
+  );
+  return Number(r?.total ?? 0);
+}
+
+async function creditReward(db: Db, seat: SeatRow, p: { name: string; owner_id: string }, pay: number, percent: number, now: Date): Promise<string> {
+  const days = await clearingDaysFor(seat.judge_id!, p.owner_id, now, db);
+  const clearsOn = nowIso(new Date(now.getTime() + days * 86_400_000));
+  await db.run(
+    `INSERT INTO ledger_entries (id, user_id, kind, amount_cents, seat_id, memo, created_at, available_at) VALUES (?, ?, 'reward', ?, ?, ?, ?, ?)
+     ON CONFLICT (seat_id, kind) DO NOTHING`,
+    [randomId(), seat.judge_id, pay, seat.id, `${ROLES[seat.role].name} seat · ${p.name}${percent < 100 ? ` (${percent}% by mediation)` : ''}`, nowIso(now), clearsOn],
+  );
+  return clearsOn;
+}
+
+/** Credits a reward that was waiting for the client's balance. */
+export async function creditPendingReward(db: Db, seatId: string, now = new Date()): Promise<void> {
+  const seat = await db.get<SeatRow>('SELECT * FROM seats WHERE id = ?', [seatId]);
+  if (!seat || !seat.judge_id || !seat.reward_pending) return;
+  const p = await getProduct(seat.product_id, db);
+  if (!p) return;
+  const pay = Number(seat.reward_pending);
+  const clearsOn = await creditReward(db, seat, p, pay, pay < seat.reward_cents ? Math.round((pay / seat.reward_cents) * 100) : 100, now);
+  await db.run('UPDATE seats SET reward_pending = 0 WHERE id = ?', [seatId]);
+  await notify(seat.judge_id, `The client paid the balance at ${p.name}. ${(pay / 100).toFixed(2)} USD is in clearing and becomes payable on ${clearsOn.slice(0, 10)}.`, `/seat/${seatId}`, db);
+}
+
 /**
  * Approves a seat: XP for the judge and, on funded tables, a reward that enters clearing.
  * `percent` < 100 is used for mediated partial payments. Idempotent via unique keys.
@@ -223,14 +256,18 @@ export async function approveSeat(db: Db, seat: SeatRow, actorId: string | null,
   if (seat.via_spin && xp > 0) await awardXp(db, seat.judge_id, seat.role, 'spin', XP.spinBonus, seat.id, now);
   const pay = Math.round((seat.reward_cents * Math.min(100, Math.max(0, percent))) / 100);
   let clearsOn: string | null = null;
+  let pending = false;
   if (pay > 0 && p.funded_at) {
-    const days = await clearingDaysFor(seat.judge_id, p.owner_id, now, db);
-    clearsOn = nowIso(new Date(now.getTime() + days * 86_400_000));
-    await db.run(
-      `INSERT INTO ledger_entries (id, user_id, kind, amount_cents, seat_id, memo, created_at, available_at) VALUES (?, ?, 'reward', ?, ?, ?, ?, ?)
-       ON CONFLICT (seat_id, kind) DO NOTHING`,
-      [randomId(), seat.judge_id, pay, seat.id, `${ROLES[seat.role].name} seat · ${p.name}${percent < 100 ? ` (${percent}% by mediation)` : ''}`, nowIso(now), clearsOn],
-    );
+    // The reward is credited only when the money received so far covers it. With a deposit, approvals beyond it wait
+    // (reward_pending) until the client pays the balance; releasePendingRewards() credits them then.
+    const covered = coveredRewards(Number(p.paid_cents ?? 0), Number(p.budget_cents) || p.reward_pool_cents + p.fee_cents, p.reward_pool_cents);
+    if ((await committedRewards(db, p.id)) + pay <= covered) {
+      clearsOn = await creditReward(db, seat, p, pay, percent, now);
+    } else {
+      pending = true;
+      await db.run('UPDATE seats SET reward_pending = ? WHERE id = ?', [pay, seat.id]);
+      await notify(p.owner_id, `You approved a take at ${p.name}. Pay the remaining balance so the reward reaches the reviewer.`, `/p/${p.slug}#pay`, db);
+    }
   }
   // Rewards the creator no longer owes (a partial payment) go back to them as credit.
   if (p.funded_at && seat.reward_cents > pay) {
@@ -241,7 +278,9 @@ export async function approveSeat(db: Db, seat: SeatRow, actorId: string | null,
     );
   }
   const earnedBadge = await maybeAwardBadge(seat.judge_id, seat.role, now, db);
-  const paid = pay > 0 && p.funded_at ? ` ${(pay / 100).toFixed(2)} USD is in clearing and becomes payable on ${(clearsOn ?? '').slice(0, 10)}.` : '';
+  const paid = pending
+    ? ` ${(pay / 100).toFixed(2)} USD is reserved for you and is credited as soon as the client pays the balance.`
+    : pay > 0 && p.funded_at ? ` ${(pay / 100).toFixed(2)} USD is in clearing and becomes payable on ${(clearsOn ?? '').slice(0, 10)}.` : '';
   await notify(seat.judge_id, `Your take on ${p.name} was approved.${paid}`, `/seat/${seat.id}`, db);
   if (earnedBadge) await notify(seat.judge_id, `You earned the ${ROLES[seat.role].name} badge. Seats above $${(5000 / 100).toFixed(0)} in this role are now open to you.`, '/earnings', db);
   await audit('take.approved', actorId, { seatId: seat.id, productId: p.id, rewardCents: pay }, db);

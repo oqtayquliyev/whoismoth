@@ -22,7 +22,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   return (
     <div className="wrap wrap-narrow section page-cols">
       <h1 className="h2 span-all">Settings</h1>
-      {welcome ? <p className="notice notice-ember span-all">Welcome to WHOISMOTH. Tell people which seats you are good at, then spin for your first one.</p> : null}
+      {welcome ? <p className="notice notice-ember span-all">Welcome to WHOISMOTH.</p> : null}
 
       <ActionForm action={profileAction} className="card stack">
         <h2 className="h3">Profile</h2>
@@ -51,9 +51,14 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           </div>
         </fieldset>
         <label className="field">
-          <span className="label">Portfolio or LinkedIn (optional)</span>
+          <span className="label">Portfolio (optional)</span>
           <input className="input" name="portfolioUrl" defaultValue={p.portfolio_url ?? ''} maxLength={300} />
         </label>
+        <p className="small">
+          <a className="link" href="/pro/setup">
+            {p.linkedin_url ? 'Edit your professional profile (LinkedIn, headline, experience)' : 'Work as a professional: add your LinkedIn and experience'}
+          </a>
+        </p>
         <div className="card card-mist small stack" style={{ ['--gap' as string]: '4px' }}>
           <p className="strong">Your level: {trust.label}</p>
           <p className="muted">{LEVELS[trust.level].blurb} You can hold {trust.limits.maxHolds} seats at once; money clears in {trust.limits.clearingDays} days.</p>

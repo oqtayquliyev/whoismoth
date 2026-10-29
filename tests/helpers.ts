@@ -1,7 +1,7 @@
-import { useTestDb } from '../src/lib/db.ts';
+import { useTestDb, getDb } from '../src/lib/db.ts';
 import { readEnv, setEnvForTests, type AppEnv } from '../src/lib/env.ts';
 import { registerWithEmail, verifyEmail } from '../src/lib/auth.ts';
-import { createTable, type TableInput } from '../src/lib/tables.ts';
+import { createTable as createTableRaw, type TableInput } from '../src/lib/tables.ts';
 import { DEFAULT_TABLE } from '../src/lib/roles.ts';
 
 process.env.APP_SECRET = 'test-secret-test-secret-test-secret-0123';
@@ -54,10 +54,18 @@ export function tableInput(over: Partial<TableInput> = {}, rewards: number[] = [
   };
 }
 
+/** Every table is paid now. Without explicit rewards the table is also funded in full, so it opens straight away. */
 export async function makeTable(ownerId: string, e: AppEnv, rewards?: number[]) {
   const r = await createTable(ownerId, tableInput({}, rewards), e, true);
   if (!r.ok) throw new Error(r.error);
   return r;
+}
+
+/** Marks a table's whole budget as paid, as a confirmed Gumroad sale would. */
+export async function fundForTests(productId: string, cents?: number) {
+  const db = await getDb();
+  const p = await db.get<{ budget_cents: number }>('SELECT budget_cents FROM products WHERE id = ?', [productId]);
+  await db.run("UPDATE products SET paid_cents = ?, status = CASE WHEN status = 'awaiting_funding' THEN 'open' ELSE status END, funded_at = COALESCE(funded_at, ?) WHERE id = ?", [cents ?? p!.budget_cents, new Date().toISOString(), productId]);
 }
 
 export function stubFetch(route: (url: string, init?: RequestInit) => [number, unknown]) {
@@ -109,4 +117,17 @@ export function makePng(w = 32, h = 32, text?: string): Uint8Array {
   if (text) parts.push(chunk('tEXt', Buffer.from(`Comment\0${text}`, 'latin1')));
   parts.push(chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0)));
   return new Uint8Array(Buffer.concat(parts));
+}
+
+/**
+ * Older tests were written when seats could be free. Every seat is paid now ($25 minimum budget), so a $0 seat in a
+ * test becomes a $6 seat, and a table whose seats were all free is funded right away (as a free table used to open).
+ */
+export const LEGACY_FREE_SEAT_CENTS = 600;
+export async function createTable(ownerId: string, input: TableInput, e: AppEnv, _paidAllowed = true, now = new Date()) {
+  const seats = Array.isArray(input.seats) ? input.seats : [];
+  const wasFree = seats.every((s) => !Number(s.rewardCents ?? 0));
+  const r = await createTableRaw(ownerId, { ...input, seats: seats.map((s) => ({ ...s, rewardCents: Number(s.rewardCents ?? 0) || LEGACY_FREE_SEAT_CENTS })) }, e, true, now);
+  if (r.ok && wasFree) await fundForTests(r.id);
+  return r;
 }

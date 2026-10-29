@@ -1,4 +1,4 @@
-// Inside a store: a warm, tall room; a round table with five chairs; the client; a main project board; five role boards
+// Inside a store: a warm, tall room; a round table with a chair per seat (3 to 5, more if allowed); the client; a main project board; five role boards
 // (who is hired and how their tasks stand, or "looking for" if the seat is open); a task board and the company logo in 3D.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -519,7 +519,8 @@ export function buildInterior(initial: CityStore): Interior {
 
   const spots: SeatSpot[] = [];
   const chairMat = std('#d9b48a', 0.7);
-  const SLOTS = 6; // five seats and the client's own chair
+  const seatsShown = Math.min(store.seats.length, 11);
+  const SLOTS = Math.max(6, seatsShown + 1); // every seat plus the client's own chair
   const slotAngle = (i: number) => Math.PI * 0.5 + (i / SLOTS) * Math.PI * 2 + Math.PI / SLOTS;
   const chairs: THREE.Group[] = [];
   const chairLocal: { x: number; z: number; dir: number }[] = [];
@@ -553,9 +554,9 @@ export function buildInterior(initial: CityStore): Interior {
     root.add(ring);
     talkRings.set(handle, ring);
   };
-  store.seats.slice(0, 5).forEach((seat, i) => {
+  store.seats.slice(0, seatsShown).forEach((seat, i) => {
     const ang = slotAngle(i);
-    const R = 2.5;
+    const R = SLOTS > 6 ? 2.5 + (SLOTS - 6) * 0.22 : 2.5;
     const x = Math.cos(ang) * R;
     const z = TZ + Math.sin(ang) * R;
     const dir = Math.atan2(-x, -(z - TZ));

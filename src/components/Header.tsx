@@ -28,8 +28,11 @@ export async function Header() {
           <input id="q" name="q" placeholder="Search tables" autoComplete="off" />
         </form>
         <nav className="nav" aria-label="Main">
-          <Link className="navlink hide-sm" href="/how-it-works">
-            How it works
+          <Link className="navlink hide-sm" href="/tables">
+            Tables
+          </Link>
+          <Link className="navlink hide-sm" href="/pros">
+            Find talent
           </Link>
           <Link className="nav-city hide-sm" href="/city">
             <IconCity size={17} />
@@ -81,6 +84,12 @@ export async function Header() {
                   <Link href="/spin" className="mobile-only">
                     Spin for a seat
                   </Link>
+                  <Link href="/tables" className="mobile-only">
+                    Tables
+                  </Link>
+                  <Link href="/pros" className="mobile-only">
+                    Find talent
+                  </Link>
                   <Link href="/how-it-works" className="mobile-only">
                     How it works
                   </Link>
@@ -93,7 +102,9 @@ export async function Header() {
                   <Link href={`/u/${user.handle}`}>Profile</Link>
                   <Link href="/earnings">Earnings</Link>
                   <Link href="/settings">Settings</Link>
+                  <Link href="/pro/setup">Professional profile</Link>
                   {admin ? <Link href="/admin">Admin</Link> : null}
+                  {admin ? <Link href="/admin/lab">Test lab</Link> : null}
                   <hr />
                   <form action={logoutAction}>
                     <button type="submit">Sign out</button>

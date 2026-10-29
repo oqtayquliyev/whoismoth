@@ -2,11 +2,12 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { Header } from '@/components/Header.tsx';
 import { Footer } from '@/components/Footer.tsx';
+import { LabBanner } from '@/components/LabBanner.tsx';
 import { Analytics } from '@vercel/analytics/next';
 
 export const metadata: Metadata = {
-  title: { default: 'WHOISMOTH · Five honest takes on your product', template: '%s · WHOISMOTH' },
-  description: 'Put your product on the table. Build a small team of five specialists, from a business analyst to a final QA, and get honest, structured takes from the people who sit down.',
+  title: { default: 'WHOISMOTH · A small team of specialists on your product', template: '%s · WHOISMOTH' },
+  description: 'Put your product on the table. Build a small team of 3 to 5 specialists, from a business analyst to a final QA, set one budget from $25, and pay only for work you approve.',
 };
 
 export const viewport: Viewport = { themeColor: '#ffffff', colorScheme: 'light' };
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <a className="skip" href="#main">
           Skip to content
         </a>
+        <LabBanner />
         <Header />
         <main id="main">{children}</main>
         <Footer />

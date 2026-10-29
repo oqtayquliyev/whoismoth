@@ -11,6 +11,8 @@ export default function Refunds() {
 
       <h2 className="h3">If you are a creator</h2>
       <ul>
+        <li><b>Nobody hired.</b> Until someone takes a seat you can cancel the table from its page. Everything you paid comes back: an admin refunds it to your original payment method.</li>
+        <li><b>Deposits.</b> Budgets above the deposit threshold are paid in two parts: a deposit that opens the table and the balance once the work is done. Rewards you approve beyond the deposit are released to the professionals when the balance is paid.</li>
         <li><b>Seats nobody fills.</b> When your deadline passes (after one automatic 3-day extension if the table had no takers), the money for empty seats returns to you as <b>platform credit</b>. Credit pays for your next table at once. You can also ask for a <b>cash refund</b> to your original payment method from the Earnings page; an admin processes it, usually within 5 business days.</li>
         <li><b>Rejected takes.</b> If a rejection is overturned on appeal, the take is paid. If you reject for a listed reason and it stands, the seat’s money returns to you as credit.</li>
         <li><b>Partial outcomes.</b> If an admin proposes a middle way and both sides accept, the reviewer gets the agreed percentage and the rest returns to you as credit.</li>

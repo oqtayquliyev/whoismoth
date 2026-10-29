@@ -1,10 +1,10 @@
-// Tables (products put up for review), their five seats, and upvotes.
+// Tables (products put up for review), their seats (3 to the admin's limit, 5 by default), and upvotes.
 // A "table" is a product; a "seat" is one reviewer slot with a role.
 import crypto from 'node:crypto';
 import { getDb, nowIso, type Db } from './db.ts';
 import { randomId } from './crypto.ts';
 import type { AppEnv } from './env.ts';
-import { ROLES, CATEGORIES, DEFAULT_MODE, SEATS_PER_TABLE, STAGES, defaultEvidence, inWorkingOrder, isEvidence, isMode, isRole, type EvidenceKey, type ModeKey, type RoleKey } from './roles.ts';
+import { ROLES, CATEGORIES, DEFAULT_MODE, STAGES, defaultEvidence, inWorkingOrder, isEvidence, isMode, isRole, type EvidenceKey, type ModeKey, type RoleKey } from './roles.ts';
 import { notify } from './notify.ts';
 import { audit } from './audit.ts';
 import { logEvent, resetSeatRecord, termsSnapshot, termsSummary } from './protocol.ts';
@@ -14,6 +14,8 @@ import { isHostVerified, proofHost } from './ownership.ts';
 import { linkProblem } from './links.ts';
 import { floorFor, dollars } from './pricing.ts';
 import { hasApproval, settleRequests } from './city/requests.ts';
+import { DEFAULT_MAX_SEATS, MIN_BUDGET_CENTS, MIN_SEATS, depositFor, splitBudget, balanceDue, type PricingRules } from './budget.ts';
+import { getPricing } from './settings.ts';
 
 export const HOLD_MS = 48 * 60 * 60_000;
 /** Bump when the private-table confidentiality terms change; reviewers accept the current version when they take a seat. */
@@ -57,6 +59,10 @@ export interface ProductRow {
   brand_color: string;
   approve_seats: number;
   room_limit: number;
+  budget_cents: number;
+  paid_cents: number;
+  deposit_cents: number;
+  is_test: number;
 }
 
 export interface SeatRow {
@@ -85,6 +91,7 @@ export interface SeatRow {
   approve_ext_at: string | null;
   hold_ms: number | null;
   first_seen_at: string | null;
+  reward_pending: number;
 }
 
 export interface SeatView extends SeatRow {
@@ -125,6 +132,8 @@ export interface TableInput {
   anonymous?: unknown;
   imageId?: unknown;
   workOrder?: unknown;
+  /** What the client pays in total, platform fee included. Without it the budget is the seats plus the fee on top. */
+  budgetCents?: unknown;
   seats: SeatInput[];
 }
 
@@ -156,8 +165,8 @@ export function feeFor(poolCents: number, e: AppEnv): number {
 
 export type CreateResult = { ok: true; id: string; slug: string; needsFunding: boolean } | { ok: false; error: string; field?: string };
 
-export function validateTable(input: TableInput, e: AppEnv, paidAllowed: boolean):
-  | { ok: true; value: Omit<ProductRow, 'id' | 'slug' | 'owner_id' | 'status' | 'funded_at' | 'deadline_at' | 'report_token' | 'upvote_count' | 'created_at' | 'image_id' | 'extended_at' | 'settled_at' | 'logo_id' | 'brand_color' | 'approve_seats' | 'room_limit'> & { imageId: string | null } & { deadlineDays: number; seats: { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string }[] } }
+export function validateTable(input: TableInput, e: AppEnv, _paidAllowed = true, maxSeats = DEFAULT_MAX_SEATS):
+  | { ok: true; value: Omit<ProductRow, 'id' | 'slug' | 'owner_id' | 'status' | 'funded_at' | 'deadline_at' | 'report_token' | 'upvote_count' | 'created_at' | 'image_id' | 'extended_at' | 'settled_at' | 'logo_id' | 'brand_color' | 'approve_seats' | 'room_limit' | 'paid_cents' | 'deposit_cents' | 'is_test'> & { imageId: string | null } & { deadlineDays: number; seats: { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string }[] } }
   | { ok: false; error: string; field?: string } {
   const name = text(input.name, 1, 60);
   if (!name) return { ok: false, field: 'name', error: 'Give the product a name (up to 60 characters).' };
@@ -186,14 +195,14 @@ export function validateTable(input: TableInput, e: AppEnv, paidAllowed: boolean
   const deadlineDays = Number(input.deadlineDays ?? 7);
   if (!Number.isInteger(deadlineDays) || deadlineDays < 3 || deadlineDays > 30) return { ok: false, field: 'deadlineDays', error: 'Pick a deadline between 3 and 30 days.' };
 
-  if (!Array.isArray(input.seats) || input.seats.length !== SEATS_PER_TABLE) return { ok: false, field: 'seats', error: 'A table has exactly five seats.' };
+  if (!Array.isArray(input.seats) || input.seats.length < MIN_SEATS || input.seats.length > maxSeats) return { ok: false, field: 'seats', error: `A table has ${MIN_SEATS} to ${maxSeats} seats.` };
   const seats: { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string }[] = [];
   for (const s of input.seats) {
     if (!isRole(s.role)) return { ok: false, field: 'seats', error: 'Pick a role for every seat.' };
     const r = Number(s.rewardCents ?? 0);
     if (!Number.isInteger(r) || r < 0) return { ok: false, field: 'seats', error: 'Rewards must be whole cents.' };
-    if (r > 0 && (r < e.rewards.minCents || r > e.rewards.maxCents)) {
-      return { ok: false, field: 'seats', error: `Paid seats must be between $${e.rewards.minCents / 100} and $${e.rewards.maxCents / 100}.` };
+    if (r < e.rewards.minCents || r > e.rewards.maxCents) {
+      return { ok: false, field: 'seats', error: `Every seat is paid: between $${e.rewards.minCents / 100} and $${(e.rewards.maxCents / 100).toLocaleString('en-US')}.` };
     }
     const mode = s.mode === undefined || s.mode === '' ? DEFAULT_MODE : s.mode;
     if (!isMode(mode)) return { ok: false, field: 'seats', error: 'Pick a contribution mode for every seat.' };
@@ -206,7 +215,20 @@ export function validateTable(input: TableInput, e: AppEnv, paidAllowed: boolean
   const ordered = inWorkingOrder(seats);
   seats.splice(0, seats.length, ...ordered);
   const pool = seats.reduce((a, s) => a + s.rewardCents, 0);
-  if (pool > 0 && !paidAllowed) return { ok: false, field: 'seats', error: 'Paid seats are not available yet. Set every reward to $0 to open a free table.' };
+  // The budget is what the client pays. Given explicitly, the fee comes out of it; otherwise it is added on top of the seats.
+  let budget: number;
+  let fee: number;
+  if (input.budgetCents !== undefined && input.budgetCents !== null && input.budgetCents !== '') {
+    budget = Number(input.budgetCents);
+    if (!Number.isInteger(budget) || budget < MIN_BUDGET_CENTS) return { ok: false, field: 'budget', error: `The minimum budget for a table is $${MIN_BUDGET_CENTS / 100}.` };
+    const split = splitBudget(budget, e.rewards.feePercent);
+    fee = split.feeCents;
+    if (pool !== split.poolCents) return { ok: false, field: 'seats', error: `The seats add up to $${(pool / 100).toFixed(2)} but the team gets $${(split.poolCents / 100).toFixed(2)} of your budget. Adjust the split.` };
+  } else {
+    fee = feeFor(pool, e);
+    budget = pool + fee;
+    if (budget < MIN_BUDGET_CENTS) return { ok: false, field: 'budget', error: `The minimum budget for a table is $${MIN_BUDGET_CENTS / 100}.` };
+  }
   if (testScope === '' && seats.some((s) => s.role === 'breaker')) {
     // Breakers must know what they may test.
     return { ok: false, field: 'testScope', error: 'You added a Security tester seat. Say what they are allowed to test.' };
@@ -231,7 +253,8 @@ export function validateTable(input: TableInput, e: AppEnv, paidAllowed: boolean
       work_order: input.workOrder === 'sequential' ? ('sequential' as const) : ('parallel' as const),
       imageId,
       reward_pool_cents: pool,
-      fee_cents: feeFor(pool, e),
+      fee_cents: fee,
+      budget_cents: budget,
       deadlineDays,
       seats,
     },
@@ -268,7 +291,7 @@ async function createGate(db: Db, ownerId: string, t: Validated, e: AppEnv, now:
     if (cap !== null && s.rewardCents > cap) return { ok: false, field: 'seats', error: `At the ${trust.label} level a seat can pay up to ${dollars(cap)}. Higher prices unlock as you complete work on the platform.` };
     const floor = floorFor(s.role, e.rewards.minHourlyCents);
     if (e.rewards.minHourlyCents > 0 && s.rewardCents < floor) {
-      return { ok: false, field: 'seats', error: `A ${ROLES[s.role].name} seat takes about ${ROLES[s.role].minutes} minutes, so it has to pay at least ${dollars(floor)} to be fair. Raise the price or make the seat free.` };
+      return { ok: false, field: 'seats', error: `A ${ROLES[s.role].name} seat takes about ${ROLES[s.role].minutes} minutes, so it has to pay at least ${dollars(floor)} to be fair. Raise the price.` };
     }
   }
   if (t.seats.some((s) => s.role === 'breaker')) {
@@ -277,10 +300,12 @@ async function createGate(db: Db, ownerId: string, t: Validated, e: AppEnv, now:
   return null;
 }
 
-export async function createTable(ownerId: string, input: TableInput, e: AppEnv, paidAllowed: boolean, now = new Date()): Promise<CreateResult> {
-  const v = validateTable(input, e, paidAllowed);
+export async function createTable(ownerId: string, input: TableInput, e: AppEnv, _paidAllowed = true, now = new Date(), opts: { isTest?: boolean; rules?: PricingRules } = {}): Promise<CreateResult> {
+  const rules = opts.rules ?? (await getPricing(e));
+  const v = validateTable(input, e, true, rules.maxSeats);
   if (!v.ok) return v;
   const t = v.value;
+  const deposit = depositFor(t.budget_cents, rules);
   return (await getDb()).tx(async (db) => {
     const gate = await createGate(db, ownerId, t, e, now);
     if (gate) return gate;
@@ -291,12 +316,12 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
     let slug = slugify(t.name);
     if (await db.get('SELECT 1 AS x FROM products WHERE slug = ?', [slug])) slug = `${slug}-${crypto.randomInt(100, 99999)}`;
     const id = randomId();
-    const needsFunding = t.reward_pool_cents > 0;
+    const needsFunding = true; // every table is paid: it opens once the first payment (full or deposit) is confirmed
     await db.run(
       `INSERT INTO products (id, slug, owner_id, name, tagline, url, description, category, audience, stage, question, instructions,
         competitors, test_scope, status, reward_pool_cents, fee_cents, deadline_at, report_token, created_at, updated_at,
-        visibility, anonymous, image_id, work_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        visibility, anonymous, image_id, work_order, budget_cents, deposit_cents, is_test)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         slug,
@@ -312,7 +337,7 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
         t.instructions,
         t.competitors,
         t.test_scope,
-        needsFunding ? 'awaiting_funding' : 'open',
+        'awaiting_funding',
         t.reward_pool_cents,
         t.fee_cents,
         nowIso(new Date(now.getTime() + t.deadlineDays * 86_400_000)),
@@ -323,6 +348,9 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
         t.anonymous,
         t.imageId,
         t.work_order,
+        t.budget_cents,
+        deposit,
+        opts.isTest ? 1 : 0,
       ],
     );
     if (t.imageId) await db.run('UPDATE uploads SET attached = 1 WHERE id = ?', [t.imageId]);
@@ -338,7 +366,7 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
         t.seats[i].criteria,
       ]);
     }
-    await audit('table.created', ownerId, { productId: id, poolCents: t.reward_pool_cents }, db);
+    await audit('table.created', ownerId, { productId: id, poolCents: t.reward_pool_cents, budgetCents: t.budget_cents, depositCents: deposit }, db);
     return { ok: true as const, id, slug, needsFunding };
   });
 }
@@ -393,7 +421,7 @@ export interface TableFilters {
   paidOnly?: boolean;
 }
 
-export async function listTables(opts: { status?: ProductStatus[]; ownerId?: string; limit?: number; sort?: 'top' | 'new'; category?: string; q?: string; includePrivate?: boolean; createdFrom?: string; createdBefore?: string } & TableFilters = {}): Promise<TableCard[]> {
+export async function listTables(opts: { status?: ProductStatus[]; ownerId?: string; limit?: number; sort?: 'top' | 'new'; category?: string; q?: string; includePrivate?: boolean; includeTest?: boolean; createdFrom?: string; createdBefore?: string } & TableFilters = {}): Promise<TableCard[]> {
   const db = await getDb();
   const where: string[] = [];
   const params: unknown[] = [];
@@ -406,6 +434,8 @@ export async function listTables(opts: { status?: ProductStatus[]; ownerId?: str
   }
   // Private tables are never listed publicly; owners see their own.
   if (!opts.ownerId && !opts.includePrivate) where.push("p.visibility = 'public'");
+  // Admin test-lab tables never show up in public lists.
+  if (!opts.ownerId && !opts.includeTest) where.push('p.is_test = 0');
   if (opts.createdFrom) {
     where.push('p.created_at >= ?');
     params.push(opts.createdFrom);
@@ -601,7 +631,7 @@ export async function spinCandidates(userId: string | null, role: RoleKey | null
     extra += ' AND p.id = ?';
     params.push(productId);
   }
-  extra += " AND p.visibility = 'public' AND s.skipped_at IS NULL";
+  extra += " AND p.visibility = 'public' AND p.is_test = 0 AND s.skipped_at IS NULL";
   // Only seats the person could actually claim: Security testers need a verified domain, and ordered tables open one step at a time.
   extra += " AND (s.role <> 'breaker' OR EXISTS (SELECT 1 FROM domain_proofs d WHERE d.user_id = p.owner_id AND d.verified_at IS NOT NULL))";
   extra += " AND (p.work_order <> 'sequential' OR NOT EXISTS (SELECT 1 FROM seats b WHERE b.product_id = p.id AND b.position < s.position AND b.skipped_at IS NULL AND b.status <> 'approved'))";
@@ -637,6 +667,7 @@ export async function duplicateInput(ownerId: string, productId: string): Promis
     competitors: p.competitors,
     testScope: p.test_scope,
     deadlineDays: 7,
+    budgetCents: p.budget_cents || undefined,
     visibility: p.visibility,
     anonymous: p.anonymous,
     workOrder: p.work_order,

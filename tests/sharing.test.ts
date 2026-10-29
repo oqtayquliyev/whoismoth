@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { freshDb, testEnv, makeUser, makeTable, tableInput } from './helpers.ts';
-import { createTable, seatsFor, getProduct, canViewProduct, maskSeats, claimSeat, listTables } from '../src/lib/tables.ts';
+import { freshDb, testEnv, makeUser, makeTable, tableInput, createTable } from './helpers.ts';
+import {seatsFor, getProduct, canViewProduct, maskSeats, claimSeat, listTables} from '../src/lib/tables.ts';
 import { saveUpload, sniffImage, MAX_UPLOAD_BYTES, MAX_UNATTACHED } from '../src/lib/uploads.ts';
 import { createInvite, revokeInvite, getInvite, acceptInvite, hasAcceptedInvite } from '../src/lib/invites.ts';
 import { completeOnboarding, afterAuthPath } from '../src/lib/onboarding.ts';
@@ -92,7 +92,8 @@ test('onboarding sends new people to pick roles once, then on their way', async 
   const u = await makeUser();
   const db = await getDb();
   await db.run("UPDATE users SET onboarded_at = NULL, skills = '' WHERE id = ?", [u]);
-  assert.equal(await afterAuthPath(u, '/i/abc'), '/welcome?next=%2Fi%2Fabc');
+  assert.equal(await afterAuthPath(u, '/i/abc'), '/i/abc', 'a specific destination wins');
+  assert.equal(await afterAuthPath(u, '/'), '/tables?start=1', 'new people land on the tables page with the popup');
   await completeOnboarding(u, ['designer', 'strategist', 'wizard', 'designer']);
   const row = await db.get<{ skills: string }>('SELECT skills FROM users WHERE id = ?', [u]);
   assert.equal(row?.skills, 'designer,strategist');

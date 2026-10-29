@@ -1,9 +1,10 @@
 // Landing page: tables that are on the table today, laid out like a launch list
-// (logo, name, tagline, tags, counters). Open a row to see the five seats and the takes.
+// (logo, name, tagline, tags, counters) with a small round table of the seats and what each pays. Open a row to see the seats and the takes.
 import { ROLES, ROLE_ORDER, inWorkingOrder, money, type RoleKey } from '@/lib/roles.ts';
 import { COUNTRY_OF } from '@/lib/people.ts';
 import Link from 'next/link';
 import { IconRoom } from './ui.tsx';
+import { MiniTable } from './MiniTable.tsx';
 import { ProductArt, type ArtKind } from './ProductArt.tsx';
 import { Portrait } from './Portrait.tsx';
 import { hasPhoto, productPhoto } from '@/lib/photos.ts';
@@ -71,7 +72,6 @@ export const JOBS: Job[] = [
       { role: 'copywriter', person: 'Ben Carter', cents: 2500, state: 'Approved', take: 'Email 3 asks for three things. Ask for one: connect the bank. Move the rest to email 4.' },
       { role: 'marketer', person: 'Amara Diallo', cents: 2000, state: 'Take submitted', take: 'Open rates will drop after email 2 because the send time is 3 a.m. for UK freelancers. Send at 8:10 local.' },
       { role: 'user', person: 'Jun Park', cents: 1500, state: 'Writing', take: '' },
-      { role: 'tester', person: 'Maya Fischer', cents: 1500, state: 'Open', take: '' },
     ],
   },
   {
@@ -99,9 +99,7 @@ export const JOBS: Job[] = [
     rows: [
       { role: 'copywriter', person: 'Lucas Meyer', cents: 2500, state: 'Approved', take: '“Greenery, delivered” says nothing. “A new plant every month, hard to kill” says what you get.' },
       { role: 'designer', person: 'Zoe Andersson', cents: 2500, state: 'Take submitted', take: 'Product photos are 4 different crops. Square them and the grid stops looking like a collage.' },
-      { role: 'marketer', person: 'Omar Haddad', cents: 2000, state: 'Writing', take: '' },
       { role: 'tester', person: 'Lena Fischer', cents: 3000, state: 'Open', take: '' },
-      { role: 'user', person: 'Tariq Aziz', cents: 1500, state: 'Open', take: '' },
     ],
   },
   {
@@ -149,7 +147,7 @@ export function Showcase({ filter }: { filter?: ShowFilter } = {}) {
   return (
     <section aria-label="Example tables" style={{ marginBottom: 40 }}>
       <p className="small muted" style={{ marginBottom: 14 }}>
-        Example tables: each card is one product and the five people it needs, in working order from plan to final review. Open a card to peek at the seats.
+        Example tables: each card is one product and the 3 to 5 people it needs, in working order from plan to final review. Open a card to peek at the seats.
       </p>
       <div className="pj-list">
         {jobs.map((j) => {
@@ -157,7 +155,7 @@ export function Showcase({ filter }: { filter?: ShowFilter } = {}) {
           const pool = job.rows.reduce((a, r) => a + r.cents, 0);
           const stepOf = (r: Row) => job.rows.indexOf(r) + 1;
           const openRows = job.rows.filter((r) => r.state === 'Open');
-          const taken = 5 - openRows.length;
+          const taken = job.rows.length - openRows.length;
           return (
             <details className="pj" key={job.id}>
               <summary className="pj-sum">
@@ -180,10 +178,11 @@ export function Showcase({ filter }: { filter?: ShowFilter } = {}) {
                   </p>
                 </div>
                 <div className="pj-money">
+                  <MiniTable seats={job.rows.map((r) => ({ role: r.role, cents: r.cents, open: r.state === 'Open' }))} total={pool} size={112} />
                   <b className="pj-price">{usd(pool)}</b>
                   <span className="pj-usd">USD in seats</span>
                   <span className="pj-seated">
-                    <IconRoom size={20} /> {taken} of 5 seated
+                    <IconRoom size={20} /> {taken} of {job.rows.length} seated
                   </span>
                 </div>
                 <div className="pj-needs">
@@ -197,7 +196,7 @@ export function Showcase({ filter }: { filter?: ShowFilter } = {}) {
                     </span>
                   ))}
                   <span className="pj-chev">
-                    <span className="when-closed">Show all 5 seats</span>
+                    <span className="when-closed">Show all {job.rows.length} seats</span>
                     <span className="when-open">Hide seats</span>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="m6 9 6 6 6-6" />

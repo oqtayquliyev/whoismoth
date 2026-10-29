@@ -48,7 +48,7 @@ export default async function ExamplePage({ params }: { params: Promise<{ id: st
       <div className="stack" style={{ ['--gap' as string]: '44px' }}>
         <section aria-labelledby="t">
           <h2 id="t" className="h2" style={{ marginBottom: 6 }}>The table</h2>
-          <p className="muted small" style={{ marginBottom: 8 }}>{open} of 5 seats open · {usd(pool)} in seats</p>
+          <p className="muted small" style={{ marginBottom: 8 }}>{open} of {job.rows.length} seats open · {usd(pool)} in seats</p>
           <RoundTableSvg
             seats={rows.map((r, i) => ({ id: `${job.id}-${i}`, role: r.role, open: r.state === 'Open', judgeName: r.state === 'Open' ? null : r.person, rewardCents: r.cents, person: r.state === 'Open' ? undefined : r.person, photo: hasPhoto(r.person) }))}
             rotation={18}

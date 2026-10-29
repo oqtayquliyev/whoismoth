@@ -1,0 +1,268 @@
+// Professionals and clients, Upwork style:
+//   * Professionals have a public profile (LinkedIn required, headline, experience, roles, track record) and are
+//     listed in the directory at /pros.
+//   * Clients stay private. Professionals see a short client card on a table (country, payment verified,
+//     tables posted, money spent), never a profile page.
+// Sign-up asks one or two questions; the rest is asked only when it is needed (taking a seat, posting a table).
+import { getDb, nowIso } from './db.ts';
+import { isRole, GOALS, type RoleKey } from './roles.ts';
+import { COUNTRIES } from './countries.ts';
+import type { Profile } from './users.ts';
+
+export const MAX_PRO_ROLES = 8;
+export const LANGUAGES = ['English', 'Spanish', 'French', 'German', 'Portuguese', 'Italian', 'Dutch', 'Turkish', 'Azerbaijani', 'Russian', 'Ukrainian', 'Polish', 'Arabic', 'Hindi', 'Urdu', 'Bengali', 'Chinese', 'Japanese', 'Korean', 'Indonesian', 'Swedish'] as const;
+
+/** A LinkedIn profile link (linkedin.com/in/<name>), normalised. */
+export function cleanLinkedIn(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  let s = v.trim();
+  if (!s) return null;
+  if (/^[a-z0-9-]{3,100}$/i.test(s)) s = `https://www.linkedin.com/in/${s}`;
+  if (!/^https?:\/\//i.test(s)) s = `https://${s}`;
+  try {
+    const u = new URL(s);
+    if (!/(^|\.)linkedin\.com$/i.test(u.hostname)) return null;
+    const m = u.pathname.match(/^\/in\/([A-Za-z0-9\-_%]{3,100})\/?$/);
+    if (!m) return null;
+    return `https://www.linkedin.com/in/${m[1]}`;
+  } catch {
+    return null;
+  }
+}
+
+export function isPro(p: Pick<Profile, 'account_type' | 'skills'>): boolean {
+  return p.account_type === 'pro' || p.skills.length > 0;
+}
+
+/** What a professional still has to fill in before taking a seat. */
+export function proGaps(p: Pick<Profile, 'linkedin_url' | 'headline' | 'country' | 'years_experience' | 'skills'>): string[] {
+  const gaps: string[] = [];
+  if (!p.linkedin_url) gaps.push('LinkedIn profile');
+  if (p.headline.trim().length < 10) gaps.push('headline');
+  if (!p.skills.length) gaps.push('roles');
+  if (!p.country) gaps.push('country');
+  if (p.years_experience === null || p.years_experience === undefined) gaps.push('years of experience');
+  return gaps;
+}
+
+// ---------- the choice after sign-up ----------
+
+export type Intent = { as: 'client'; goal?: unknown; company?: unknown } | { as: 'pro'; roles: unknown[]; linkedin: unknown };
+
+export async function chooseAccountType(userId: string, intent: Intent, now = new Date()): Promise<{ ok: true } | { ok: false; error: string; field?: string }> {
+  const db = await getDb();
+  if (intent.as === 'client') {
+    const goal = typeof intent.goal === 'string' && GOALS.some((g) => g.key === intent.goal) ? intent.goal : '';
+    const company = typeof intent.company === 'string' ? intent.company.trim().slice(0, 80) : '';
+    await db.run("UPDATE users SET account_type = 'client', client_goal = ?, company = ?, onboarded_at = COALESCE(onboarded_at, ?) WHERE id = ?", [goal, company, nowIso(now), userId]);
+    return { ok: true };
+  }
+  const roles = [...new Set(intent.roles.filter(isRole))].slice(0, MAX_PRO_ROLES);
+  if (!roles.length) return { ok: false, field: 'roles', error: 'Pick at least one role you work as.' };
+  const li = cleanLinkedIn(intent.linkedin);
+  if (!li) return { ok: false, field: 'linkedin', error: 'Paste your LinkedIn profile link (linkedin.com/in/your-name). Clients see it next to your name.' };
+  await db.run("UPDATE users SET account_type = 'pro', skills = ?, linkedin_url = ?, onboarded_at = COALESCE(onboarded_at, ?) WHERE id = ?", [roles.join(','), li, nowIso(now), userId]);
+  return { ok: true };
+}
+
+// ---------- the full professional profile (asked before the first seat) ----------
+
+export interface ProInput {
+  headline: unknown;
+  linkedin: unknown;
+  country: unknown;
+  years: unknown;
+  languages: unknown[];
+  rate: unknown;
+  roles: unknown[];
+  bio?: unknown;
+  portfolioUrl?: unknown;
+  available?: unknown;
+}
+
+export async function saveProProfile(userId: string, input: ProInput): Promise<{ ok: true } | { ok: false; error: string; field?: string }> {
+  const headline = typeof input.headline === 'string' ? input.headline.replace(/\s+/g, ' ').trim() : '';
+  if (headline.length < 10 || headline.length > 90) return { ok: false, field: 'headline', error: 'Write a headline of 10 to 90 characters, like “Product designer for B2B SaaS onboarding”.' };
+  const li = cleanLinkedIn(input.linkedin);
+  if (!li) return { ok: false, field: 'linkedin', error: 'Add your LinkedIn profile link (linkedin.com/in/your-name).' };
+  const country = typeof input.country === 'string' && COUNTRIES.some(([c]) => c === input.country) ? input.country : null;
+  if (!country) return { ok: false, field: 'country', error: 'Pick the country you work from.' };
+  const years = Number(input.years);
+  if (!Number.isInteger(years) || years < 0 || years > 60) return { ok: false, field: 'years', error: 'Years of experience: a whole number from 0 to 60.' };
+  const languages = [...new Set(input.languages.map(String).filter((l) => (LANGUAGES as readonly string[]).includes(l)))].slice(0, 6);
+  if (!languages.length) return { ok: false, field: 'languages', error: 'Pick at least one language you work in.' };
+  const rawRate = typeof input.rate === 'string' ? input.rate.trim() : '';
+  const rate = rawRate ? Math.round(Number(rawRate) * 100) : null;
+  if (rate !== null && (!Number.isFinite(rate) || rate < 300 || rate > 10_000_000)) return { ok: false, field: 'rate', error: 'Your usual seat price is $3 or more (or leave it empty).' };
+  const roles = [...new Set(input.roles.filter(isRole))].slice(0, MAX_PRO_ROLES);
+  if (!roles.length) return { ok: false, field: 'roles', error: 'Pick at least one role.' };
+  const db = await getDb();
+  const sets = ['account_type = ?', 'headline = ?', 'linkedin_url = ?', 'country = ?', 'years_experience = ?', 'languages = ?', 'rate_cents = ?', 'skills = ?'];
+  const vals: unknown[] = ['pro', headline, li, country, years, languages.join(','), rate, roles.join(',')];
+  if (input.bio !== undefined) {
+    sets.push('bio = ?');
+    vals.push(typeof input.bio === 'string' ? input.bio.trim().slice(0, 1200) : '');
+  }
+  if (input.available !== undefined) {
+    sets.push('available = ?');
+    vals.push(input.available === true || input.available === 'on' ? 1 : 0);
+  }
+  if (input.portfolioUrl !== undefined) {
+    const raw = typeof input.portfolioUrl === 'string' ? input.portfolioUrl.trim() : '';
+    let url: string | null = null;
+    if (raw) {
+      try {
+        const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+        if (!u.hostname.includes('.')) throw new Error('host');
+        url = u.toString();
+      } catch {
+        return { ok: false, field: 'portfolioUrl', error: 'The portfolio link is not a valid web address.' };
+      }
+    }
+    sets.push('portfolio_url = ?');
+    vals.push(url);
+  }
+  await db.run(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`, [...vals, userId]);
+  return { ok: true };
+}
+
+// ---------- directory ----------
+
+export interface ProCard {
+  id: string;
+  name: string;
+  handle: string;
+  headline: string;
+  linkedin_url: string;
+  country: string | null;
+  years_experience: number | null;
+  languages: string[];
+  rate_cents: number | null;
+  available: number;
+  skills: RoleKey[];
+  identity_verified: boolean;
+  approved: number;
+  decided: number;
+  successRate: number | null;
+  earnedCents: number;
+  avgQuality: number | null;
+  badges: RoleKey[];
+  created_at: string;
+}
+
+export type ProSort = 'best' | 'earned' | 'new' | 'rate_low';
+
+export async function listPros(opts: { q?: string; role?: RoleKey; country?: string; sort?: ProSort; limit?: number; includeTest?: boolean } = {}): Promise<ProCard[]> {
+  const db = await getDb();
+  const where = ["u.banned_at IS NULL", 'u.deleted_at IS NULL', "(u.account_type = 'pro' OR u.skills <> '')", "u.linkedin_url <> ''"];
+  const params: unknown[] = [];
+  if (!opts.includeTest) where.push('u.is_test = 0');
+  if (opts.role) {
+    where.push("(',' || u.skills || ',') LIKE ?");
+    params.push(`%,${opts.role},%`);
+  }
+  if (opts.country) {
+    where.push('u.country = ?');
+    params.push(opts.country);
+  }
+  if (opts.q) {
+    const like = `%${opts.q.toLowerCase().replace(/[%_]/g, '')}%`;
+    where.push('(LOWER(u.name) LIKE ? OR LOWER(u.headline) LIKE ? OR LOWER(u.bio) LIKE ? OR LOWER(u.skills) LIKE ?)');
+    params.push(like, like, like, like);
+  }
+  const rows = await db.all<{
+    id: string; name: string; handle: string; headline: string; linkedin_url: string; country: string | null; years_experience: number | null; languages: string; rate_cents: number | null;
+    available: number; skills: string; identity_verified_at: string | null; created_at: string; approved: number; decided: number; earned: number; q: number | null;
+  }>(
+    `SELECT u.id, u.name, u.handle, u.headline, u.linkedin_url, u.country, u.years_experience, u.languages, u.rate_cents, u.available, u.skills, u.identity_verified_at, u.created_at,
+       (SELECT COUNT(*) FROM seats s WHERE s.judge_id = u.id AND s.status = 'approved') AS approved,
+       (SELECT COUNT(*) FROM seats s WHERE s.judge_id = u.id AND s.status IN ('approved','rejected')) AS decided,
+       (SELECT COALESCE(SUM(l.amount_cents), 0) FROM ledger_entries l WHERE l.user_id = u.id AND l.kind IN ('reward','reversal')) AS earned,
+       (SELECT AVG((COALESCE(t.q_relevance,0) + COALESCE(t.q_specific,0) + COALESCE(t.q_actionable,0) + COALESCE(t.q_evidence,0)) / 4.0) FROM takes t WHERE t.judge_id = u.id AND t.q_relevance IS NOT NULL) AS q
+     FROM users u WHERE ${where.join(' AND ')} LIMIT 300`,
+    params,
+  );
+  const badgeRows = rows.length
+    ? await db.all<{ user_id: string; role: string }>(`SELECT user_id, role FROM role_badges WHERE user_id IN (${rows.map(() => '?').join(',')})`, rows.map((r) => r.id))
+    : [];
+  const cards: ProCard[] = rows.map((r) => {
+    const decided = Number(r.decided);
+    const approved = Number(r.approved);
+    return {
+      id: r.id,
+      name: r.name,
+      handle: r.handle,
+      headline: r.headline,
+      linkedin_url: r.linkedin_url,
+      country: r.country,
+      years_experience: r.years_experience === null ? null : Number(r.years_experience),
+      languages: (r.languages || '').split(',').filter(Boolean),
+      rate_cents: r.rate_cents === null ? null : Number(r.rate_cents),
+      available: Number(r.available),
+      skills: r.skills.split(',').filter(isRole),
+      identity_verified: Boolean(r.identity_verified_at),
+      approved,
+      decided,
+      successRate: decided ? approved / decided : null,
+      earnedCents: Number(r.earned),
+      avgQuality: r.q === null || r.q === undefined ? null : Number(r.q),
+      badges: badgeRows.filter((b) => b.user_id === r.id).map((b) => b.role).filter(isRole),
+      created_at: r.created_at,
+    };
+  });
+  const sort = opts.sort ?? 'best';
+  const score = (c: ProCard) => (c.successRate ?? 0.5) * 100 + Math.min(c.approved, 50) * 2 + (c.avgQuality ?? 0) * 4 + (c.identity_verified ? 10 : 0) + (c.available ? 5 : 0);
+  cards.sort((a, b) =>
+    sort === 'earned' ? b.earnedCents - a.earnedCents : sort === 'new' ? b.created_at.localeCompare(a.created_at) : sort === 'rate_low' ? (a.rate_cents ?? 9e15) - (b.rate_cents ?? 9e15) : score(b) - score(a),
+  );
+  return cards.slice(0, Math.min(opts.limit ?? 60, 200));
+}
+
+/** "Top rated" style label from the track record. */
+export function proLabel(c: Pick<ProCard, 'approved' | 'successRate' | 'identity_verified'>): string | null {
+  if (c.approved >= 25 && (c.successRate ?? 0) >= 0.9 && c.identity_verified) return 'Top rated plus';
+  if (c.approved >= 10 && (c.successRate ?? 0) >= 0.9) return 'Top rated';
+  if (c.approved >= 3 && (c.successRate ?? 0) >= 0.8) return 'Rising talent';
+  return null;
+}
+
+// ---------- the private client card ----------
+
+export interface ClientCard {
+  country: string | null;
+  paymentVerified: boolean;
+  tablesPosted: number;
+  spentCents: number;
+  hireRate: number | null;
+  memberSince: string;
+  firstName: string;
+}
+
+export async function clientCard(ownerId: string): Promise<ClientCard> {
+  const db = await getDb();
+  const u = await db.get<{ country: string | null; created_at: string; name: string }>('SELECT country, created_at, name FROM users WHERE id = ?', [ownerId]);
+  const t = await db.get<{ n: number; f: number }>("SELECT COUNT(*) AS n, SUM(CASE WHEN funded_at IS NOT NULL THEN 1 ELSE 0 END) AS f FROM products WHERE owner_id = ? AND status <> 'hidden'", [ownerId]);
+  const spent = await db.get<{ total: number }>(
+    "SELECT COALESCE(SUM(l.amount_cents), 0) AS total FROM ledger_entries l JOIN seats s ON s.id = l.seat_id JOIN products p ON p.id = s.product_id WHERE p.owner_id = ? AND l.kind IN ('reward','reversal')",
+    [ownerId],
+  );
+  const seats = await db.get<{ n: number; h: number }>(
+    "SELECT COUNT(*) AS n, SUM(CASE WHEN s.judge_id IS NOT NULL THEN 1 ELSE 0 END) AS h FROM seats s JOIN products p ON p.id = s.product_id WHERE p.owner_id = ? AND p.funded_at IS NOT NULL",
+    [ownerId],
+  );
+  const n = Number(seats?.n ?? 0);
+  return {
+    country: u?.country ?? null,
+    paymentVerified: Number(t?.f ?? 0) > 0,
+    tablesPosted: Number(t?.n ?? 0),
+    spentCents: Number(spent?.total ?? 0),
+    hireRate: n ? Number(seats?.h ?? 0) / n : null,
+    memberSince: u?.created_at ?? '',
+    firstName: (u?.name ?? 'Client').split(' ')[0],
+  };
+}
+
+export function countryName(code: string | null | undefined): string {
+  if (!code) return '';
+  return COUNTRIES.find(([c]) => c === code)?.[1] ?? code;
+}

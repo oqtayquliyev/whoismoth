@@ -12,13 +12,16 @@
 //   4. Only a confirmed, non-refunded, non-test sale for our product whose
 //      price covers the order amount marks the order paid and opens the table.
 //      A sale id can fund exactly one order (unique constraint).
-import { getDb, nowIso } from './db.ts';
+import { getDb, nowIso, type Db } from './db.ts';
 import { randomId, safeEqual, sha256 } from './crypto.ts';
 import type { AppEnv } from './env.ts';
 import { audit } from './audit.ts';
 import { voidTableRewards } from './settlement.ts';
 import { sendMatchAlerts } from './alerts.ts';
 import { notify } from './notify.ts';
+import { getPricing, allowedProductIds, paymentsReady } from './settings.ts';
+import { balanceDue, checkoutFor, coveredRewards } from './budget.ts';
+import { committedRewards, creditPendingReward } from './takes.ts';
 
 const API = 'https://api.gumroad.com/v2';
 export const REF_PARAM = 'whoismoth_ref';
@@ -35,7 +38,7 @@ export interface VerifiedSale {
 type VerifyResult = { ok: true; sale: VerifiedSale } | { ok: false; error: string; transient?: boolean };
 const truthy = (v: unknown) => v === true || v === 'true' || v === 1 || v === '1';
 
-export async function verifySale(saleId: string, e: AppEnv, fetchImpl: typeof fetch): Promise<VerifyResult> {
+export async function verifySale(saleId: string, e: AppEnv, fetchImpl: typeof fetch, opts: { productIds?: string[]; allowTest?: boolean } = {}): Promise<VerifyResult> {
   if (!e.gumroad.accessToken) return { ok: false, error: 'no_verification_method' };
   let res: Response;
   try {
@@ -56,51 +59,95 @@ export async function verifySale(saleId: string, e: AppEnv, fetchImpl: typeof fe
     test: truthy(s.test),
   };
   if (sale.saleId !== saleId) return { ok: false, error: 'sale_not_found' };
-  if (!e.gumroad.productId || sale.productId !== e.gumroad.productId) return { ok: false, error: 'product_mismatch' };
-  if (sale.test && !e.gumroad.allowTestPurchases) return { ok: false, error: 'test_purchase_rejected' };
+  const ids = opts.productIds ?? (e.gumroad.productId ? [e.gumroad.productId] : []);
+  if (!ids.includes(sale.productId)) return { ok: false, error: 'product_mismatch' };
+  if (sale.test && !e.gumroad.allowTestPurchases && !opts.allowTest) return { ok: false, error: 'test_purchase_rejected' };
   return { ok: true, sale };
 }
 
 // ---------- checkout ----------
+//
+// A table's budget is paid in one go, or (above the deposit threshold) as a deposit that opens the table and a balance
+// paid once the work is done. Each payment goes to the Gumroad product for exactly that amount when the admin set one up
+// (a fixed price tier), otherwise to the custom pay-what-you-want product (minimum $25) with the amount prefilled.
 
-export type FundStart = { ok: true; url: string; amountCents: number } | { ok: false; error: 'not_configured' | 'not_found' | 'not_owner' | 'already_funded' };
+export type FundKind = 'full' | 'deposit' | 'balance';
+export type FundStart =
+  | { ok: true; url: string; amountCents: number; kind: FundKind; fixed: boolean }
+  | { ok: false; error: 'not_configured' | 'not_found' | 'not_owner' | 'already_funded' | 'nothing_due' | 'no_product_for_amount' };
 
-export async function startFunding(productId: string, userId: string, e: AppEnv, now = new Date()): Promise<FundStart> {
-  if (!e.gumroad.productUrl || !e.gumroad.productId || !e.gumroad.webhookToken || !e.gumroad.accessToken) return { ok: false, error: 'not_configured' };
+/** What the client owes next: the deposit or the full budget before the table opens, the balance after. */
+export function nextPayment(p: { status: string; budget_cents: number; paid_cents: number; deposit_cents: number; reward_pool_cents: number; fee_cents: number }): { kind: FundKind; amountCents: number } | null {
+  const budget = Number(p.budget_cents) || Number(p.reward_pool_cents) + Number(p.fee_cents);
+  const paid = Number(p.paid_cents) || 0;
+  if (p.status === 'awaiting_funding' && paid === 0) {
+    const dep = Number(p.deposit_cents) || 0;
+    return dep > 0 && dep < budget ? { kind: 'deposit', amountCents: dep } : { kind: 'full', amountCents: budget };
+  }
+  const due = balanceDue(budget, paid);
+  return due > 0 ? { kind: 'balance', amountCents: due } : null;
+}
+
+export async function startFunding(productId: string, userId: string, e: AppEnv, now = new Date(), opts: { isAdmin?: boolean } = {}): Promise<FundStart> {
+  const rules = await getPricing(e);
+  if (!paymentsReady(rules, e)) return { ok: false, error: 'not_configured' };
   const db = await getDb();
-  const p = await db.get<{ owner_id: string; status: string; reward_pool_cents: number; fee_cents: number }>(
-    'SELECT owner_id, status, reward_pool_cents, fee_cents FROM products WHERE id = ?',
+  const p = await db.get<{ owner_id: string; status: string; reward_pool_cents: number; fee_cents: number; budget_cents: number; paid_cents: number; deposit_cents: number }>(
+    'SELECT owner_id, status, reward_pool_cents, fee_cents, budget_cents, paid_cents, deposit_cents FROM products WHERE id = ?',
     [productId],
   );
   if (!p) return { ok: false, error: 'not_found' };
   if (p.owner_id !== userId) return { ok: false, error: 'not_owner' };
-  if (p.status !== 'awaiting_funding') return { ok: false, error: 'already_funded' };
-  const amountCents = Number(p.reward_pool_cents) + Number(p.fee_cents);
+  if (p.status !== 'awaiting_funding' && p.status !== 'open' && p.status !== 'closed') return { ok: false, error: 'already_funded' };
+  const next = nextPayment(p);
+  if (!next) return { ok: false, error: p.status === 'awaiting_funding' ? 'already_funded' : 'nothing_due' };
+  const checkout = checkoutFor(next.amountCents, rules);
+  if (!checkout) return { ok: false, error: 'no_product_for_amount' };
   const ref = randomId(18);
-  await db.run("INSERT INTO orders (id, product_id, ref, amount_cents, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)", [
-    randomId(),
-    productId,
-    ref,
-    amountCents,
-    nowIso(now),
-  ]);
-  const url = new URL(e.gumroad.productUrl);
+  const allowTest = Boolean(opts.isAdmin && rules.adminTestPurchases);
+  await db.run(
+    "INSERT INTO orders (id, product_id, ref, amount_cents, status, created_at, kind, gumroad_product_id, allow_test, created_by) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)",
+    [randomId(), productId, ref, next.amountCents, nowIso(now), next.kind, checkout.productId, allowTest ? 1 : 0, userId],
+  );
+  const url = new URL(checkout.url);
   url.searchParams.set(REF_PARAM, ref);
   url.searchParams.set('wanted', 'true');
-  // Pre-fills pay-what-you-want amounts where Gumroad supports it. The amount is
-  // also shown on our page; the server checks the paid price either way.
-  url.searchParams.set('price', (amountCents / 100).toFixed(2));
-  return { ok: true, url: url.toString(), amountCents };
+  // A fixed tier already has the right price. For the custom product, prefill the amount where Gumroad supports it;
+  // the amount is also shown on our page, and the server checks the paid price either way.
+  if (!checkout.fixed) url.searchParams.set('price', (next.amountCents / 100).toFixed(2));
+  return { ok: true, url: url.toString(), amountCents: next.amountCents, kind: next.kind, fixed: checkout.fixed };
 }
 
 // ---------- fulfilment ----------
 
 export type FulfilOutcome = 'funded' | 'already_funded' | 'sale_bound_elsewhere' | 'underpaid' | 'unknown_reference';
 
-export async function fulfilOrder(ref: string, sale: VerifiedSale, now = new Date()): Promise<FulfilOutcome> {
+/** Rewards approved while the money did not cover them yet are credited once a later payment does. */
+export async function releasePendingRewards(db: Db, productId: string, now = new Date()): Promise<number> {
+  const p = await db.get<{ paid_cents: number; budget_cents: number; reward_pool_cents: number; fee_cents: number; name: string }>(
+    'SELECT paid_cents, budget_cents, reward_pool_cents, fee_cents, name FROM products WHERE id = ?',
+    [productId],
+  );
+  if (!p) return 0;
+  const covered = coveredRewards(Number(p.paid_cents), Number(p.budget_cents) || Number(p.reward_pool_cents) + Number(p.fee_cents), Number(p.reward_pool_cents));
+  const pending = await db.all<{ id: string; reward_pending: number }>(
+    "SELECT id, reward_pending FROM seats WHERE product_id = ? AND status = 'approved' AND reward_pending > 0 ORDER BY decided_at, position",
+    [productId],
+  );
+  let released = 0;
+  for (const s of pending) {
+    const committed = await committedRewards(db, productId);
+    if (committed + Number(s.reward_pending) > covered) break;
+    await creditPendingReward(db, s.id, now);
+    released++;
+  }
+  return released;
+}
+
+export async function fulfilOrder(ref: string, sale: VerifiedSale, now = new Date(), method = 'sales_api'): Promise<FulfilOutcome> {
   return (await getDb()).tx(async (db) => {
-    const order = await db.get<{ id: string; product_id: string; amount_cents: number; status: string; external_sale_id: string | null }>(
-      'SELECT id, product_id, amount_cents, status, external_sale_id FROM orders WHERE ref = ?',
+    const order = await db.get<{ id: string; product_id: string; amount_cents: number; status: string; external_sale_id: string | null; kind: string }>(
+      'SELECT id, product_id, amount_cents, status, external_sale_id, kind FROM orders WHERE ref = ?',
       [ref],
     );
     if (!order) return 'unknown_reference';
@@ -109,19 +156,53 @@ export async function fulfilOrder(ref: string, sale: VerifiedSale, now = new Dat
     if (order.status === 'paid') return 'already_funded';
     if (sale.priceCents < Number(order.amount_cents)) return 'underpaid';
     const changed = await db.run(
-      "UPDATE orders SET status = 'paid', external_sale_id = ?, verification_method = 'sales_api', is_test = ?, paid_at = ? WHERE id = ? AND status = 'pending'",
-      [sale.saleId, sale.test ? 1 : 0, nowIso(now), order.id],
+      "UPDATE orders SET status = 'paid', external_sale_id = ?, verification_method = ?, is_test = ?, paid_at = ? WHERE id = ? AND status = 'pending'",
+      [sale.saleId, method, sale.test ? 1 : 0, nowIso(now), order.id],
     );
     if (changed === 0) return 'already_funded';
+    await db.run('UPDATE products SET paid_cents = paid_cents + ?, updated_at = ? WHERE id = ?', [Number(order.amount_cents), nowIso(now), order.product_id]);
     const opened = await db.run(
       "UPDATE products SET status = 'open', funded_at = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_funding'",
       [nowIso(now), nowIso(now), order.product_id],
     );
-    const p = await db.get<{ owner_id: string; slug: string; name: string }>('SELECT owner_id, slug, name FROM products WHERE id = ?', [order.product_id]);
-    if (p && opened) await notify(p.owner_id, `Payment confirmed. ${p.name} is open and paid seats can be claimed.`, `/p/${p.slug}`, db);
-    await audit('payment.funded', null, { productId: order.product_id, orderId: order.id, amountCents: sale.priceCents, test: sale.test }, db);
+    const released = await releasePendingRewards(db, order.product_id, now);
+    const p = await db.get<{ owner_id: string; slug: string; name: string; budget_cents: number; paid_cents: number }>('SELECT owner_id, slug, name, budget_cents, paid_cents FROM products WHERE id = ?', [order.product_id]);
+    if (p) {
+      const due = balanceDue(Number(p.budget_cents), Number(p.paid_cents));
+      const amount = (Number(order.amount_cents) / 100).toFixed(2);
+      const text = opened
+        ? `Payment of ${amount} USD confirmed. ${p.name} is open and its seats can be claimed.${due ? ` The balance of ${(due / 100).toFixed(2)} USD is due once the work is done.` : ''}`
+        : `Payment of ${amount} USD confirmed for ${p.name}.${released ? ` ${released} approved reward${released === 1 ? ' was' : 's were'} released to the team.` : ''}${due ? ` ${(due / 100).toFixed(2)} USD is still due.` : ' The table is fully paid.'}`;
+      await notify(p.owner_id, text, `/p/${p.slug}`, db);
+    }
+    await audit('payment.funded', null, { productId: order.product_id, orderId: order.id, kind: order.kind, amountCents: sale.priceCents, test: sale.test, method }, db);
     return 'funded';
   });
+}
+
+/**
+ * Admin test payment: marks the next payment of a table as paid without Gumroad. Only for tables an admin owns or
+ * sandbox (test lab) tables, so it can never open a real client's table for free.
+ */
+export async function simulatePayment(adminId: string, productId: string, now = new Date()): Promise<{ ok: true; kind: FundKind; amountCents: number } | { ok: false; error: string }> {
+  const db = await getDb();
+  const p = await db.get<{ owner_id: string; is_test: number; status: string; reward_pool_cents: number; fee_cents: number; budget_cents: number; paid_cents: number; deposit_cents: number; owner_email: string }>(
+    'SELECT p.owner_id, p.is_test, p.status, p.reward_pool_cents, p.fee_cents, p.budget_cents, p.paid_cents, p.deposit_cents, u.email AS owner_email FROM products p JOIN users u ON u.id = p.owner_id WHERE p.id = ?',
+    [productId],
+  );
+  if (!p) return { ok: false, error: 'Table not found.' };
+  if (p.owner_id !== adminId && !p.is_test) return { ok: false, error: 'Test payments work only on your own tables and on test-lab tables.' };
+  const next = nextPayment(p);
+  if (!next) return { ok: false, error: 'Nothing is due on this table.' };
+  const ref = randomId(18);
+  await db.run(
+    "INSERT INTO orders (id, product_id, ref, amount_cents, status, created_at, kind, allow_test, created_by) VALUES (?, ?, ?, ?, 'pending', ?, ?, 1, ?)",
+    [randomId(), productId, ref, next.amountCents, nowIso(now), next.kind, adminId],
+  );
+  const outcome = await fulfilOrder(ref, { saleId: `sim_${randomId(10)}`, productId: 'simulated', priceCents: next.amountCents, refunded: false, disputed: false, test: true }, now, 'admin_simulated');
+  if (outcome !== 'funded') return { ok: false, error: outcome.replace(/_/g, ' ') };
+  await audit('payment.simulated', adminId, { productId, kind: next.kind, amountCents: next.amountCents });
+  return { ok: true, kind: next.kind, amountCents: next.amountCents };
 }
 
 export async function markOrderRefunded(saleId: string): Promise<boolean> {
@@ -162,8 +243,12 @@ export async function handleGumroadPing(rawBody: string, providedToken: string |
     await finish('rejected', 'missing_sale_id');
     return { httpStatus: 200, outcome: 'rejected' };
   }
-  let v = await verifySale(saleId, e, fetchImpl);
-  if (v.ok && truthy(params.get('test')) && !e.gumroad.allowTestPurchases) v = { ok: false, error: 'test_purchase_rejected' };
+  // Orders an admin started accept Gumroad test purchases (the seller buying their own product), so the whole flow can be tried for real.
+  const pingRef = params.get(`url_params[${REF_PARAM}]`);
+  const testOk = pingRef && /^[A-Za-z0-9_-]{10,40}$/.test(pingRef) ? Boolean((await db.get<{ allow_test: number }>('SELECT allow_test FROM orders WHERE ref = ?', [pingRef]))?.allow_test) : false;
+  const rules = await getPricing(e, db);
+  let v = await verifySale(saleId, e, fetchImpl, { productIds: allowedProductIds(rules, e), allowTest: testOk });
+  if (v.ok && truthy(params.get('test')) && !e.gumroad.allowTestPurchases && !testOk) v = { ok: false, error: 'test_purchase_rejected' };
   if (!v.ok) {
     if (v.transient) {
       await db.run('DELETE FROM payment_events WHERE event_key = ?', [eventKey]); // let Gumroad retry

@@ -1,20 +1,27 @@
 import Link from 'next/link';
 import { adminStats } from '@/lib/admin.ts';
-import { env, paymentsConfigured, emailConfigured } from '@/lib/env.ts';
+import { env, emailConfigured } from '@/lib/env.ts';
+import { getPricing, paymentsReady } from '@/lib/settings.ts';
 import { money } from '@/lib/roles.ts';
 
 export default async function AdminHome() {
   const s = await adminStats();
   const e = env();
+  const rules = await getPricing(e);
   const checks: [string, boolean, string][] = [
     ['Google sign-in', Boolean(e.google), 'GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET'],
     ['Email (verification, resets)', emailConfigured(e), 'RESEND_API_KEY / EMAIL_FROM'],
-    ['Gumroad payments', paymentsConfigured(e), 'GUMROAD_PRODUCT_URL / _PRODUCT_ID / _WEBHOOK_SECRET / _ACCESS_TOKEN'],
+    ['Gumroad payments', paymentsReady(rules, e), `GUMROAD_WEBHOOK_SECRET / GUMROAD_ACCESS_TOKEN, plus ${rules.tiers.length} price tier(s)${rules.custom ? ' and a custom-amount product' : ''} (Admin → Pricing)`],
     ['Daily housekeeping cron', Boolean(process.env.CRON_SECRET), 'CRON_SECRET'],
   ];
   return (
     <div className="stack" style={{ ['--gap' as string]: '28px' }}>
-      <h1 className="h2">Overview</h1>
+      <div className="row spread row-wrap">
+        <h1 className="h2">Overview</h1>
+        <Link className="btn btn-ember btn-sm" href="/admin/lab">
+          Open the test lab
+        </Link>
+      </div>
       <div className="stats">
         <Stat n={s.users} label="Users" />
         <Stat n={s.openTables} label="Open tables" href="/admin/tables" />

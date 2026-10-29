@@ -81,6 +81,8 @@ export function migrateSqlite(raw: DatabaseSync, dir = path.join(process.cwd(), 
   raw.exec('CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
   const applied = new Set((raw.prepare('SELECT name FROM schema_migrations').all() as { name: string }[]).map((r) => r.name));
   const ran: string[] = [];
+  // Foreign keys are off while migrating (a table rebuild drops and renames tables), then checked and switched back on.
+  raw.exec('PRAGMA foreign_keys = OFF');
   for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     if (applied.has(file)) continue;
     raw.exec('BEGIN');
@@ -94,6 +96,9 @@ export function migrateSqlite(raw: DatabaseSync, dir = path.join(process.cwd(), 
     }
     ran.push(file);
   }
+  const broken = raw.prepare('PRAGMA foreign_key_check').all();
+  raw.exec('PRAGMA foreign_keys = ON');
+  if (broken.length) throw new Error(`Migration left ${broken.length} broken foreign key reference(s).`);
   return ran;
 }
 
