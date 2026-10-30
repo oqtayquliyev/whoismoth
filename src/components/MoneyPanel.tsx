@@ -4,9 +4,9 @@
 import { useState } from 'react';
 import { ROLES, type RoleKey } from '@/lib/roles.ts';
 import { fundAction, fundWithCreditAction } from '@/app/actions/tables.ts';
-import { adjustSplitAction, cancelTableAction, simulatePaymentAction } from '@/app/actions/market.ts';
+import { adjustSplitAction, cancelTableAction, simulatePaymentAction, payoneerStartAction, payoneerSentAction } from '@/app/actions/market.ts';
 import { ActionForm, SubmitButton } from './FormKit.tsx';
-import { splitBudget } from '@/lib/budget.ts';
+import { splitBudget, type FeeTier } from '@/lib/budget.ts';
 
 const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
@@ -26,6 +26,10 @@ export interface FundingInfo {
   canSimulate: boolean;
   isAdmin: boolean;
   pendingRewards: number;
+  payoneerEnabled: boolean;
+  payoneerUrl: string | null;
+  payoneerBlocked: string | null;
+  payoneerClaim: { code: string; amount_cents: number; pay_url: string | null } | null;
 }
 
 export function FundingPanel({ f }: { f: FundingInfo }) {
@@ -34,17 +38,17 @@ export function FundingPanel({ f }: { f: FundingInfo }) {
   return (
     <div className="stack money" id="pay" style={{ ['--gap' as string]: '10px' }}>
       <div className="small">
-        <div className="summary-row">
-          <span>Budget</span>
-          <b className="num">{usd(f.budget)}</b>
-        </div>
         <div className="summary-row muted">
-          <span>For the team</span>
+          <span>Budget for the team</span>
           <span className="num">{usd(f.pool)}</span>
         </div>
         <div className="summary-row muted">
-          <span>Platform fee ({f.feePercent}%)</span>
+          <span>Service fee ({f.feePercent}%)</span>
           <span className="num">{usd(f.fee)}</span>
+        </div>
+        <div className="summary-row">
+          <span>Total</span>
+          <b className="num">{usd(f.budget)}</b>
         </div>
         <div className="summary-row">
           <span>Paid so far</span>
@@ -68,14 +72,15 @@ export function FundingPanel({ f }: { f: FundingInfo }) {
       {f.pendingRewards > 0 ? <p className="notice notice-ember small">{usd(f.pendingRewards)} of approved rewards are waiting for your balance payment.</p> : null}
       {f.next ? (
         <>
-          {f.credit >= f.next.amountCents && f.next.kind !== 'deposit' ? (
+          {f.credit >= f.next.amountCents ? (
             <ActionForm action={fundWithCreditAction}>
               <input type="hidden" name="productId" value={f.productId} />
               <SubmitButton className="btn btn-block" pendingText="Paying…">
-                Pay {usd(due)} from credit ({usd(f.credit)} available)
+                Pay {usd(f.credit >= due ? due : f.next.amountCents)} from your balance ({usd(f.credit)} available)
               </SubmitButton>
             </ActionForm>
           ) : null}
+          {f.payoneerEnabled ? <PayoneerBox f={f} /> : null}
           {f.paymentsReady ? (
             <ActionForm action={fundAction}>
               <input type="hidden" name="productId" value={f.productId} />
@@ -90,7 +95,7 @@ export function FundingPanel({ f }: { f: FundingInfo }) {
                 {f.isAdmin ? ' Admin: buying with your own Gumroad account makes a test purchase, and it is accepted for this order.' : ''}
               </p>
             </ActionForm>
-          ) : (
+          ) : f.payoneerEnabled ? null : (
             <p className="notice notice-warn small">Payments are not set up on this server yet.{f.isAdmin ? ' Add Gumroad products in Admin → Pricing.' : ''}</p>
           )}
           {f.canSimulate ? (
@@ -109,6 +114,67 @@ export function FundingPanel({ f }: { f: FundingInfo }) {
   );
 }
 
+/** Pay by Payoneer link: get a code, pay with it in the description, an admin confirms. */
+function PayoneerBox({ f }: { f: FundingInfo }) {
+  const c = f.payoneerClaim && f.next && f.payoneerClaim.amount_cents === f.next.amountCents ? f.payoneerClaim : null;
+  const link = c?.pay_url ?? f.payoneerUrl;
+  if (f.payoneerBlocked) {
+    return (
+      <div className="card card-tight small payoneer">
+        <p className="strong">Business invoice (Payoneer)</p>
+        <p className="tiny muted">Payoneer payment links cannot be paid from {f.payoneerBlocked}. Use the card checkout, or contact us for a bank transfer.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="card card-tight small stack payoneer" style={{ ['--gap' as string]: '8px' }}>
+      <p className="strong">Business invoice (Payoneer)</p>
+      {c && !link ? (
+        <p className="tiny">
+          We are preparing your Payoneer invoice for <b>{usd(c.amount_cents)}</b> (<b className="code-pill">{c.code}</b>). You get a notification with the payment link, usually within a few hours.
+        </p>
+      ) : !c ? (
+        <ActionForm action={payoneerStartAction} className="stack">
+          <input type="hidden" name="productId" value={f.productId} />
+          <p className="tiny muted">For companies paying for these services. We send you a Payoneer payment request for the exact amount (card, bank transfer or Payoneer balance), usually within a few hours. Paying personally? Use the card checkout.</p>
+          <input className="input" name="company" maxLength={100} placeholder="Company or business name" aria-label="Company or business name" required />
+          <label className="check tiny">
+            <input type="checkbox" name="business" />
+            <span>I am paying on behalf of a business, for professional services</span>
+          </label>
+          <SubmitButton className="btn btn-sm btn-block" pendingText="…">
+            Get a business invoice for {usd(f.next!.amountCents)}
+          </SubmitButton>
+        </ActionForm>
+      ) : (
+        <>
+          <ol className="tiny" style={{ margin: 0, paddingLeft: 18 }}>
+            <li>
+              Open the Payoneer payment request and pay {c.pay_url ? <b>{usd(c.amount_cents)}</b> : <>exactly <b>{usd(c.amount_cents)}</b></>} (USD) as your business.
+            </li>
+            {c.pay_url ? null : (
+              <li>
+                Write <b className="code-pill">{c.code}</b> in the description or reference.
+              </li>
+            )}
+            <li>Come back and press “I have paid”.</li>
+          </ol>
+          <a className="btn btn-sm btn-ember btn-block" href={link!} target="_blank" rel="noopener noreferrer">
+            Pay {usd(c.amount_cents)} on Payoneer ↗
+          </a>
+          <ActionForm action={payoneerSentAction} className="stack" >
+            <input type="hidden" name="productId" value={f.productId} />
+            <input className="input" name="payer" maxLength={120} placeholder="Company name on the payment (helps us find it)" aria-label="Company name on the payment" />
+            <SubmitButton className="btn btn-sm btn-ink btn-block" pendingText="…">
+              I have paid
+            </SubmitButton>
+          </ActionForm>
+        </>
+      )}
+    </div>
+  );
+}
+
 export interface SplitSeat {
   id: string;
   role: RoleKey;
@@ -119,11 +185,11 @@ export interface SplitSeat {
 }
 
 /** Re-divide the budget between seats, or change the budget. Final seats are locked; accepted seats can only go up. */
-export function SplitEditor({ productId, budget, feePercent, minSeatCents, seats }: { productId: string; budget: number; feePercent: number; minSeatCents: number; seats: SplitSeat[] }) {
+export function SplitEditor({ productId, budget, feeTiers, minSeatCents, seats }: { productId: string; budget: number; feeTiers: FeeTier[]; minSeatCents: number; seats: SplitSeat[] }) {
   const [b, setB] = useState(String(budget / 100));
   const [vals, setVals] = useState<string[]>(seats.map((s) => String(s.cents / 100)));
   const budgetC = Math.round((Number(b) || 0) * 100);
-  const { poolCents } = splitBudget(budgetC, feePercent);
+  const { poolCents, totalCents, feePercent } = splitBudget(budgetC, feeTiers);
   const total = vals.reduce((a, v) => a + Math.round((Number(v) || 0) * 100), 0);
   const diff = poolCents - total;
   const evenly = () => {
@@ -145,10 +211,10 @@ export function SplitEditor({ productId, budget, feePercent, minSeatCents, seats
     <ActionForm action={adjustSplitAction} className="stack split">
       <input type="hidden" name="productId" value={productId} />
       <label className="field" style={{ margin: 0 }}>
-        <span className="label small">Budget ($, fee included)</span>
+        <span className="label small">Budget for the team ($)</span>
         <input className="input" name="budget" inputMode="decimal" value={b} onChange={(e) => setB(e.target.value.replace(/[^0-9.]/g, '').slice(0, 9))} />
         <span className="hint">
-          {usd(poolCents)} for the team. Raising it adds to what you pay later; lowering it returns any extra as credit.
+          You pay {usd(totalCents)} with the {feePercent}% service fee. Raising it adds to what you pay later; lowering it returns any extra as credit.
         </span>
       </label>
       {seats.map((s, i) => {

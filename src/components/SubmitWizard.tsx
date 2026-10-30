@@ -9,7 +9,7 @@ import { RoundTableSvg } from './RoundTable.tsx';
 import { RolePicker } from './RolePicker.tsx';
 import { shrinkImage } from './ImagePicker.tsx';
 import { floorFor } from '@/lib/pricing.ts';
-import { MIN_BUDGET_CENTS, MIN_SEATS, depositFor, evenSplit, splitBudget, type Tier } from '@/lib/budget.ts';
+import { MIN_BUDGET_CENTS, MIN_SEATS, depositFor, evenSplit, feesFor, splitBudget, type FeeTier, type Tier } from '@/lib/budget.ts';
 import { COUNTRIES } from '@/lib/countries.ts';
 
 const STEP_NAMES = ['Roles', 'Budget', 'Product', 'Review'];
@@ -60,7 +60,7 @@ export interface WizardRules {
   depositPercent: number;
 }
 
-export function SubmitWizard({ minCents, feePercent, minHourlyCents, rules, country, initial }: { minCents: number; feePercent: number; minHourlyCents: number; rules: WizardRules; country: string; initial?: WizardInitial }) {
+export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, country, initial }: { minCents: number; feeTiers: FeeTier[]; minHourlyCents: number; rules: WizardRules; country: string; initial?: WizardInitial }) {
   const SEATS = rules.maxSeats;
   const [step, setStep] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
@@ -72,7 +72,7 @@ export function SubmitWizard({ minCents, feePercent, minHourlyCents, rules, coun
     const ord = inWorkingOrder(initial.roles.map((role, i) => ({ role, cents: initial.cents[i] ?? 0 })));
     return Object.fromEntries(ord.map((s, i) => [`${s.role}-${i}`, s.cents ? String(s.cents / 100) : '']));
   });
-  const [budget, setBudget] = useState<number>(initial?.budgetCents ?? (initial ? Math.round(initial.cents.reduce((a, b) => a + b, 0) * (1 + feePercent / 100)) : 10000));
+  const [budget, setBudget] = useState<number>(initial?.budgetCents ?? (initial ? initial.cents.reduce((a, b) => a + b, 0) : 10000));
   const [custom, setCustom] = useState<string>(initial?.budgetCents && !rules.presets.includes(initial.budgetCents) ? String(initial.budgetCents / 100) : '');
   const [how, setHow] = useState<'link' | 'shot'>('link');
   const [shot, setShot] = useState<{ url: string; name: string } | null>(null);
@@ -90,13 +90,15 @@ export function SubmitWizard({ minCents, feePercent, minHourlyCents, rules, coun
   const keyOf = (i: number) => `${ordered[i]?.role}-${i}`;
   const cents = ordered.map((_, i) => Math.round((Number(dollars[keyOf(i)]) || 0) * 100));
   const seatSum = cents.reduce((a, b) => a + b, 0);
-  const { poolCents: pool, feeCents: fee } = splitBudget(budget, feePercent);
+  const { poolCents: pool, feeCents: fee, totalCents: total, feePercent } = splitBudget(budget, feeTiers);
+  const proFeePercent = feesFor(budget, feeTiers).proPct;
+  const cheaper = feeTiers.find((t) => t.fromCents > budget);
   const left = pool - seatSum;
-  const deposit = depositFor(budget, { depositAboveCents: rules.depositAboveCents, depositPercent: rules.depositPercent, tiers: rules.tiers, custom: rules.hasCustom ? { url: 'x', productId: 'x' } : null });
+  const deposit = depositFor(total, { depositAboveCents: rules.depositAboveCents, depositPercent: rules.depositPercent, tiers: rules.tiers, custom: rules.hasCustom ? { url: 'x', productId: 'x' } : null });
   const hasBreaker = roles.includes('breaker');
 
   const splitEvenly = (b = budget, list = ordered) => {
-    const parts = evenSplit(splitBudget(b, feePercent).poolCents, list.length);
+    const parts = evenSplit(b, list.length);
     setDollars(Object.fromEntries(list.map((s, i) => [`${s.role}-${i}`, String(parts[i] / 100)])));
   };
   const pickBudget = (c: number) => {
@@ -224,7 +226,7 @@ export function SubmitWizard({ minCents, feePercent, minHourlyCents, rules, coun
         <div className="stack" style={{ ['--gap' as string]: '16px' }}>
           <h2 className="h2">What is your budget?</h2>
           <p className="muted small">
-            One amount for the whole table, platform fee included. From {money(MIN_BUDGET_CENTS)}, no upper limit. You decide how it is shared, and can change it later.
+            What the team shares, from {money(MIN_BUDGET_CENTS)}, no upper limit. You decide how it is shared, and can change it later. A service fee is added at checkout: {feeTiers.map((t, i) => `${t.clientPct}%${i === 0 ? '' : ` from ${money(t.fromCents)}`}`).join(', ')}.
           </p>
           <div className="budget-grid" role="radiogroup" aria-label="Budget">
             {rules.presets.map((c) => (
@@ -253,12 +255,13 @@ export function SubmitWizard({ minCents, feePercent, minHourlyCents, rules, coun
           {custom && Math.round((Number(custom) || 0) * 100) < MIN_BUDGET_CENTS ? <p className="small" style={{ color: 'var(--bad, #c92a2a)' }}>The minimum is {money(MIN_BUDGET_CENTS)}.</p> : null}
 
           <div className="card card-mist small">
-            <div className="summary-row"><span>Budget</span><b className="num">{money(budget)}</b></div>
-            <div className="summary-row"><span>Platform fee ({feePercent}%)</span><span className="num">{money(fee)}</span></div>
-            <div className="summary-row"><span>For the team</span><b className="num">{money(pool)}</b></div>
+            <div className="summary-row"><span>Budget for the team</span><b className="num">{money(budget)}</b></div>
+            <div className="summary-row"><span>Service fee ({feePercent}%)</span><span className="num">{money(fee)}</span></div>
+            <div className="summary-row"><span>You pay</span><b className="num">{money(total)}</b></div>
+            {cheaper ? <p className="tiny muted" style={{ marginTop: 6 }}>From a {money(cheaper.fromCents)} budget the fee drops to {cheaper.clientPct}% (and professionals keep more).</p> : null}
             {deposit ? (
               <p className="notice notice-ember small" style={{ marginTop: 10 }}>
-                Big budget: you pay a {money(deposit)} deposit now to open the table, and the remaining {money(budget - deposit)} once the work is done.
+                Big budget: you pay a {money(deposit)} deposit now to open the table, and the remaining {money(total - deposit)} once the work is done.
               </p>
             ) : (
               <p className="tiny muted" style={{ marginTop: 8 }}>Paid once, up front. Nobody hired? You get it back.</p>
@@ -403,15 +406,15 @@ export function SubmitWizard({ minCents, feePercent, minHourlyCents, rules, coun
             <RoundTableSvg seats={ordered.map((s, i) => ({ id: `p${i}`, role: s.role, open: true, judgeName: null, rewardCents: cents[i] }))} rotation={0} lit={null} label="Preview of your table" centerTitle={d.name || 'Your table'} centerSub={money(pool)} moth={false} />
           </div>
           <div className="card small">
-            <div className="summary-row"><span>For the team</span><b className="num">{money(pool)}</b></div>
-            <div className="summary-row"><span>Platform fee ({feePercent}%)</span><b className="num">{money(fee)}</b></div>
-            <div className="summary-row"><span>Budget</span><b className="num">{money(budget)}</b></div>
+            <div className="summary-row"><span>Budget for the team</span><b className="num">{money(pool)}</b></div>
+            <div className="summary-row"><span>Service fee ({feePercent}%)</span><b className="num">{money(fee)}</b></div>
+            <div className="summary-row"><span>You pay</span><b className="num">{money(total)}</b></div>
             {deposit ? <div className="summary-row"><span>You pay now (deposit)</span><b className="num">{money(deposit)}</b></div> : null}
-            {deposit ? <div className="summary-row"><span>After the work is done</span><b className="num">{money(budget - deposit)}</b></div> : null}
+            {deposit ? <div className="summary-row"><span>After the work is done</span><b className="num">{money(total - deposit)}</b></div> : null}
             <div className="summary-row"><span>Takes arrive</span><span>within {d.deadlineDays} days, counted from payment</span></div>
           </div>
           <p className="notice notice-ember small">
-            Next you pay {money(deposit || budget)} through Gumroad. Seats open once the payment is confirmed. You can change the split later. Nobody hired by the deadline? Unfilled seats come back to you, and you can cancel for a full refund before anyone starts.
+            Next you pay {money(deposit || total)}. Professionals see their seat price; WhoIsMoth keeps {proFeePercent}% of what they earn. Seats open once the payment is confirmed. You can change the split later. Nobody hired by the deadline? Unfilled seats come back to you, and you can cancel for a full refund before anyone starts.
           </p>
           {d.visibility === 'private' ? <p className="notice small">After publishing, open your table and create an invite link for each seat.</p> : null}
           <label className="field">

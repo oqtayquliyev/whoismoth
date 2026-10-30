@@ -3300,3 +3300,24 @@ body:has(.city) .footer { display: none; }
   font-weight: 700;
   cursor: pointer;
 }
+.code-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--ember-soft);
+  color: var(--ember-ink);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+.payoneer {
+  border-color: #d9ccff;
+  background: #faf8ff;
+}
+.fee-table {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 160px));
+  gap: 6px 8px;
+}
+.fee-table .tier-row {
+  display: contents;
+}

@@ -2,7 +2,9 @@ import { getPricing, paymentsReady } from '@/lib/settings.ts';
 import { env } from '@/lib/env.ts';
 import { savePricingAction } from '@/app/actions/market.ts';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
-import { DEFAULT_PRESETS, HARD_MAX_SEATS, MIN_BUDGET_CENTS, MIN_SEATS } from '@/lib/budget.ts';
+import { DEFAULT_PRESETS, HARD_MAX_SEATS, MIN_BUDGET_CENTS, MIN_SEATS, feesFor } from '@/lib/budget.ts';
+
+const usdc = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 export const dynamic = 'force-dynamic';
 
@@ -52,7 +54,7 @@ export default async function AdminPricing() {
           <span className="tiny muted">Product ID</span>
           {rows.map((t, i) => (
             <div key={i} className="tier-row">
-              <input className="input" name="tierDollars" defaultValue={t.dollars} inputMode="numeric" placeholder="50" aria-label={`Tier ${i + 1} amount`} />
+              <input className="input" name="tierDollars" defaultValue={t.dollars} inputMode="numeric" placeholder="55" aria-label={`Tier ${i + 1} amount`} />
               <input className="input" name="tierUrl" defaultValue={t.url} placeholder="https://you.gumroad.com/l/table-50" aria-label={`Tier ${i + 1} link`} />
               <input className="input" name="tierProductId" defaultValue={t.productId} placeholder="AbC123==" aria-label={`Tier ${i + 1} product id`} />
             </div>
@@ -68,6 +70,33 @@ export default async function AdminPricing() {
           <input className="input" name="customProductId" defaultValue={r.custom?.productId ?? ''} placeholder="XyZ789==" aria-label="Custom product id" />
         </div>
         <h2 className="h3" style={{ marginTop: 18 }}>
+          Payoneer (confirmed by hand)
+        </h2>
+        <p className="small muted">
+          Business clients can ask for a Payoneer invoice. Your account gives single-use links, so you make one link per order with the exact amount (you get a notification), paste it in Admin → Payments, and confirm when it is
+          paid. Payoneer links are business-to-business only, and payers in your own country cannot pay them.
+        </p>
+        <label className="check">
+          <input type="checkbox" name="payoneerEnabled" defaultChecked={r.payoneerEnabled} />
+          <span>Offer business invoices through Payoneer</span>
+        </label>
+        <label className="field" style={{ width: 260 }}>
+          <span className="label small">Your Payoneer country (payers there are not offered Payoneer)</span>
+          <input className="input" name="payoneerHomeCountry" defaultValue={r.payoneerHomeCountry} maxLength={2} placeholder="AZ" />
+        </label>
+        <div className="card card-mist small stack" style={{ ['--gap' as string]: '4px' }}>
+          <p>
+            <b>Link name:</b> WhoIsMoth – Product review and QA services · WM-XXXXXX (the order code)
+          </p>
+          <p>
+            <b>Description:</b> Payment for product review, UX, development and QA services delivered by WhoIsMoth. For business clients. Order code: WM-XXXXXX.
+          </p>
+        </div>
+        <label className="field" style={{ margin: 0 }}>
+          <span className="label small">Reusable Payoneer link (optional, only if Payoneer makes your account eligible)</span>
+          <input className="input" name="payoneerUrl" defaultValue={r.payoneerUrl ?? ''} placeholder="Leave empty: one link per order" />
+        </label>
+        <h2 className="h3" style={{ marginTop: 18 }}>
           Deposits for big budgets
         </h2>
         <div className="row row-wrap" style={{ ['--gap' as string]: '12px' }}>
@@ -82,6 +111,57 @@ export default async function AdminPricing() {
             <span className="hint">A fixed tier close to this is used when there is one.</span>
           </label>
         </div>
+        <h2 className="h3" style={{ marginTop: 18 }}>
+          WhoIsMoth fees by budget
+        </h2>
+        <p className="small muted">The client pays their % on top of the team budget; each professional gives up their % of what they earn. Bigger budgets pay less. Leave a row empty to drop it; the first row starts at $0.</p>
+        <div className="fee-table">
+          <span className="tiny muted">Budgets from ($)</span>
+          <span className="tiny muted">Client fee (%)</span>
+          <span className="tiny muted">Professional fee (%)</span>
+          {[...r.feeTiers, ...Array.from({ length: Math.max(0, 5 - r.feeTiers.length) }, () => null)].map((t, i) => (
+            <div key={i} className="tier-row">
+              <input className="input" name="feeFrom" defaultValue={t ? String(t.fromCents / 100) : ''} inputMode="decimal" aria-label={`Fee tier ${i + 1} starts at`} />
+              <input className="input" name="feeClient" defaultValue={t ? String(t.clientPct) : ''} inputMode="decimal" aria-label={`Fee tier ${i + 1} client fee`} />
+              <input className="input" name="feePro" defaultValue={t ? String(t.proPct) : ''} inputMode="decimal" aria-label={`Fee tier ${i + 1} professional fee`} />
+            </div>
+          ))}
+        </div>
+        <div className="dt-wrap">
+          <table className="dt">
+            <thead>
+              <tr>
+                <th className="r">Budget</th>
+                <th className="r">Client pays</th>
+                <th className="r">Professionals get</th>
+                <th className="r">WhoIsMoth (before payment fees)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[2500, 5000, 10000, 25000, 50000, 100000, 500000].map((b) => {
+                const f = feesFor(b, r.feeTiers);
+                const fee = Math.round((b * f.clientPct) / 100);
+                const pro = Math.round((b * f.proPct) / 100);
+                return (
+                  <tr key={b}>
+                    <td className="r num">{usdc(b)}</td>
+                    <td className="r num">
+                      {usdc(b + fee)} <span className="tiny muted">(+{f.clientPct}%)</span>
+                    </td>
+                    <td className="r num">
+                      {usdc(b - pro)} <span className="tiny muted">(−{f.proPct}%)</span>
+                    </td>
+                    <td className="r num">{usdc(fee + pro)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="small muted">
+          Gumroad tier prices are what the client pays, so for budgets $25 / $50 / $100 / $150 / $250 / $500 make products at{' '}
+          {[2500, 5000, 10000, 15000, 25000, 50000].map((b) => usdc(b + Math.round((b * feesFor(b, r.feeTiers).clientPct) / 100))).join(' / ')}.
+        </p>
         <h2 className="h3" style={{ marginTop: 18 }}>
           Seats per table
         </h2>

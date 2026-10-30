@@ -35,7 +35,8 @@ function SeatTerms({ seat, funded }: { seat: TableSeat; funded: boolean }) {
         <b>Approved when:</b> {t.criteria || `you deliver this: ${r.deliverable}`}
       </p>
       <p>
-        <b>Reward:</b> {`${money(seat.rewardCents)} USD${funded ? '' : ' after funding'}`} · <b>Deadline:</b> {t.deadline.slice(0, 10)}
+        <b>Reward:</b> {`${money(seat.rewardCents)} USD${funded ? '' : ' after funding'}`}
+        {t.proFee ? ` (you receive ${money(seat.rewardCents - Math.round((seat.rewardCents * t.proFee) / 100))} after the ${t.proFee}% WhoIsMoth fee)` : ''} · <b>Deadline:</b> {t.deadline.slice(0, 10)}
       </p>
       <label className="check">
         <input type="checkbox" name="terms" required />

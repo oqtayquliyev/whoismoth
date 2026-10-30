@@ -27,7 +27,7 @@ test('every table is paid and waits for funding; 3 to 5 seats', async () => {
   const p = (await getProduct(paid.id))!;
   assert.equal(p.status, 'awaiting_funding');
   assert.equal(p.reward_pool_cents, 5000);
-  assert.equal(p.fee_cents, 500, '10% platform fee on top when no budget is given');
+  assert.equal(p.fee_cents, 500, '10% service fee on top');
   assert.equal(p.budget_cents, 5500);
   assert.equal((await seatIds(paid.id)).length, 5);
   const three = await createTableRaw(owner, tableInput({ name: 'Three', url: 'three.example.com', testScope: '', seats: (['analyst', 'designer', 'human'] as const).map((role) => ({ role, rewardCents: 1500 })) }), e);
@@ -56,7 +56,7 @@ test('table validation', async () => {
   assert.equal(await ok({ testScope: '' }), false, 'breaker seat needs a test scope');
   assert.equal(await ok({ seats: Array(5).fill({ role: 'human', rewardCents: 1000 }) }), true, 'duplicate roles allowed');
   // An explicit budget includes the fee, and the seats must add up to the team's share.
-  assert.equal(await ok({ budgetCents: 5000, seats: Array(3).fill({ role: 'human', rewardCents: 1500 }) }), true, '$50 budget: $45 split three ways');
+  assert.equal(await ok({ budgetCents: 4500, seats: Array(3).fill({ role: 'human', rewardCents: 1500 }) }), true, 'the seats add up to the budget');
   assert.equal(await ok({ budgetCents: 5000, seats: Array(3).fill({ role: 'human', rewardCents: 1000 }) }), false, 'split does not match the budget');
   assert.equal(await ok({ budgetCents: 2000, seats: Array(3).fill({ role: 'human', rewardCents: 600 }) }), false, 'budget below $25');
   // The admin can allow more than five seats.

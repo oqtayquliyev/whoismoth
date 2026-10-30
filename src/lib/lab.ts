@@ -141,7 +141,7 @@ export async function labCreateTable(adminId: string, input: LabCreate, e: AppEn
   const roles = inWorkingOrder(input.roles.filter(isRole).map((role) => ({ role }))).map((x) => x.role);
   if (roles.length < 3 || roles.length > rules.maxSeats) return { ok: false, error: `Pick 3 to ${rules.maxSeats} roles.` };
   if (!Number.isInteger(input.budgetCents) || input.budgetCents < MIN_BUDGET_CENTS) return { ok: false, error: 'The minimum budget is $25.' };
-  const { poolCents } = splitBudget(input.budgetCents, e.rewards.feePercent);
+  const { poolCents } = splitBudget(input.budgetCents, rules.feeTiers);
   const split = evenSplit(poolCents, roles.length);
   const owner = input.owner === 'me' ? adminId : clientId;
   const n = Math.floor(Math.random() * 900 + 100);
@@ -225,17 +225,18 @@ export async function labStep(adminId: string, productId: string, step: LabStep,
     message = `${n} take${n === 1 ? '' : 's'} approved.${Number(pending?.n ?? 0) ? ` ${pending!.n} reward(s), $${(Number(pending!.c) / 100).toFixed(2)}, wait for the balance.` : ''}${notes.length ? ` ${notes.join(' ')}` : ''}`;
   } else if (step === 'raise') {
     const add = opts.raiseCents ?? 5000;
-    const prod = await db.get<{ budget_cents: number }>('SELECT budget_cents FROM products WHERE id = ?', [productId]);
-    const budget = Number(prod!.budget_cents) + add;
-    const { poolCents } = splitBudget(budget, env().rewards.feePercent);
+    const prod = await db.get<{ reward_pool_cents: number }>('SELECT reward_pool_cents FROM products WHERE id = ?', [productId]);
+    const budget = Number(prod!.reward_pool_cents) + add;
+    const feePct = (await getPricing()).feeTiers;
+    const { poolCents } = splitBudget(budget, feePct);
     // Keep every seat as is and give the extra to the open (or still working) seats, evenly.
     const fixed = seats.filter((s) => s.status === 'approved' || s.status === 'rejected');
     const flexible = seats.filter((s) => !fixed.includes(s));
     const rest = poolCents - fixed.reduce((a, s) => a + s.reward_cents, 0);
     const base = flexible.reduce((a, s) => a + s.reward_cents, 0);
     const extra = evenSplit(rest - base, flexible.length);
-    const r = await adjustSplit(p.owner_id, productId, { budgetCents: budget, seats: [...fixed.map((s) => ({ seatId: s.id, cents: s.reward_cents })), ...flexible.map((s, i) => ({ seatId: s.id, cents: s.reward_cents + extra[i] }))] }, env().rewards.minCents, env().rewards.feePercent);
-    message = r.ok ? `Budget raised to $${(budget / 100).toFixed(2)}. Balance due: $${(r.dueCents / 100).toFixed(2)}.` : r.error;
+    const r = await adjustSplit(p.owner_id, productId, { budgetCents: budget, seats: [...fixed.map((s) => ({ seatId: s.id, cents: s.reward_cents })), ...flexible.map((s, i) => ({ seatId: s.id, cents: s.reward_cents + extra[i] }))] }, env().rewards.minCents, feePct);
+    message = r.ok ? `Team budget raised to $${(budget / 100).toFixed(2)}. Balance due: $${(r.dueCents / 100).toFixed(2)}.` : r.error;
     if (!r.ok) return { ok: false, message };
   } else if (step === 'settle') {
     await db.run('UPDATE products SET deadline_at = ?, extended_at = COALESCE(extended_at, ?) WHERE id = ?', [nowIso(new Date(Date.now() - 1000)), nowIso(), productId]);

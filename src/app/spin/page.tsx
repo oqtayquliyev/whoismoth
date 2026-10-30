@@ -4,6 +4,8 @@ import { currentUser } from '@/lib/session.ts';
 import { spinCandidates, seatsFor, getProduct, maskSeats } from '@/lib/tables.ts';
 import { ROLES, ROLE_KEYS, isRole } from '@/lib/roles.ts';
 import { claimSeatAction } from '@/app/actions/tables.ts';
+import { getPricing } from '@/lib/settings.ts';
+import { feesFor } from '@/lib/budget.ts';
 import { SpinRoulette, type SpinTable } from '@/components/TableSpinners.tsx';
 
 export const metadata: Metadata = { title: 'Spin for a seat' };
@@ -14,6 +16,7 @@ export default async function SpinPage({ searchParams }: { searchParams: Promise
   const role = isRole(roleParam) ? roleParam : null;
   const user = await currentUser();
   const candidates = await spinCandidates(user?.id ?? null, role);
+  const feeTiers = (await getPricing()).feeTiers;
   const byProduct = new Map<string, number[]>();
   // Seats are in working order (position 0 starts first). The bottle only points at the earliest step still open.
   for (const c of candidates) byProduct.set(c.productId, [Math.min(c.position, byProduct.get(c.productId)?.[0] ?? c.position)]);
@@ -29,7 +32,7 @@ export default async function SpinPage({ searchParams }: { searchParams: Promise
       name: p.name,
       tagline: p.tagline,
       funded: Boolean(p.funded_at),
-      seats: maskSeats(seats.get(id) ?? [], p, user?.id ?? null, false, (r) => ROLES[r].name).map((s) => ({ id: s.id, role: s.role, open: s.status === 'open', judgeName: s.judge_name, rewardCents: s.reward_cents, top: Boolean(s.is_top), terms: { mode: s.mode, evidence: s.evidence_req, criteria: s.criteria, deadline: p.deadline_at } })),
+      seats: maskSeats(seats.get(id) ?? [], p, user?.id ?? null, false, (r) => ROLES[r].name).map((s) => ({ id: s.id, role: s.role, open: s.status === 'open', judgeName: s.judge_name, rewardCents: s.reward_cents, top: Boolean(s.is_top), terms: { mode: s.mode, evidence: s.evidence_req, criteria: s.criteria, deadline: p.deadline_at, proFee: feesFor(p.reward_pool_cents, feeTiers).proPct } })),
       candidates: byProduct.get(id) ?? [],
     });
   }

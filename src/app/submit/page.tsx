@@ -53,7 +53,7 @@ export default async function SubmitPage({ searchParams }: { searchParams: Promi
       {initial ? <p className="notice small" style={{ marginBottom: 18 }}>Started from your earlier table. Change anything you like; nothing is published until the last step.</p> : null}
       <SubmitWizard
         minCents={e.rewards.minCents}
-        feePercent={e.rewards.feePercent}
+        feeTiers={rules.feeTiers}
         minHourlyCents={e.rewards.minHourlyCents}
         rules={{ maxSeats: rules.maxSeats, presets: presetAmounts(rules), tiers: rules.tiers, hasCustom: Boolean(rules.custom), depositAboveCents: rules.depositAboveCents, depositPercent: rules.depositPercent }}
         country={profile?.country ?? ''}

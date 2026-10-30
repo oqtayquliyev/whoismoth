@@ -21,7 +21,7 @@ export interface TableSeat {
   /** True when public/people has a photo for this person (checked on the server). */
   photo?: boolean;
   /** The terms a reviewer accepts when taking this seat. */
-  terms?: { mode: ModeKey; evidence: EvidenceKey; criteria: string; deadline: string };
+  terms?: { mode: ModeKey; evidence: EvidenceKey; criteria: string; deadline: string; proFee?: number };
 }
 
 const C = 230; // centre of the 460×460 view box

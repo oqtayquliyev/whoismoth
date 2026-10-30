@@ -11,6 +11,7 @@ export default function Refunds() {
 
       <h2 className="h3">If you are a creator</h2>
       <ul>
+        <li><b>Business invoices (Payoneer).</b> Companies can pay by a Payoneer payment request instead of card checkout. You pay WhoIsMoth for a professional service package (the review, design, development and testing work at your table); WhoIsMoth pays the professionals who deliver it. The same refund rules apply.</li>
         <li><b>Nobody hired.</b> Until someone takes a seat you can cancel the table from its page. Everything you paid comes back: an admin refunds it to your original payment method.</li>
         <li><b>Deposits.</b> Budgets above the deposit threshold are paid in two parts: a deposit that opens the table and the balance once the work is done. Rewards you approve beyond the deposit are released to the professionals when the balance is paid.</li>
         <li><b>Seats nobody fills.</b> When your deadline passes (after one automatic 3-day extension if the table had no takers), the money for empty seats returns to you as <b>platform credit</b>. Credit pays for your next table at once. You can also ask for a <b>cash refund</b> to your original payment method from the Earnings page; an admin processes it, usually within 5 business days.</li>

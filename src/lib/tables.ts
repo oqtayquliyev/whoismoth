@@ -14,7 +14,7 @@ import { isHostVerified, proofHost } from './ownership.ts';
 import { linkProblem } from './links.ts';
 import { floorFor, dollars } from './pricing.ts';
 import { hasApproval, settleRequests } from './city/requests.ts';
-import { DEFAULT_MAX_SEATS, MIN_BUDGET_CENTS, MIN_SEATS, depositFor, splitBudget, balanceDue, type PricingRules } from './budget.ts';
+import { DEFAULT_MAX_SEATS, MIN_BUDGET_CENTS, MIN_SEATS, depositFor, splitBudget, balanceDue, type FeeTier, type PricingRules } from './budget.ts';
 import { getPricing } from './settings.ts';
 
 export const HOLD_MS = 48 * 60 * 60_000;
@@ -132,7 +132,7 @@ export interface TableInput {
   anonymous?: unknown;
   imageId?: unknown;
   workOrder?: unknown;
-  /** What the client pays in total, platform fee included. Without it the budget is the seats plus the fee on top. */
+  /** The team budget (must equal the sum of the seats). The client pays it plus the service fee. */
   budgetCents?: unknown;
   seats: SeatInput[];
 }
@@ -165,7 +165,7 @@ export function feeFor(poolCents: number, e: AppEnv): number {
 
 export type CreateResult = { ok: true; id: string; slug: string; needsFunding: boolean } | { ok: false; error: string; field?: string };
 
-export function validateTable(input: TableInput, e: AppEnv, _paidAllowed = true, maxSeats = DEFAULT_MAX_SEATS):
+export function validateTable(input: TableInput, e: AppEnv, _paidAllowed = true, maxSeats = DEFAULT_MAX_SEATS, fees?: number | FeeTier[]):
   | { ok: true; value: Omit<ProductRow, 'id' | 'slug' | 'owner_id' | 'status' | 'funded_at' | 'deadline_at' | 'report_token' | 'upvote_count' | 'created_at' | 'image_id' | 'extended_at' | 'settled_at' | 'logo_id' | 'brand_color' | 'approve_seats' | 'room_limit' | 'paid_cents' | 'deposit_cents' | 'is_test'> & { imageId: string | null } & { deadlineDays: number; seats: { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string }[] } }
   | { ok: false; error: string; field?: string } {
   const name = text(input.name, 1, 60);
@@ -215,20 +215,17 @@ export function validateTable(input: TableInput, e: AppEnv, _paidAllowed = true,
   const ordered = inWorkingOrder(seats);
   seats.splice(0, seats.length, ...ordered);
   const pool = seats.reduce((a, s) => a + s.rewardCents, 0);
-  // The budget is what the client pays. Given explicitly, the fee comes out of it; otherwise it is added on top of the seats.
-  let budget: number;
-  let fee: number;
+  // The team's budget is the sum of the seats (at least $25). The client pays it plus the service fee on top;
+  // products.budget_cents stores that total (what the client pays), reward_pool_cents the team's budget.
   if (input.budgetCents !== undefined && input.budgetCents !== null && input.budgetCents !== '') {
-    budget = Number(input.budgetCents);
-    if (!Number.isInteger(budget) || budget < MIN_BUDGET_CENTS) return { ok: false, field: 'budget', error: `The minimum budget for a table is $${MIN_BUDGET_CENTS / 100}.` };
-    const split = splitBudget(budget, e.rewards.feePercent);
-    fee = split.feeCents;
-    if (pool !== split.poolCents) return { ok: false, field: 'seats', error: `The seats add up to $${(pool / 100).toFixed(2)} but the team gets $${(split.poolCents / 100).toFixed(2)} of your budget. Adjust the split.` };
-  } else {
-    fee = feeFor(pool, e);
-    budget = pool + fee;
-    if (budget < MIN_BUDGET_CENTS) return { ok: false, field: 'budget', error: `The minimum budget for a table is $${MIN_BUDGET_CENTS / 100}.` };
+    const want = Number(input.budgetCents);
+    if (!Number.isInteger(want) || want < MIN_BUDGET_CENTS) return { ok: false, field: 'budget', error: `The minimum budget for a table is $${MIN_BUDGET_CENTS / 100}.` };
+    if (pool !== want) return { ok: false, field: 'seats', error: `The seats add up to $${(pool / 100).toFixed(2)} but your budget is $${(want / 100).toFixed(2)}. Adjust the split.` };
   }
+  if (pool < MIN_BUDGET_CENTS) return { ok: false, field: 'budget', error: `The minimum budget for a table is $${MIN_BUDGET_CENTS / 100}.` };
+  const priced = splitBudget(pool, fees ?? e.rewards.feePercent);
+  const fee = priced.feeCents;
+  const budget = priced.totalCents;
   if (testScope === '' && seats.some((s) => s.role === 'breaker')) {
     // Breakers must know what they may test.
     return { ok: false, field: 'testScope', error: 'You added a Security tester seat. Say what they are allowed to test.' };
@@ -302,7 +299,7 @@ async function createGate(db: Db, ownerId: string, t: Validated, e: AppEnv, now:
 
 export async function createTable(ownerId: string, input: TableInput, e: AppEnv, _paidAllowed = true, now = new Date(), opts: { isTest?: boolean; rules?: PricingRules } = {}): Promise<CreateResult> {
   const rules = opts.rules ?? (await getPricing(e));
-  const v = validateTable(input, e, true, rules.maxSeats);
+  const v = validateTable(input, e, true, rules.maxSeats, rules.feeTiers);
   if (!v.ok) return v;
   const t = v.value;
   const deposit = depositFor(t.budget_cents, rules);

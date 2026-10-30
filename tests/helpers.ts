@@ -17,6 +17,8 @@ export function testEnv(overrides: Record<string, string> = {}): AppEnv {
     APP_SECRET: process.env.APP_SECRET,
     ADMIN_EMAILS: 'admin@example.com',
     MIN_HOURLY_CENTS: '0',
+    // Older tests check ledger amounts without the professional fee; the fee has its own tests.
+    PRO_FEE_PERCENT: '0',
     GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com',
     GOOGLE_CLIENT_SECRET: 'gsecret',
     GUMROAD_PRODUCT_URL: 'https://seller.gumroad.com/l/whoismoth-table',

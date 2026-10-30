@@ -3,7 +3,7 @@
 // the deposit rule for big budgets and the per-table seat limit.
 import { getDb, nowIso, type Db } from './db.ts';
 import { env, type AppEnv } from './env.ts';
-import { DEFAULT_RULES, HARD_MAX_SEATS, MIN_BUDGET_CENTS, MIN_SEATS, type PricingRules, type Tier } from './budget.ts';
+import { DEFAULT_FEE_TIERS, DEFAULT_RULES, HARD_MAX_SEATS, MIN_BUDGET_CENTS, MIN_SEATS, type FeeTier, type PricingRules, type Tier } from './budget.ts';
 import { audit } from './audit.ts';
 
 async function read<T>(key: string, db?: Db): Promise<T | null> {
@@ -25,7 +25,7 @@ async function write(key: string, value: unknown, by: string | null, db?: Db): P
   );
 }
 
-type StoredPricing = Partial<Omit<PricingRules, 'feePercent'>>;
+type StoredPricing = Partial<PricingRules>;
 
 /** Pricing rules: database settings over defaults. The env Gumroad product is the custom product until one is set here. */
 export async function getPricing(e: AppEnv = env(), db?: Db): Promise<PricingRules> {
@@ -36,9 +36,23 @@ export async function getPricing(e: AppEnv = env(), db?: Db): Promise<PricingRul
     ...s,
     tiers: Array.isArray(s.tiers) ? s.tiers.filter((t) => t && Number.isInteger(t.cents)) : [],
     custom: s.custom && s.custom.url && s.custom.productId ? s.custom : envCustom,
+    payoneerUrl: typeof s.payoneerUrl === 'string' && s.payoneerUrl ? s.payoneerUrl : null,
+    payoneerEnabled: Boolean(s.payoneerEnabled || s.payoneerUrl),
+    payoneerHomeCountry: typeof s.payoneerHomeCountry === 'string' ? s.payoneerHomeCountry : 'AZ',
     maxSeats: Math.min(HARD_MAX_SEATS, Math.max(MIN_SEATS, Number(s.maxSeats ?? DEFAULT_RULES.maxSeats))),
-    feePercent: e.rewards.feePercent,
+    feePercent: Number.isInteger(s.feePercent) ? Number(s.feePercent) : e.rewards.feePercent,
+    proFeePercent: Number.isInteger(s.proFeePercent) ? Number(s.proFeePercent) : e.rewards.proFeePercent,
+    feeTiers: feeTiersFrom(s, e),
   };
+}
+
+/** Saved tiers; or one flat tier when only flat fees were saved; or the defaults, with the env fees on the first tier. */
+function feeTiersFrom(s: StoredPricing, e: AppEnv): FeeTier[] {
+  if (Array.isArray(s.feeTiers) && s.feeTiers.length) return s.feeTiers.slice().sort((a, b) => a.fromCents - b.fromCents);
+  if (Number.isInteger(s.feePercent) || Number.isInteger(s.proFeePercent)) {
+    return [{ fromCents: 0, clientPct: Number(s.feePercent ?? e.rewards.feePercent), proPct: Number(s.proFeePercent ?? e.rewards.proFeePercent) }];
+  }
+  return DEFAULT_FEE_TIERS.map((t, i) => (i === 0 ? { ...t, clientPct: e.rewards.feePercent, proPct: e.rewards.proFeePercent } : t));
 }
 
 /** Every Gumroad product id a sale may belong to. */
@@ -71,6 +85,13 @@ export interface PricingInput {
   depositPercent: unknown;
   maxSeats: unknown;
   adminTestPurchases: unknown;
+  payoneerUrl?: unknown;
+  payoneerEnabled?: unknown;
+  clientFeePercent?: unknown;
+  proFeePercent?: unknown;
+  /** Fee tiers: budgets from $X → client %, professional %. */
+  feeTiers?: { fromDollars: unknown; clientPct: unknown; proPct: unknown }[];
+  payoneerHomeCountry?: unknown;
 }
 
 export async function savePricing(adminId: string, input: PricingInput): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -82,7 +103,6 @@ export async function savePricing(adminId: string, input: PricingInput): Promise
     if (!raw && !url && !pid) continue;
     const cents = Math.round(Number(raw) * 100);
     if (!Number.isFinite(cents) || cents < MIN_BUDGET_CENTS) return { ok: false, error: `Every price tier must be at least $${MIN_BUDGET_CENTS / 100}.` };
-    if (cents % 100) return { ok: false, error: 'Use whole dollars for price tiers.' };
     const clean = cleanGumroadUrl(url);
     if (!clean) return { ok: false, error: `The link for the $${cents / 100} tier must be an https Gumroad product link.` };
     if (!/^[A-Za-z0-9_=-]{4,80}$/.test(pid)) return { ok: false, error: `Add the Gumroad product id for the $${cents / 100} tier.` };
@@ -105,7 +125,51 @@ export async function savePricing(adminId: string, input: PricingInput): Promise
   if (!Number.isInteger(pct) || pct < 5 || pct > 90) return { ok: false, error: 'The deposit is between 5% and 90% of the budget.' };
   const maxSeats = Number(input.maxSeats ?? 5);
   if (!Number.isInteger(maxSeats) || maxSeats < MIN_SEATS || maxSeats > HARD_MAX_SEATS) return { ok: false, error: `Seats per table: between ${MIN_SEATS} and ${HARD_MAX_SEATS}.` };
-  const value: StoredPricing = { tiers, custom, depositAboveCents: above, depositPercent: pct, maxSeats, adminTestPurchases: input.adminTestPurchases === true || input.adminTestPurchases === 'on' };
+  let payoneerUrl: string | null = null;
+  const pr = String(input.payoneerUrl ?? '').trim();
+  if (pr) {
+    try {
+      const u = new URL(pr);
+      if (u.protocol !== 'https:' || !/(^|\.)payoneer\.com$/i.test(u.hostname)) throw new Error('host');
+      payoneerUrl = u.toString();
+    } catch {
+      return { ok: false, error: 'The Payoneer link must be an https link on payoneer.com.' };
+    }
+  }
+  const value: StoredPricing = { tiers, custom, depositAboveCents: above, depositPercent: pct, maxSeats, adminTestPurchases: input.adminTestPurchases === true || input.adminTestPurchases === 'on', payoneerUrl,
+    payoneerEnabled: input.payoneerEnabled === true || input.payoneerEnabled === 'on' || Boolean(payoneerUrl),
+    payoneerHomeCountry: typeof input.payoneerHomeCountry === 'string' && /^[A-Z]{2}$/.test(input.payoneerHomeCountry) ? input.payoneerHomeCountry : '' };
+  for (const [k, raw] of [['feePercent', input.clientFeePercent], ['proFeePercent', input.proFeePercent]] as const) {
+    if (raw === undefined || raw === null || raw === '') continue;
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < 0 || n > 40) return { ok: false, error: 'Fees are whole percentages from 0 to 40.' };
+    value[k] = n;
+  }
+  if (Array.isArray(input.feeTiers)) {
+    const tiers: FeeTier[] = [];
+    for (const t of input.feeTiers) {
+      const from = String(t.fromDollars ?? '').trim();
+      const c = String(t.clientPct ?? '').trim();
+      const pr = String(t.proPct ?? '').trim();
+      if (!from && !c && !pr) continue;
+      const fromCents = Math.round(Number(from || '0') * 100);
+      const clientPct = Number(c);
+      const proPct = Number(pr);
+      if (!Number.isFinite(fromCents) || fromCents < 0) return { ok: false, error: 'Fee tiers start at $0 or more.' };
+      if (![clientPct, proPct].every((n) => Number.isFinite(n) && n >= 0 && n <= 40 && Math.round(n * 10) === n * 10)) return { ok: false, error: 'Fee percentages are 0 to 40 (one decimal at most).' };
+      if (tiers.some((x) => x.fromCents === fromCents)) return { ok: false, error: `Two fee tiers start at $${fromCents / 100}.` };
+      tiers.push({ fromCents, clientPct, proPct });
+    }
+    if (tiers.length) {
+      tiers.sort((a, b) => a.fromCents - b.fromCents);
+      if (tiers[0].fromCents !== 0) return { ok: false, error: 'The first fee tier must start at $0.' };
+      value.feeTiers = tiers;
+      value.feePercent = tiers[0].clientPct;
+      value.proFeePercent = tiers[0].proPct;
+    }
+  } else if (value.feePercent !== undefined || value.proFeePercent !== undefined) {
+    value.feeTiers = undefined;
+  }
   await write('pricing', value, adminId);
   await audit('settings.pricing', adminId, { tiers: tiers.length, custom: Boolean(custom), above, pct, maxSeats });
   return { ok: true };

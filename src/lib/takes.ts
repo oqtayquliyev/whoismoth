@@ -9,7 +9,7 @@ import { notify } from './notify.ts';
 import { audit } from './audit.ts';
 import { cleanUrl, getProduct, AUTO_APPROVE_MS, AUTO_APPROVE_EXT_MS, type SeatRow } from './tables.ts';
 import { clearingDaysFor, maybeAwardBadge } from './trust.ts';
-import { coveredRewards } from './budget.ts';
+import { coveredRewards, feesFor, proNet } from './budget.ts';
 import { checklistComplete, checklistItems, logEvent, normalizeChecklist, protocolError, queueFollowup, runChecks, saveRatings, type Ratings } from './protocol.ts';
 
 export const MAX_REVISIONS = 2;
@@ -219,13 +219,18 @@ export async function committedRewards(db: Db, productId: string): Promise<numbe
   return Number(r?.total ?? 0);
 }
 
-async function creditReward(db: Db, seat: SeatRow, p: { name: string; owner_id: string }, pay: number, percent: number, now: Date): Promise<string> {
+/** Credits a reward to the professional, minus the WhoIsMoth professional fee. Returns when it clears and the net amount. */
+async function creditReward(db: Db, seat: SeatRow, p: { name: string; owner_id: string; reward_pool_cents: number }, pay: number, percent: number, now: Date): Promise<string> {
   const days = await clearingDaysFor(seat.judge_id!, p.owner_id, now, db);
   const clearsOn = nowIso(new Date(now.getTime() + days * 86_400_000));
+  const { getPricing } = await import('./settings.ts');
+  const feePct = feesFor(Number(p.reward_pool_cents), (await getPricing(undefined, db)).feeTiers).proPct;
+  const net = proNet(pay, feePct);
+  const memo = `${ROLES[seat.role].name} seat · ${p.name}${percent < 100 ? ` (${percent}% by mediation)` : ''}${feePct ? ` · ${(pay / 100).toFixed(2)} minus ${feePct}% WhoIsMoth fee` : ''}`;
   await db.run(
     `INSERT INTO ledger_entries (id, user_id, kind, amount_cents, seat_id, memo, created_at, available_at) VALUES (?, ?, 'reward', ?, ?, ?, ?, ?)
      ON CONFLICT (seat_id, kind) DO NOTHING`,
-    [randomId(), seat.judge_id, pay, seat.id, `${ROLES[seat.role].name} seat · ${p.name}${percent < 100 ? ` (${percent}% by mediation)` : ''}`, nowIso(now), clearsOn],
+    [randomId(), seat.judge_id, net, seat.id, memo, nowIso(now), clearsOn],
   );
   return clearsOn;
 }
@@ -239,7 +244,7 @@ export async function creditPendingReward(db: Db, seatId: string, now = new Date
   const pay = Number(seat.reward_pending);
   const clearsOn = await creditReward(db, seat, p, pay, pay < seat.reward_cents ? Math.round((pay / seat.reward_cents) * 100) : 100, now);
   await db.run('UPDATE seats SET reward_pending = 0 WHERE id = ?', [seatId]);
-  await notify(seat.judge_id, `The client paid the balance at ${p.name}. ${(pay / 100).toFixed(2)} USD is in clearing and becomes payable on ${clearsOn.slice(0, 10)}.`, `/seat/${seatId}`, db);
+  await notify(seat.judge_id, `The client paid the balance at ${p.name}. ${(pay / 100).toFixed(2)} USD (before the WhoIsMoth fee) is in clearing and becomes payable on ${clearsOn.slice(0, 10)}.`, `/seat/${seatId}`, db);
 }
 
 /**

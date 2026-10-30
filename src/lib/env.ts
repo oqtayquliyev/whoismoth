@@ -16,7 +16,7 @@ export interface AppEnv {
     accessToken: string | null;
     allowTestPurchases: boolean;
   };
-  rewards: { minCents: number; maxCents: number; feePercent: number; minHourlyCents: number };
+  rewards: { minCents: number; maxCents: number; feePercent: number; proFeePercent: number; minHourlyCents: number };
   /** Cloudflare Turnstile. Both keys unset means the check is skipped (local development). */
   turnstile: { siteKey: string; secretKey: string } | null;
   /** Supabase Storage for uploads. Unset means uploads stay in the database. */
@@ -84,6 +84,8 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   const minCents = int(source, 'REWARD_MIN_CENTS', 300, problems);
   const maxCents = int(source, 'REWARD_MAX_CENTS', 10_000_000, problems);
   const feePercent = int(source, 'PLATFORM_FEE_PERCENT', 10, problems);
+  const proFeePercent = int(source, 'PRO_FEE_PERCENT', 10, problems);
+  if (proFeePercent > 50) problems.push('PRO_FEE_PERCENT must be 50 or less');
   if (minCents < 100) problems.push('REWARD_MIN_CENTS must be at least 100');
   if (maxCents < minCents) problems.push('REWARD_MAX_CENTS must be at least REWARD_MIN_CENTS');
   const minHourlyCents = int(source, 'MIN_HOURLY_CENTS', 1200, problems);
@@ -108,7 +110,7 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
       accessToken: source.GUMROAD_ACCESS_TOKEN || null,
       allowTestPurchases: bool(source.GUMROAD_ALLOW_TEST_PURCHASES),
     },
-    rewards: { minCents, maxCents, feePercent, minHourlyCents },
+    rewards: { minCents, maxCents, feePercent, proFeePercent, minHourlyCents },
     turnstile: source.TURNSTILE_SITE_KEY && source.TURNSTILE_SECRET_KEY ? { siteKey: source.TURNSTILE_SITE_KEY, secretKey: source.TURNSTILE_SECRET_KEY } : null,
     storage:
       source.SUPABASE_URL && source.SUPABASE_SERVICE_ROLE_KEY

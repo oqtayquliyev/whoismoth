@@ -8,7 +8,7 @@ import type { FormState } from './types.ts';
 import { requireUser, requireAdmin, safeNext, isAdmin, SESSION_COOKIE } from '@/lib/session.ts';
 import { chooseAccountType, saveProProfile } from '@/lib/pros.ts';
 import { adjustSplit, cancelAndRefund } from '@/lib/settlement.ts';
-import { simulatePayment } from '@/lib/payments.ts';
+import { setPayoneerLink, simulatePayment, startPayoneerClaim, markPayoneerSent, confirmPayoneer, rejectPayoneer, adminAdjustCredit } from '@/lib/payments.ts';
 import { getProduct } from '@/lib/tables.ts';
 import { env } from '@/lib/env.ts';
 import { savePricing } from '@/lib/settings.ts';
@@ -71,7 +71,8 @@ export async function adjustSplitAction(_: FormState, fd: FormData): Promise<For
   const seatIds = fd.getAll('seatId').map(String);
   const amounts = fd.getAll('amount').map((v) => cents(String(v)));
   const e = env();
-  const r = await adjustSplit(user.id, productId, { budgetCents: cents(str(fd, 'budget')), seats: seatIds.map((seatId, i) => ({ seatId, cents: amounts[i] })) }, e.rewards.minCents, e.rewards.feePercent);
+  const { getPricing } = await import('@/lib/settings.ts');
+  const r = await adjustSplit(user.id, productId, { budgetCents: cents(str(fd, 'budget')), seats: seatIds.map((seatId, i) => ({ seatId, cents: amounts[i] })) }, e.rewards.minCents, (await getPricing(e)).feeTiers);
   if (!r.ok) return { error: r.error };
   const p = await getProduct(productId);
   if (p) revalidatePath(`/p/${p.slug}`);
@@ -116,6 +117,11 @@ export async function savePricingAction(_: FormState, fd: FormData): Promise<For
     depositPercent: fd.get('depositPercent'),
     maxSeats: fd.get('maxSeats'),
     adminTestPurchases: fd.get('adminTestPurchases'),
+    payoneerUrl: fd.get('payoneerUrl'),
+    payoneerEnabled: fd.get('payoneerEnabled'),
+    payoneerHomeCountry: fd.get('payoneerHomeCountry'),
+    clientFeePercent: fd.get('clientFeePercent'),
+    feeTiers: fd.getAll('feeFrom').map((f, i) => ({ fromDollars: f, clientPct: fd.getAll('feeClient')[i], proPct: fd.getAll('feePro')[i] })),
   });
   revalidatePath('/admin/pricing');
   return r.ok ? { ok: 'Pricing saved. New tables and payments use it straight away.' } : { error: r.error };
@@ -196,4 +202,61 @@ export async function labActingInfo(): Promise<boolean> {
 
 export async function isAdminUser(): Promise<boolean> {
   return isAdmin(await requireUser());
+}
+
+// ---------- Payoneer (manual) ----------
+
+export async function payoneerStartAction(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const productId = str(fd, 'productId');
+  // Payoneer payment requests are for business-to-business payments only, so this path is for business clients.
+  const company = str(fd, 'company').trim();
+  if (company.length < 2) return { error: 'Add the company or business name that pays.' };
+  if (str(fd, 'business') !== 'on') return { error: 'Payoneer invoices are for business clients. Paying personally? Use the Gumroad checkout.' };
+  const r = await startPayoneerClaim(productId, user.id, `Business: ${company}`);
+  if (r.ok) {
+    const { getDb } = await import('@/lib/db.ts');
+    await (await getDb()).run("UPDATE users SET company = CASE WHEN company = '' THEN ? ELSE company END WHERE id = ?", [company.slice(0, 80), user.id]);
+  }
+  if (!r.ok) return { error: r.error };
+  const p = await getProduct(productId);
+  if (p) revalidatePath(`/p/${p.slug}`);
+  return { ok: `Your code is ${r.claim.code}. Pay $${(r.claim.amount_cents / 100).toFixed(2)} through the Payoneer payment request as your business and write the code in the reference.` };
+}
+
+export async function payoneerSentAction(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const r = await markPayoneerSent(str(fd, 'productId'), user.id, str(fd, 'payer'));
+  if (!r.ok) return { error: r.error };
+  return { ok: 'Thanks. We check Payoneer and open your table as soon as the payment shows up (usually within a few hours). You get a notification.' };
+}
+
+export async function payoneerConfirmAction(_: FormState, fd: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const r = await confirmPayoneer(admin.id, str(fd, 'orderId'), str(fd, 'payoneerRef'), cents(str(fd, 'received') || '0'));
+  revalidatePath('/admin/payments');
+  return r.ok ? { ok: 'Confirmed. The client was notified.' } : { error: r.error };
+}
+
+export async function payoneerRejectAction(_: FormState, fd: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const r = await rejectPayoneer(admin.id, str(fd, 'orderId'), str(fd, 'reason'));
+  revalidatePath('/admin/payments');
+  return r.ok ? { ok: 'Removed. The client was told.' } : { error: r.error };
+}
+
+export async function adjustCreditAction(_: FormState, fd: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const raw = str(fd, 'amount').trim();
+  const amount = Math.round(Number(raw) * 100);
+  const r = await adminAdjustCredit(admin.id, str(fd, 'email'), Number.isFinite(amount) ? amount : 0, str(fd, 'memo'));
+  revalidatePath('/admin/payments');
+  return r.ok ? { ok: `Balance updated for ${r.name}.` } : { error: r.error };
+}
+
+export async function payoneerLinkAction(_: FormState, fd: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const r = await setPayoneerLink(admin.id, str(fd, 'orderId'), str(fd, 'url'));
+  revalidatePath('/admin/payments');
+  return r.ok ? { ok: 'Link saved. The client was notified.' } : { error: r.error };
 }

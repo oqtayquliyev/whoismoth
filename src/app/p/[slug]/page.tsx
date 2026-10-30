@@ -9,9 +9,9 @@ import { getDb } from '@/lib/db.ts';
 import { ROLES, ROLE_ORDER, STAGES, money } from '@/lib/roles.ts';
 import { env } from '@/lib/env.ts';
 import { getPricing, paymentsReady } from '@/lib/settings.ts';
-import { checkoutFor } from '@/lib/budget.ts';
-import { nextPayment } from '@/lib/payments.ts';
-import { clientCard } from '@/lib/pros.ts';
+import { checkoutFor, feesFor } from '@/lib/budget.ts';
+import { nextPayment, pendingPayoneerClaim } from '@/lib/payments.ts';
+import { clientCard, countryName } from '@/lib/pros.ts';
 import { ClientCardView, LinkedInBadge } from '@/components/ProBits.tsx';
 import { FundingPanel, SplitEditor, CancelForm } from '@/components/MoneyPanel.tsx';
 import { activeInvites } from '@/lib/invites.ts';
@@ -106,6 +106,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             ? { text: 'You already sit at this table.', href: `/seat/${mySeat.id}`, cta: 'Open your seat' }
             : null;
 
+  const proFeePct = feesFor(p.reward_pool_cents, (await getPricing()).feeTiers).proPct;
   const tableSeats = seats.map((s) => ({
     id: s.id,
     role: s.role,
@@ -114,7 +115,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     rewardCents: s.reward_cents,
     mine: Boolean(user && s.judge_id === user.id),
     top: Boolean(s.is_top),
-    terms: { mode: s.mode, evidence: s.evidence_req, criteria: s.criteria, deadline: p.deadline_at },
+    terms: { mode: s.mode, evidence: s.evidence_req, criteria: s.criteria, deadline: p.deadline_at, proFee: proFeePct },
   }));
 
   const mySeatId = mySeat?.id ?? null;
@@ -352,7 +353,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                     budget: Number(p.budget_cents) || p.reward_pool_cents + p.fee_cents,
                     pool: p.reward_pool_cents,
                     fee: p.fee_cents,
-                    feePercent: e.rewards.feePercent,
+                    feePercent: feesFor(p.reward_pool_cents, rules.feeTiers).clientPct,
                     paid: Number(p.paid_cents),
                     deposit: Number(p.deposit_cents),
                     next,
@@ -362,6 +363,13 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                     canSimulate: admin && (isOwner || Boolean(p.is_test)),
                     isAdmin: admin,
                     pendingRewards,
+                    payoneerEnabled: rules.payoneerEnabled,
+                    payoneerUrl: rules.payoneerUrl,
+                    payoneerBlocked:
+                      isOwner && rules.payoneerHomeCountry && (await db.get<{ country: string | null }>('SELECT country FROM users WHERE id = ?', [p.owner_id]))?.country === rules.payoneerHomeCountry
+                        ? countryName(rules.payoneerHomeCountry)
+                        : null,
+                    payoneerClaim: isOwner ? await pendingPayoneerClaim(p.id) : null,
                   }}
                 />
               ) : null}
@@ -373,8 +381,8 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                   <div style={{ marginTop: 10 }}>
                     <SplitEditor
                       productId={p.id}
-                      budget={Number(p.budget_cents) || p.reward_pool_cents + p.fee_cents}
-                      feePercent={e.rewards.feePercent}
+                      budget={p.reward_pool_cents}
+                      feeTiers={rules.feeTiers}
                       minSeatCents={e.rewards.minCents}
                       seats={seats.map((s) => ({ id: s.id, role: s.role, cents: s.reward_cents, status: s.status, who: s.judge_name, committed: s.status !== 'open' }))}
                     />

@@ -6,7 +6,7 @@ import { notify } from './notify.ts';
 import { audit } from './audit.ts';
 import { ROLES } from './roles.ts';
 import { APPEAL_WINDOW_MS, committedRewards, creditRejected, reverseReward } from './takes.ts';
-import { coveredRewards, balanceDue, splitBudget, MIN_BUDGET_CENTS } from './budget.ts';
+import { coveredRewards, balanceDue, splitBudget, MIN_BUDGET_CENTS, type FeeTier } from './budget.ts';
 import type { ProductRow, SeatRow } from './tables.ts';
 
 export const EXTENSION_MS = 3 * 86_400_000;
@@ -138,10 +138,14 @@ export async function fundWithCredit(userId: string, productId: string, now = ne
     const p = await db.get<ProductRow>('SELECT * FROM products WHERE id = ?', [productId]);
     if (!p || p.owner_id !== userId) return { ok: false as const, error: 'Not found.' };
     const budget = Number(p.budget_cents) || p.reward_pool_cents + p.fee_cents;
-    const cost = balanceDue(budget, Number(p.paid_cents ?? 0));
-    if (p.status === 'hidden' || cost <= 0) return { ok: false as const, error: 'Nothing is due on this table.' };
+    const due = balanceDue(budget, Number(p.paid_cents ?? 0));
+    if (p.status === 'hidden' || due <= 0) return { ok: false as const, error: 'Nothing is due on this table.' };
     const bal = await creditBalance(userId, db);
-    if (bal < cost) return { ok: false as const, error: `Your credit is ${(bal / 100).toFixed(2)} USD; this table needs ${(cost / 100).toFixed(2)} USD.` };
+    // Pay everything that is due when the balance covers it, otherwise at least the next payment (the deposit).
+    const { nextPayment } = await import('./payments.ts');
+    const next = nextPayment(p);
+    const cost = bal >= due ? due : next && bal >= next.amountCents ? next.amountCents : 0;
+    if (!cost) return { ok: false as const, error: `Your balance is ${(bal / 100).toFixed(2)} USD; this table needs ${((next?.amountCents ?? due) / 100).toFixed(2)} USD.` };
     const n = await db.run(
       `INSERT INTO credit_entries (id, user_id, amount_cents, kind, product_id, seat_id, memo, created_at) VALUES (?, ?, ?, 'spent', ?, NULL, ?, ?)`,
       [randomId(), userId, -cost, p.id, `Paid ${p.name} from credit`, nowIso(now)],
@@ -169,7 +173,7 @@ export interface SplitInput {
  * at least the minimum; the seats add up to the team's share of the budget. A higher budget adds to the balance due
  * (paid by the client later, at least $25 at a time); money already paid beyond a lower budget becomes platform credit.
  */
-export async function adjustSplit(ownerId: string, productId: string, input: SplitInput, minSeatCents: number, feePercent: number, now = new Date()): Promise<{ ok: true; dueCents: number; creditedCents: number } | { ok: false; error: string }> {
+export async function adjustSplit(ownerId: string, productId: string, input: SplitInput, minSeatCents: number, feePercent: number | FeeTier[], now = new Date()): Promise<{ ok: true; dueCents: number; creditedCents: number } | { ok: false; error: string }> {
   if (!Number.isInteger(input.budgetCents) || input.budgetCents < MIN_BUDGET_CENTS) return { ok: false, error: `The minimum budget is $${MIN_BUDGET_CENTS / 100}.` };
   return (await getDb()).tx(async (db) => {
     const p = await db.get<ProductRow>('SELECT * FROM products WHERE id = ?', [productId]);
@@ -177,7 +181,7 @@ export async function adjustSplit(ownerId: string, productId: string, input: Spl
     if (p.status === 'hidden' || p.settled_at) return { ok: false as const, error: 'This table is settled; its budget can no longer change.' };
     const seats = await db.all<SeatRow>('SELECT * FROM seats WHERE product_id = ? ORDER BY position', [productId]);
     const want = new Map(input.seats.map((x) => [x.seatId, Math.round(Number(x.cents))]));
-    const { poolCents, feeCents } = splitBudget(input.budgetCents, feePercent);
+    const { poolCents, feeCents, totalCents } = splitBudget(input.budgetCents, feePercent);
     let total = 0;
     const changes: { id: string; cents: number }[] = [];
     for (const seat of seats) {
@@ -191,14 +195,14 @@ export async function adjustSplit(ownerId: string, productId: string, input: Spl
       total += next;
       if (next !== seat.reward_cents) changes.push({ id: seat.id, cents: next });
     }
-    if (total !== poolCents) return { ok: false as const, error: `The seats add up to ${(total / 100).toFixed(2)} USD, but the team's share of a ${(input.budgetCents / 100).toFixed(2)} USD budget is ${(poolCents / 100).toFixed(2)} USD.` };
+    if (total !== poolCents) return { ok: false as const, error: `The seats add up to ${(total / 100).toFixed(2)} USD, but the budget is ${(poolCents / 100).toFixed(2)} USD.` };
     const paid = Number(p.paid_cents ?? 0);
-    const due = balanceDue(input.budgetCents, paid);
+    const due = balanceDue(totalCents, paid);
     if (due > 0 && due < MIN_BUDGET_CENTS && paid > 0) return { ok: false as const, error: `Payments are at least $${MIN_BUDGET_CENTS / 100}. Raise the budget by at least that much, or keep it as it is.` };
-    const surplus = Math.max(0, paid - input.budgetCents);
+    const surplus = Math.max(0, paid - totalCents);
     for (const c of changes) await db.run('UPDATE seats SET reward_cents = ? WHERE id = ?', [c.cents, c.id]);
     await db.run('UPDATE products SET budget_cents = ?, reward_pool_cents = ?, fee_cents = ?, paid_cents = ?, deposit_cents = CASE WHEN paid_cents = 0 THEN 0 ELSE deposit_cents END, updated_at = ? WHERE id = ?', [
-      input.budgetCents,
+      totalCents,
       poolCents,
       feeCents,
       paid - surplus,
@@ -221,7 +225,7 @@ export async function adjustSplit(ownerId: string, productId: string, input: Spl
     }
     const { releasePendingRewards } = await import('./payments.ts');
     await releasePendingRewards(db, productId, now);
-    await audit('table.split_adjusted', ownerId, { productId, budgetCents: input.budgetCents, changes: changes.length, surplus }, db);
+    await audit('table.split_adjusted', ownerId, { productId, budgetCents: input.budgetCents, totalCents, changes: changes.length, surplus }, db);
     return { ok: true as const, dueCents: due, creditedCents: surplus };
   });
 }

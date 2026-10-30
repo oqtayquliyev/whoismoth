@@ -1,9 +1,10 @@
 // Budget rules for a table. Pure functions, safe to import from client components.
 //
-// The client picks ONE budget (what they pay, platform fee included) from fixed price tiers or a custom
-// amount of at least $25. Each tier is its own Gumroad product, so the amount on Gumroad is fixed and
-// nobody has to type a number. Custom amounts go through one pay-what-you-want Gumroad product whose
-// minimum is $25. Big budgets are paid as a deposit first and the balance once the work is done.
+// The client picks ONE budget for the team (from $25), split between the seats. WhoIsMoth takes 10% from everyone:
+// the client pays the budget plus a 10% service fee, and each professional receives their seat minus a 10% fee
+// (both percentages are admin settings). A $100 budget: the client pays $110, the professionals get $90, WhoIsMoth $20.
+// Each fixed total can be its own Gumroad product, so the amount on Gumroad is fixed; other amounts go through one
+// pay-what-you-want product. Big budgets are paid as a deposit first and the balance once the work is done.
 
 export const MIN_BUDGET_CENTS = 2500;
 export const MIN_SEATS = 3;
@@ -21,6 +22,28 @@ export interface Tier {
   productId: string;
 }
 
+/** Fees for budgets from `fromCents` up: the client pays clientPct on top, professionals give up proPct of their seat. */
+export interface FeeTier {
+  fromCents: number;
+  clientPct: number;
+  proPct: number;
+}
+
+/** Bigger budgets pay less, the same for clients and professionals. */
+export const DEFAULT_FEE_TIERS: FeeTier[] = [
+  { fromCents: 0, clientPct: 10, proPct: 10 },
+  { fromCents: 50_000, clientPct: 5, proPct: 5 },
+  { fromCents: 500_000, clientPct: 3, proPct: 3 },
+];
+
+/** The fees for a team budget. */
+export function feesFor(budgetCents: number, tiers: FeeTier[]): { clientPct: number; proPct: number } {
+  const list = (tiers.length ? tiers : DEFAULT_FEE_TIERS).slice().sort((a, b) => a.fromCents - b.fromCents);
+  let t = list[0];
+  for (const x of list) if (budgetCents >= x.fromCents) t = x;
+  return { clientPct: t.clientPct, proPct: t.proPct };
+}
+
 export interface PricingRules {
   tiers: Tier[];
   /** Pay-what-you-want product (minimum $25 on Gumroad) for any other amount, deposits and balances. */
@@ -29,9 +52,20 @@ export interface PricingRules {
   depositAboveCents: number;
   depositPercent: number;
   maxSeats: number;
+  /** Service fee the client pays on top of the budget. */
   feePercent: number;
+  /** Fee taken from what each professional earns. */
+  proFeePercent: number;
+  /** Fees by team budget size, smallest first. A table uses the last tier whose `fromCents` it reaches. */
+  feeTiers: FeeTier[];
   /** Orders started by an admin accept Gumroad test purchases (buying your own product). */
   adminTestPurchases: boolean;
+  /** Business invoices through Payoneer are offered. An admin makes a single-use Payoneer link per order and confirms payment by hand. */
+  payoneerEnabled: boolean;
+  /** Optional reusable Payoneer link (only if the account is eligible). Without it each order gets its own link. */
+  payoneerUrl: string | null;
+  /** Payoneer payment links cannot be paid from the receiver's own country. */
+  payoneerHomeCountry: string;
 }
 
 export const DEFAULT_RULES: PricingRules = {
@@ -41,18 +75,29 @@ export const DEFAULT_RULES: PricingRules = {
   depositPercent: 20,
   maxSeats: DEFAULT_MAX_SEATS,
   feePercent: 10,
+  proFeePercent: 10,
+  feeTiers: [],
   adminTestPurchases: true,
+  payoneerEnabled: false,
+  payoneerUrl: null,
+  payoneerHomeCountry: 'AZ',
 };
 
-export function presetAmounts(rules: Pick<PricingRules, 'tiers'>): number[] {
-  const t = [...new Set(rules.tiers.map((x) => x.cents))].filter((c) => c >= MIN_BUDGET_CENTS).sort((a, b) => a - b);
-  return t.length ? t : DEFAULT_PRESETS;
+/** Budget buttons (what the team gets). */
+export function presetAmounts(_rules?: unknown): number[] {
+  return DEFAULT_PRESETS;
 }
 
-/** The fee is inside the budget: a $50 budget is $45 for the team and $5 for the platform (at 10%). */
-export function splitBudget(budgetCents: number, feePercent: number): { feeCents: number; poolCents: number } {
+/** The client's service fee is added on top: a $50 budget costs the client $55 at 10%; the team shares $50. */
+export function splitBudget(budgetCents: number, fee: number | FeeTier[]): { feeCents: number; poolCents: number; totalCents: number; feePercent: number } {
+  const feePercent = typeof fee === 'number' ? fee : feesFor(budgetCents, fee).clientPct;
   const feeCents = Math.round((budgetCents * feePercent) / 100);
-  return { feeCents, poolCents: budgetCents - feeCents };
+  return { feeCents, poolCents: budgetCents, totalCents: budgetCents + feeCents, feePercent };
+}
+
+/** What a professional receives for a seat after the WhoIsMoth fee. */
+export function proNet(cents: number, proFeePercent: number): number {
+  return cents - Math.round((cents * proFeePercent) / 100);
 }
 
 /** An even split of the pool across n seats, in whole dollars where possible; leftovers go to the earliest seats. */

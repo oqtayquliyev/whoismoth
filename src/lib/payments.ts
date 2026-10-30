@@ -1,7 +1,7 @@
 // Funding paid tables through Gumroad.
 //
 // Gumroad does not split one purchase between several people, so WHOISMOTH
-// collects the full amount (reward pool + platform fee) as one sale, credits
+// collects the full amount (team budget + client service fee) as one sale, credits
 // each judge's ledger when their take is approved, and an admin records the
 // payout to the judge. Nothing is ever granted from the browser's return trip:
 //   1. "Fund this table" creates an order with a random ref and sends the creator
@@ -280,4 +280,160 @@ export async function handleGumroadPing(rawBody: string, providedToken: string |
   const good = outcome === 'funded' || outcome === 'already_funded';
   await finish(good ? outcome : 'rejected', good ? null : outcome);
   return { httpStatus: 200, outcome };
+}
+
+// ---------- Payoneer (business invoice, confirmed by an admin) ----------
+//
+// Payoneer payment requests are for business-to-business payments for services. WhoIsMoth is the seller of the
+// service (a product review / QA package delivered by its professionals), so the business client pays WhoIsMoth for
+// that service; professionals are paid separately as WhoIsMoth's contractors. Only business clients get this option.
+// The client pays the Payoneer payment request and writes a short code in the reference. That creates a
+// pending order here. An admin checks Payoneer, then confirms (the table opens or the balance is paid) or rejects.
+
+export interface ManualClaim {
+  id: string;
+  ref: string;
+  code: string;
+  amount_cents: number;
+  kind: string;
+  created_at: string;
+  pay_url: string | null;
+}
+
+const codeOf = (ref: string) => `WM-${ref.replace(/[^A-Za-z0-9]/g, '').slice(0, 6).toUpperCase()}`;
+
+/** The client's open Payoneer claim on a table, if any. */
+export async function pendingPayoneerClaim(productId: string): Promise<ManualClaim | null> {
+  const db = await getDb();
+  const o = await db.get<{ id: string; ref: string; amount_cents: number; kind: string; created_at: string; pay_url: string | null }>(
+    "SELECT id, ref, amount_cents, kind, created_at, pay_url FROM orders WHERE product_id = ? AND status = 'pending' AND verification_method = 'payoneer_pending' ORDER BY created_at DESC LIMIT 1",
+    [productId],
+  );
+  return o ? { ...o, code: codeOf(o.ref) } : null;
+}
+
+export async function startPayoneerClaim(productId: string, userId: string, note: string, now = new Date()): Promise<{ ok: true; claim: ManualClaim } | { ok: false; error: string }> {
+  const rules = await getPricing();
+  if (!rules.payoneerEnabled) return { ok: false, error: 'Payoneer is not available right now.' };
+  const db = await getDb();
+  const p = await db.get<{ owner_id: string; name: string; status: string; reward_pool_cents: number; fee_cents: number; budget_cents: number; paid_cents: number; deposit_cents: number }>(
+    'SELECT owner_id, name, status, reward_pool_cents, fee_cents, budget_cents, paid_cents, deposit_cents FROM products WHERE id = ?',
+    [productId],
+  );
+  if (!p || p.owner_id !== userId) return { ok: false, error: 'Only the client can pay for this table.' };
+  const next = nextPayment(p);
+  if (!next) return { ok: false, error: 'Nothing is due on this table.' };
+  const open = await pendingPayoneerClaim(productId);
+  if (open && open.amount_cents === next.amountCents) return { ok: true, claim: open };
+  if (open) await db.run("DELETE FROM orders WHERE id = ? AND status = 'pending'", [open.id]);
+  const ref = randomId(18);
+  await db.run(
+    "INSERT INTO orders (id, product_id, ref, amount_cents, status, created_at, kind, verification_method, created_by) VALUES (?, ?, ?, ?, 'pending', ?, ?, 'payoneer_pending', ?)",
+    [randomId(), productId, ref, next.amountCents, nowIso(now), next.kind, userId],
+  );
+  const claim = (await pendingPayoneerClaim(productId))!;
+  await audit('payment.payoneer_claim', userId, { productId, amountCents: next.amountCents, code: claim.code, note: note.slice(0, 200) });
+  // Admins make a single-use Payoneer link for exactly this amount.
+  if (!rules.payoneerUrl) await notifyAdmins(`New Payoneer invoice to prepare: ${claim.code}, ${(next.amountCents / 100).toFixed(2)} USD for ${p.name}. ${note}`.trim(), '/admin/payments', db);
+  return { ok: true, claim };
+}
+
+/** The client says they paid: the admins get a notification to check Payoneer. */
+export async function markPayoneerSent(productId: string, userId: string, payerName: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const claim = await pendingPayoneerClaim(productId);
+  if (!claim) return { ok: false, error: 'Start the Payoneer payment first.' };
+  const db = await getDb();
+  const p = await db.get<{ owner_id: string; name: string }>('SELECT owner_id, name FROM products WHERE id = ?', [productId]);
+  if (!p || p.owner_id !== userId) return { ok: false, error: 'Not found.' };
+  await audit('payment.payoneer_sent', userId, { productId, code: claim.code, payer: payerName.slice(0, 120) });
+  return { ok: true };
+}
+
+export async function payoneerClaims(): Promise<(ManualClaim & { product_id: string; product_name: string; product_slug: string; email: string; client: string; sent: number })[]> {
+  const db = await getDb();
+  const rows = await db.all<{ id: string; ref: string; amount_cents: number; kind: string; created_at: string; pay_url: string | null; product_id: string; product_name: string; product_slug: string; email: string; client: string }>(
+    `SELECT o.id, o.ref, o.amount_cents, o.kind, o.created_at, o.pay_url, p.id AS product_id, p.name AS product_name, p.slug AS product_slug, u.email, u.name AS client
+     FROM orders o JOIN products p ON p.id = o.product_id JOIN users u ON u.id = p.owner_id
+     WHERE o.status = 'pending' AND o.verification_method = 'payoneer_pending' ORDER BY o.created_at`,
+  );
+  const out = [];
+  for (const r of rows) {
+    const code = codeOf(r.ref);
+    const sent = await db.get("SELECT 1 AS x FROM audit_events WHERE action = 'payment.payoneer_sent' AND metadata_json LIKE ?", [`%${code}%`]);
+    out.push({ ...r, code, sent: sent ? 1 : 0 });
+  }
+  return out;
+}
+
+/** Admin saw the money in Payoneer: the order is paid (table opens, or the balance is settled and waiting rewards are released). */
+export async function confirmPayoneer(adminId: string, orderId: string, payoneerRef: string, receivedCents: number, now = new Date()): Promise<{ ok: true; outcome: FulfilOutcome } | { ok: false; error: string }> {
+  const ref = payoneerRef.trim();
+  if (ref.length < 3 || ref.length > 80) return { ok: false, error: 'Add the Payoneer transaction or payment ID (so the same payment cannot be used twice).' };
+  const db = await getDb();
+  const o = await db.get<{ ref: string; amount_cents: number; status: string; verification_method: string | null }>('SELECT ref, amount_cents, status, verification_method FROM orders WHERE id = ?', [orderId]);
+  if (!o || o.status !== 'pending' || o.verification_method !== 'payoneer_pending') return { ok: false, error: 'This payment is not waiting for confirmation.' };
+  const received = Number.isInteger(receivedCents) && receivedCents > 0 ? receivedCents : Number(o.amount_cents);
+  if (received < Number(o.amount_cents)) return { ok: false, error: `Less than the ${(Number(o.amount_cents) / 100).toFixed(2)} USD due arrived. Add the difference to the client's balance instead, or ask them to pay the rest.` };
+  const outcome = await fulfilOrder(o.ref, { saleId: `payoneer:${ref}`, productId: 'payoneer', priceCents: received, refunded: false, disputed: false, test: false }, now, 'payoneer_manual');
+  if (outcome !== 'funded' && outcome !== 'already_funded') return { ok: false, error: outcome === 'sale_bound_elsewhere' ? 'That Payoneer ID was already used for another payment.' : outcome.replace(/_/g, ' ') };
+  // More than due: the extra becomes platform credit.
+  const extra = received - Number(o.amount_cents);
+  if (extra > 0) {
+    const p = await db.get<{ owner_id: string; name: string; id: string }>('SELECT p.owner_id, p.name, p.id FROM orders o JOIN products p ON p.id = o.product_id WHERE o.id = ?', [orderId]);
+    if (p) await db.run("INSERT INTO credit_entries (id, user_id, amount_cents, kind, product_id, memo, created_at) VALUES (?, ?, ?, 'overpaid', ?, ?, ?)", [randomId(), p.owner_id, extra, p.id, `Paid more than due via Payoneer · ${p.name}`, nowIso(now)]);
+  }
+  await audit('payment.payoneer_confirmed', adminId, { orderId, payoneerRef: ref, receivedCents: received });
+  return { ok: true, outcome };
+}
+
+export async function rejectPayoneer(adminId: string, orderId: string, reason: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const db = await getDb();
+  const o = await db.get<{ ref: string; product_id: string; status: string; verification_method: string | null }>('SELECT ref, product_id, status, verification_method FROM orders WHERE id = ?', [orderId]);
+  if (!o || o.status !== 'pending' || o.verification_method !== 'payoneer_pending') return { ok: false, error: 'This payment is not waiting for confirmation.' };
+  const p = await db.get<{ owner_id: string; slug: string; name: string }>('SELECT owner_id, slug, name FROM products WHERE id = ?', [o.product_id]);
+  await db.run("DELETE FROM orders WHERE id = ? AND status = 'pending'", [orderId]);
+  if (p) await notify(p.owner_id, `We could not find your Payoneer payment for ${p.name} (${codeOf(o.ref)}).${reason.trim() ? ` ${reason.trim().slice(0, 200)}` : ''}`, `/p/${p.slug}#pay`, db);
+  await audit('payment.payoneer_rejected', adminId, { orderId, reason: reason.slice(0, 200) });
+  return { ok: true };
+}
+
+/** Admin adds (or with a negative amount, removes) platform balance on a client account, e.g. after a payment outside the site. */
+export async function adminAdjustCredit(adminId: string, email: string, cents: number, memo: string, now = new Date()): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
+  if (!Number.isInteger(cents) || cents === 0 || Math.abs(cents) > 10_000_000) return { ok: false, error: 'Enter an amount (negative to remove).' };
+  if (memo.trim().length < 3) return { ok: false, error: 'Add a note, e.g. the Payoneer payment ID.' };
+  const db = await getDb();
+  const u = await db.get<{ id: string; name: string }>('SELECT id, name FROM users WHERE email = ?', [email.trim().toLowerCase()]);
+  if (!u) return { ok: false, error: 'No account with that email.' };
+  await db.run("INSERT INTO credit_entries (id, user_id, amount_cents, kind, memo, created_at) VALUES (?, ?, ?, 'admin_adjust', ?, ?)", [randomId(), u.id, cents, memo.trim().slice(0, 200), nowIso(now)]);
+  if (cents > 0) await notify(u.id, `${(cents / 100).toFixed(2)} USD of prepaid service credit was added to your WhoIsMoth account. Use it for any table.`, '/earnings', db);
+  await audit('credit.admin_adjust', adminId, { userId: u.id, cents, memo: memo.trim().slice(0, 200) });
+  return { ok: true, name: u.name };
+}
+
+async function notifyAdmins(text: string, href: string, db: Db): Promise<void> {
+  const { env } = await import('./env.ts');
+  const emails = env().adminEmails;
+  if (!emails.length) return;
+  const admins = await db.all<{ id: string }>(`SELECT id FROM users WHERE email IN (${emails.map(() => '?').join(',')})`, emails);
+  for (const a of admins) await notify(a.id, text.slice(0, 300), href, db);
+}
+
+/** Admin attaches the single-use Payoneer link made for this order (amount filled in by the admin). The client is notified. */
+export async function setPayoneerLink(adminId: string, orderId: string, url: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  let clean: string;
+  try {
+    const u = new URL(url.trim());
+    if (u.protocol !== 'https:' || !/(^|\.)payoneer\.com$/i.test(u.hostname)) throw new Error('host');
+    clean = u.toString();
+  } catch {
+    return { ok: false, error: 'Paste the https Payoneer payment link (account.payoneer.com/…).' };
+  }
+  const db = await getDb();
+  const o = await db.get<{ ref: string; product_id: string; amount_cents: number; status: string; verification_method: string | null }>('SELECT ref, product_id, amount_cents, status, verification_method FROM orders WHERE id = ?', [orderId]);
+  if (!o || o.status !== 'pending' || o.verification_method !== 'payoneer_pending') return { ok: false, error: 'This order is not waiting for a link.' };
+  await db.run('UPDATE orders SET pay_url = ? WHERE id = ?', [clean, orderId]);
+  const p = await db.get<{ owner_id: string; slug: string; name: string }>('SELECT owner_id, slug, name FROM products WHERE id = ?', [o.product_id]);
+  if (p) await notify(p.owner_id, `Your Payoneer invoice for ${p.name} is ready: ${(Number(o.amount_cents) / 100).toFixed(2)} USD (${codeOf(o.ref)}). Open your table to pay.`, `/p/${p.slug}#pay`, db);
+  await audit('payment.payoneer_link', adminId, { orderId });
+  return { ok: true };
 }

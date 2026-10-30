@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { ROLES, ROLE_KEYS } from '@/lib/roles.ts';
 import { LEVELS, BADGE_REQUIRED_ABOVE_CENTS } from '@/lib/trust.ts';
-import { env } from '@/lib/env.ts';
+import { getPricing } from '@/lib/settings.ts';
 
 export const metadata: Metadata = {
   title: 'How it works',
@@ -20,8 +20,9 @@ const Step = ({ n, title, children }: { n: number; title: string; children: Reac
   </li>
 );
 
-export default function HowItWorks() {
-  const fee = env().rewards.feePercent;
+export default async function HowItWorks() {
+  const tiers = (await getPricing()).feeTiers;
+  const fees = tiers.map((t, i) => `${t.clientPct}%${i === 0 ? (tiers[1] ? ` below $${(tiers[1].fromCents / 100).toLocaleString('en-US')}` : '') : ` from $${(t.fromCents / 100).toLocaleString('en-US')}`}`).join(', ');
   return (
     <div className="wrap wrap-narrow section page-cols" style={{ gap: 44 }}>
       <header className="stack span-all" style={{ ['--gap' as string]: '10px' }}>
@@ -42,7 +43,7 @@ export default function HowItWorks() {
             Pick the roles you need (3 to 5), choose a budget (a fixed amount, or your own from $25, no upper limit) and share it between the seats. You can change the split later. We show a fair floor per role. Choose whether roles work <b>all at once</b> or <b>in order</b>, where each starts after the one before is approved and reads their summary first.
           </Step>
           <Step n={2} title="Pay the budget">
-            The budget includes a {fee}% platform fee. Seats open when payment is confirmed. Big budgets start with a deposit; the rest is paid once the work is done, and approved rewards beyond the deposit are released then. Every table is paid: there are no free tables. Security tester seats also need you to prove you own the domain once, with a DNS record, a file or a meta tag.
+            You pay the budget plus a service fee, and professionals keep the rest of their seat price after the same fee: {fees}. Bigger budgets pay less. Seats open when payment is confirmed. Big budgets start with a deposit; the rest is paid once the work is done, and approved rewards beyond the deposit are released then. Every table is paid: there are no free tables. Security tester seats also need you to prove you own the domain once, with a DNS record, a file or a meta tag.
           </Step>
           <Step n={3} title="Reviewers take seats">
             Matching reviewers get an alert. Each reviewer holds a seat for up to 48 hours. You get a fill-time estimate, and can invite people by link or invite a saved reviewer again. You can message each reviewer privately; emails and phone numbers are hidden automatically.
