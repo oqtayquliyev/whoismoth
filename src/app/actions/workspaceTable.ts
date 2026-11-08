@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { currentUser, isAdmin } from '@/lib/session.ts';
 import { getDb } from '@/lib/db.ts';
 import {
-  setMoth, reorderSeats, removeFromSeat, addSeat, removeOpenSeat, logTime, decideTime, deleteTime,
+  setMoth, setWorking, startMany, spinStart, promoteSeat, reorderSeats, removeFromSeat, addSeat, removeOpenSeat, logTime, decideTime, deleteTime,
   addMilestone, moveMilestone, postChat, scheduleMeeting, cancelMeeting, setCompany, type NewSeat, type ChatLine,
 } from '@/lib/workspace.ts';
 
@@ -111,10 +111,45 @@ export async function moveMilestoneAction(id: string, action: string): Promise<R
   return r;
 }
 
-export async function postChatAction(productId: string, body: string): Promise<{ ok: true; line: ChatLine } | { ok: false; error: string }> {
+export async function postChatAction(productId: string, body: string, attachmentId?: string | null): Promise<{ ok: true; line: ChatLine } | { ok: false; error: string }> {
   const u = await currentUser();
   if (!u) return signIn;
-  return postChat({ id: u.id, name: u.name }, String(productId), await isAdmin(u), body);
+  return postChat({ id: u.id, name: u.name }, String(productId), await isAdmin(u), body, new Date(), attachmentId ? String(attachmentId) : null);
+}
+
+export async function setWorkingAction(seatId: string, on: boolean): Promise<R> {
+  const u = await currentUser();
+  if (!u) return signIn;
+  const r = await setWorking(u.id, String(seatId), Boolean(on));
+  if (r.ok) await refresh(await productOfSeat(seatId));
+  return r;
+}
+
+export async function startManyAction(productId: string, seatIds: string[]): Promise<{ ok: true; started: number } | { ok: false; error: string }> {
+  const u = await currentUser();
+  if (!u) return signIn;
+  const r = await startMany(u.id, String(productId), Array.isArray(seatIds) ? seatIds.map(String) : []);
+  if (r.ok) await refresh(productId);
+  return r;
+}
+
+export async function spinStartAction(productId: string): Promise<{ ok: true; seatId: string; kind: 'started' | 'promoted' } | { ok: false; error: string }> {
+  const u = await currentUser();
+  if (!u) return signIn;
+  const r = await spinStart(u.id, String(productId));
+  if (r.ok) await refresh(productId);
+  return r;
+}
+
+export async function promoteSeatAction(seatId: string, on: boolean): Promise<R> {
+  const u = await currentUser();
+  if (!u) return signIn;
+  const r = await promoteSeat(u.id, String(seatId), Boolean(on));
+  if (r.ok) {
+    await refresh(await productOfSeat(seatId));
+    revalidatePath('/');
+  }
+  return r;
 }
 
 export async function scheduleMeetingAction(productId: string, input: { title?: string; startsAt?: string; minutes?: number | string; link?: string; agenda?: string }): Promise<R> {

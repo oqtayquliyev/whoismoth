@@ -65,6 +65,10 @@ export async function blockReason(userId: string, _now = new Date()): Promise<st
   if (!u?.payout_method || !u.payout_details) return 'No payout method saved.';
   if (!u.legal_name || !u.country) return 'Legal name and country are required before the first payout.';
   if (BLOCKED_COUNTRIES.includes(u.country)) return 'We cannot send payouts to this country.';
+  if (env().taxInfoRequired) {
+    const t = await db.get<{ tax_signed_at: string | null }>('SELECT tax_signed_at FROM users WHERE id = ?', [userId]);
+    if (!t?.tax_signed_at) return 'Tax information (W-9 or W-8BEN) is missing. Payouts are on hold until it is complete.';
+  }
   return null;
 }
 

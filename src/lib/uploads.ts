@@ -26,7 +26,7 @@ function objectUrl(e: AppEnv, id: string): string {
   return `${e.storage!.url}/storage/v1/object/${e.storage!.bucket}/${id}`;
 }
 
-export type UploadPurpose = 'table' | 'evidence' | 'message' | 'logo' | 'proposal';
+export type UploadPurpose = 'table' | 'evidence' | 'message' | 'logo' | 'proposal' | 'chat' | 'avatar';
 
 export async function saveUpload(ownerId: string, bytes: Uint8Array, now = new Date(), purpose: UploadPurpose = 'table'): Promise<{ ok: true; id: string } | { ok: false; error: string; status: number }> {
   if (!bytes.length) return { ok: false, error: 'That file is empty.', status: 400 };
@@ -109,7 +109,14 @@ export async function mayOpenUpload(id: string, user: { id: string } | null, adm
     if (product.status === 'hidden') return { allowed: false, isPublic: false };
     return { allowed: await canViewProduct(product, user, admin), isPublic: product.visibility === 'public' };
   }
+  // Profile photos are public, like the illustrated portraits they replace.
+  if (await db.get('SELECT 1 AS x FROM users WHERE avatar_id = ? AND deleted_at IS NULL', [id])) return { allowed: true, isPublic: true };
   if (!user) return { allowed: false, isPublic: false };
+  const chat = await db.get<{ product_id: string }>('SELECT product_id FROM table_messages WHERE attachment_id = ?', [id]);
+  if (chat) {
+    const { isMember } = await import('./workspace.ts');
+    return { allowed: await isMember(chat.product_id, user.id, admin), isPublic: false };
+  }
   const proposal = await db.get<{ owner_id: string }>('SELECT p.owner_id AS owner_id FROM seat_requests r JOIN products p ON p.id = r.product_id WHERE r.upload_id = ?', [id]);
   if (proposal) return { allowed: proposal.owner_id === user.id, isPublic: false };
   const take = await db.get<{ seat_id: string }>('SELECT seat_id FROM takes WHERE evidence_image_id = ?', [id]);

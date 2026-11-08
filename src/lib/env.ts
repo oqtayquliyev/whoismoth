@@ -23,6 +23,10 @@ export interface AppEnv {
   storage: { url: string; serviceKey: string; bucket: string } | null;
   /** Payouts at or above this amount need a second admin to approve. */
   payoutApprovalCents: number;
+  /** New tables and professional profiles wait for an admin before they are public (REVIEW_REQUIRED, default on). */
+  reviewRequired: boolean;
+  /** Payouts wait for a W-9 / W-8BEN (TAX_INFO_REQUIRED, default on). */
+  taxInfoRequired: boolean;
   payoutMinCents: number;
 }
 
@@ -96,6 +100,8 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   if (problems.length) throw new EnvError(`Invalid configuration: ${problems.join('; ')}`);
 
   return {
+    taxInfoRequired: !['0', 'false', 'off'].includes(String(source.TAX_INFO_REQUIRED ?? '').toLowerCase()),
+    reviewRequired: !['0', 'false', 'off'].includes(String(source.REVIEW_REQUIRED ?? '').toLowerCase()),
     appUrl,
     appSecret,
     isProduction,

@@ -7,7 +7,7 @@ export function Footer() {
       <div className="wrap row row-wrap spread" style={{ ['--gap' as string]: '16px' }}>
         <div className="row" style={{ ['--gap' as string]: '10px' }}>
           <MothMark size={22} />
-          <span>One project. 3 roles to any number. See who is on the work.</span>
+          <span>Payments protected. Paying outside WhoIsMoth = permanent ban.</span>
         </div>
         <nav className="row row-wrap" style={{ ['--gap' as string]: '18px' }} aria-label="Footer">
           <Link href="/how-it-works">How it works</Link>

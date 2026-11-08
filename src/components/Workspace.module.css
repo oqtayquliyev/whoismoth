@@ -96,3 +96,5 @@
 .table th, .table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .table th { font-size: 12px; text-transform: uppercase; color: var(--muted); }
 .calc { font-family: var(--display); font-size: 20px; margin: 4px 0 10px; }
+
+.spin { display: inline-block; margin-top: 8px; background: var(--paper) !important; color: var(--ink) !important; border: 1px solid var(--ink) !important; }

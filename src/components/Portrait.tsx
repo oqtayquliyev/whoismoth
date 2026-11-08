@@ -70,7 +70,8 @@ export function PortraitArt({ seed }: { seed: string }) {
 }
 
 /** Round portrait for HTML: the illustration, with the photo on top when public/people has one. */
-export function Portrait({ name, size = 32, rounded = true, photo = false, flag }: { name: string; size?: number; rounded?: boolean; photo?: boolean; flag?: Country }) {
+/** `src` is an uploaded profile photo (it replaces the illustration). */
+export function Portrait({ name, size = 32, rounded = true, photo = false, flag, src }: { name: string; size?: number; rounded?: boolean; photo?: boolean; flag?: Country; src?: string | null }) {
   const avatar = (
     <span
       role="img"
@@ -80,7 +81,7 @@ export function Portrait({ name, size = 32, rounded = true, photo = false, flag 
       <svg width={size} height={size} viewBox="0 6 100 100" style={{ display: 'block' }} aria-hidden="true">
         <PortraitArt seed={name} />
       </svg>
-      {photo ? <span style={{ position: 'absolute', inset: 0, backgroundImage: `url(${photoFor(name)})`, backgroundSize: 'cover', backgroundPosition: 'center 20%' }} /> : null}
+      {photo || src ? <span style={{ position: 'absolute', inset: 0, backgroundImage: `url(${src ?? photoFor(name)})`, backgroundSize: 'cover', backgroundPosition: 'center 20%' }} /> : null}
     </span>
   );
   if (!flag) return avatar;

@@ -36,6 +36,8 @@ export interface Profile {
   rate_cents: number | null;
   hourly_rate_cents: number | null;
   specializations: string[];
+  avatar_id: string | null;
+  pro_review: string;
   available: number;
   company: string;
   client_goal: string;
@@ -77,6 +79,8 @@ async function hydrate(r: Raw | undefined): Promise<Profile | null> {
     rate_cents: r.rate_cents ?? null,
     hourly_rate_cents: r.hourly_rate_cents ?? null,
     specializations: (r.specializations ?? '').split('\n').filter(Boolean),
+    avatar_id: r.avatar_id ?? null,
+    pro_review: r.pro_review ?? 'approved',
     available: Number(r.available ?? 1),
     company: r.company ?? '',
     client_goal: r.client_goal ?? '',

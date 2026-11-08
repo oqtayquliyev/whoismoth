@@ -6,6 +6,7 @@ import { proGaps, isPro } from '@/lib/pros.ts';
 import { TableBrowser } from '@/components/TableBrowser.tsx';
 import { Sidebar } from '@/components/Sidebar.tsx';
 import { IntentModal } from '@/components/IntentModal.tsx';
+import { specializationTitles } from '@/lib/humanJobs.ts';
 
 export const metadata: Metadata = { title: 'Tables' };
 export const dynamic = 'force-dynamic';
@@ -50,7 +51,7 @@ export default async function TablesPage({ searchParams }: { searchParams: Promi
         <TableBrowser sp={sp} basePath="/tables" userId={user?.id ?? null} myRoles={profile?.skills ?? []} />
         <Sidebar />
       </div>
-      {undecided && profile ? <IntentModal name={profile.name} /> : null}
+      {undecided && profile ? <IntentModal name={profile.name} initialSide={sp.as === 'pro' || sp.as === 'client' ? sp.as : undefined} specs={specializationTitles().map((x) => x.title)} /> : null}
     </>
   );
 }

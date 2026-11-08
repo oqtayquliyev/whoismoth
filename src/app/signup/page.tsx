@@ -6,16 +6,20 @@ import { signupAction } from '@/app/actions/auth.ts';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
 import { Turnstile } from '@/components/Turnstile.tsx';
 import { env } from '@/lib/env.ts';
+import { IntentChoice, nextForSide } from '@/components/IntentChoice.tsx';
 import { AuthCard, AuthSwitch, GoogleButton } from '@/components/AuthCard.tsx';
 
 export const metadata: Metadata = { title: 'Create your account' };
 export const dynamic = 'force-dynamic';
 
-export default async function Signup({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  const next = safeNext((await searchParams).next);
+export default async function Signup({ searchParams }: { searchParams: Promise<{ next?: string; as?: string }> }) {
+  const sp = await searchParams;
+  const as = sp.as === 'pro' || sp.as === 'client' ? sp.as : '';
+  const next = nextForSide(as, safeNext(sp.next));
   if (await currentUser()) redirect(next);
   return (
     <AuthCard title="Pull up a chair" sub="One account to put products on the table and to sit at other people’s.">
+      <IntentChoice base="/signup" as={as} next={next} />
       <GoogleButton next={next} label="Sign up with Google" />
       <div className="divider">or with email</div>
       <ActionForm action={signupAction}>

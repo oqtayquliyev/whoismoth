@@ -1,3 +1,5 @@
+import { markProForReview } from './review.ts';
+import { env } from './env.ts';
 // Professionals and clients, Upwork style:
 //   * Professionals have a public profile (LinkedIn required, headline, experience, roles, track record) and are
 //     listed in the directory at /pros.
@@ -57,6 +59,7 @@ export async function chooseAccountType(userId: string, intent: Intent, now = ne
     await db.run("UPDATE users SET account_type = 'client', client_goal = ?, company = ?, onboarded_at = COALESCE(onboarded_at, ?) WHERE id = ?", [goal, company, nowIso(now), userId]);
     return { ok: true };
   }
+  await markProForReview(userId);
   const roles = [...new Set(intent.roles.filter(isRole))].slice(0, MAX_PRO_ROLES);
   if (!roles.length) return { ok: false, field: 'roles', error: 'Pick at least one role you work as.' };
   const li = cleanLinkedIn(intent.linkedin);
@@ -116,6 +119,7 @@ export async function saveProProfile(userId: string, input: ProInput): Promise<{
   if (specs === null) return { ok: false, field: 'specializations', error: 'Specialisations are up to 70 characters each, without links.' };
   const roles = [...new Set(input.roles.filter(isRole))].slice(0, MAX_PRO_ROLES);
   if (!roles.length && !specs.length) return { ok: false, field: 'roles', error: 'Pick at least one role or add a specialisation.' };
+  await markProForReview(userId);
   const db = await getDb();
   const sets = ['account_type = ?', 'headline = ?', 'linkedin_url = ?', 'country = ?', 'years_experience = ?', 'languages = ?', 'rate_cents = ?', 'skills = ?', 'hourly_rate_cents = ?', 'specializations = ?'];
   const vals: unknown[] = ['pro', headline, li, country, years, languages.join(','), rate, roles.join(','), hourly, specs.join('\n')];
@@ -160,6 +164,8 @@ export interface ProCard {
   rate_cents: number | null;
   hourly_rate_cents: number | null;
   specializations: string[];
+  bio: string;
+  avatar_id: string | null;
   available: number;
   skills: RoleKey[];
   identity_verified: boolean;
@@ -176,7 +182,7 @@ export type ProSort = 'best' | 'earned' | 'new' | 'rate_low';
 
 export async function listPros(opts: { q?: string; role?: RoleKey; spec?: string; country?: string; sort?: ProSort; limit?: number; includeTest?: boolean } = {}): Promise<ProCard[]> {
   const db = await getDb();
-  const where = ["u.banned_at IS NULL", 'u.deleted_at IS NULL', "(u.account_type = 'pro' OR u.skills <> '')", "u.linkedin_url <> ''"];
+  const where = [...(env().reviewRequired ? ["u.pro_review = 'approved'"] : []), "u.banned_at IS NULL", 'u.deleted_at IS NULL', "(u.account_type = 'pro' OR u.skills <> '')", "u.linkedin_url <> ''"];
   const params: unknown[] = [];
   if (!opts.includeTest) where.push('u.is_test = 0');
   if (opts.spec) {
@@ -197,10 +203,10 @@ export async function listPros(opts: { q?: string; role?: RoleKey; spec?: string
     params.push(like, like, like, like, like);
   }
   const rows = await db.all<{
-    id: string; name: string; handle: string; headline: string; linkedin_url: string; country: string | null; years_experience: number | null; languages: string; rate_cents: number | null; hourly_rate_cents: number | null; specializations: string;
+    id: string; name: string; handle: string; headline: string; linkedin_url: string; country: string | null; years_experience: number | null; languages: string; rate_cents: number | null; hourly_rate_cents: number | null; specializations: string; bio: string | null; avatar_id: string | null;
     available: number; skills: string; identity_verified_at: string | null; created_at: string; approved: number; decided: number; earned: number; q: number | null;
   }>(
-    `SELECT u.id, u.name, u.handle, u.headline, u.linkedin_url, u.country, u.years_experience, u.languages, u.rate_cents, u.hourly_rate_cents, u.specializations, u.available, u.skills, u.identity_verified_at, u.created_at,
+    `SELECT u.id, u.name, u.handle, u.headline, u.linkedin_url, u.country, u.years_experience, u.languages, u.rate_cents, u.hourly_rate_cents, u.specializations, u.bio, u.avatar_id, u.available, u.skills, u.identity_verified_at, u.created_at,
        (SELECT COUNT(*) FROM seats s WHERE s.judge_id = u.id AND s.status = 'approved') AS approved,
        (SELECT COUNT(*) FROM seats s WHERE s.judge_id = u.id AND s.status IN ('approved','rejected')) AS decided,
        (SELECT COALESCE(SUM(l.amount_cents), 0) FROM ledger_entries l WHERE l.user_id = u.id AND l.kind IN ('reward','reversal')) AS earned,
@@ -226,6 +232,8 @@ export async function listPros(opts: { q?: string; role?: RoleKey; spec?: string
       rate_cents: r.rate_cents === null ? null : Number(r.rate_cents),
       hourly_rate_cents: r.hourly_rate_cents === null || r.hourly_rate_cents === undefined ? null : Number(r.hourly_rate_cents),
       specializations: (r.specializations ?? '').split('\n').filter(Boolean),
+      bio: r.bio ?? '',
+      avatar_id: r.avatar_id ?? null,
       available: Number(r.available),
       skills: r.skills.split(',').filter(isRole),
       identity_verified: Boolean(r.identity_verified_at),
@@ -293,4 +301,18 @@ export async function clientCard(ownerId: string): Promise<ClientCard> {
 export function countryName(code: string | null | undefined): string {
   if (!code) return '';
   return COUNTRIES.find(([c]) => c === code)?.[1] ?? code;
+}
+
+// ---------- profile photo ----------
+
+/** Sets (uploadId) or clears (null) the profile photo. Without one, the illustrated portrait is shown. */
+export async function setAvatar(userId: string, uploadId: string | null): Promise<{ ok: true } | { ok: false; error: string }> {
+  const db = await getDb();
+  if (uploadId) {
+    const up = await db.get<{ id: string }>("SELECT id FROM uploads WHERE id = ? AND owner_id = ? AND purpose = 'avatar'", [uploadId, userId]);
+    if (!up) return { ok: false, error: 'Upload the photo again.' };
+    await db.run('UPDATE uploads SET attached = 1 WHERE id = ?', [uploadId]);
+  }
+  await db.run('UPDATE users SET avatar_id = ? WHERE id = ?', [uploadId, userId]);
+  return { ok: true };
 }

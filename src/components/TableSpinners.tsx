@@ -107,7 +107,10 @@ export function ProductTable({
   productName,
   preselect,
   centerSub,
+  bottle = true,
 }: {
+  /** Show the spin-the-bottle control (off on product pages: the client spins in the task flow instead). */
+  bottle?: boolean;
   seats: TableSeat[];
   claim: Claim;
   back: string;
@@ -134,12 +137,12 @@ export function ProductTable({
   const seat = picked ? seats[picked.i] : null;
   return (
     <div>
-      <RoundTableSvg seats={seats} rotation={rotation} lit={picked?.i ?? null} onSeat={spinning ? undefined : (i) => setPicked({ i, spun: false })} label={`${productName} review table`} centerTitle={productName} centerSub={centerSub} />
-      <div className="rt-controls" style={{ gap: 10 }}>
+      <RoundTableSvg seats={seats} rotation={rotation} lit={picked?.i ?? null} onSeat={spinning ? undefined : (i) => setPicked({ i, spun: false })} label={`${productName} review table`} centerTitle={productName} centerSub={centerSub} bottle={bottle} />
+      {bottle ? <div className="rt-controls" style={{ gap: 10 }}>
         <button className="btn btn-ink" onClick={spin} disabled={spinning || !open.length}>
           <IconBottle /> {open.length ? (spinning ? 'Spinning…' : 'Spin for a seat') : 'Table is full'}
         </button>
-      </div>
+      </div> : null}
       <div className="rt-result" aria-live="polite">
         {seat ? (
           <div className="card card-tight stack" style={{ ['--gap' as string]: '12px' }}>
@@ -172,7 +175,7 @@ export function ProductTable({
           </div>
         ) : open.length ? (
           <p className="small muted" style={{ textAlign: 'center' }}>
-            Click an open seat or spin the bottle. You get 48 hours to write your take.
+            {bottle ? 'Click an open seat or spin the bottle. You get 48 hours to write your take.' : 'Click an open seat to see its terms and take it. Green rings show who is working now.'}
           </p>
         ) : null}
       </div>

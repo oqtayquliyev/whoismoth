@@ -122,3 +122,22 @@
 .dossier { margin-top: 14px; padding-top: 10px; border-top: 2px solid var(--ember-soft); }
 .dossier h4 { margin: 0 0 6px; font-family: var(--display); }
 .meta { margin: 12px 0 0; font-size: 12px; color: var(--muted); }
+
+/* v3: visual forecast indicators */
+.vis { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 4px; }
+.badge { display: inline-block; vertical-align: middle; font-size: 10px; font-weight: 800; letter-spacing: .04em; padding: 2px 7px; border-radius: 6px; margin-left: 6px; }
+.trend { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.meter { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+.meterL { text-transform: uppercase; letter-spacing: .04em; font-weight: 700; }
+.meterV { color: var(--ink-2); font-weight: 600; }
+.bars { display: inline-flex; gap: 2px; }
+.bars i { display: block; width: 10px; height: 8px; border-radius: 2px; background: var(--mist-2); }
+.bars i:nth-child(2) { height: 11px; }
+.bars i:nth-child(3) { height: 14px; }
+.bars { align-items: flex-end; }
+.on_good { background: var(--ok) !important; }
+.on_bad { background: var(--bad) !important; }
+.on_warn { background: var(--warn) !important; }
+.on_ink { background: var(--ink) !important; }
+.act { display: block; font-weight: 700; color: var(--ember-ink); text-decoration: none; margin-bottom: 4px; }
+.act:hover { text-decoration: underline; }

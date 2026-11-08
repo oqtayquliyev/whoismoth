@@ -17,6 +17,9 @@ export function testEnv(overrides: Record<string, string> = {}): AppEnv {
     APP_SECRET: process.env.APP_SECRET,
     ADMIN_EMAILS: 'admin@example.com',
     MIN_HOURLY_CENTS: '0',
+    // Admin review has its own tests; older tests use tables and profiles straight away.
+    REVIEW_REQUIRED: 'false',
+    TAX_INFO_REQUIRED: 'false',
     // Older tests check ledger amounts without the professional fee; the fee has its own tests.
     PRO_FEE_PERCENT: '0',
     GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com',

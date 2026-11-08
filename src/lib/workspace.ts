@@ -18,18 +18,18 @@ const iso = (d = new Date()) => nowIso(d);
 
 // ---------- membership ----------
 
-export type Member = { id: string; name: string; handle: string; side: 'client' | 'pro'; role: string; current: boolean };
+export type Member = { id: string; name: string; handle: string; avatarId?: string | null; side: 'client' | 'pro'; role: string; current: boolean };
 
 /** Everyone who belongs to the table: the client, the people seated now, and people who sat before. */
 export async function membersOf(productId: string, db?: Db): Promise<Member[]> {
   const d = db ?? (await getDb());
   const p = await d.get<{ owner_id: string }>('SELECT owner_id FROM products WHERE id = ?', [productId]);
   if (!p) return [];
-  const owner = await d.get<{ id: string; name: string; handle: string }>('SELECT id, name, handle FROM users WHERE id = ?', [p.owner_id]);
-  const rows = await d.all<{ id: string; name: string; handle: string; role: RoleKey; role_label: string; current: number }>(
-    `SELECT u.id, u.name, u.handle, s.role, s.role_label, MAX(CASE WHEN s.judge_id = u.id THEN 1 ELSE 0 END) AS current
+  const owner = await d.get<{ id: string; name: string; handle: string; avatarId: string | null }>('SELECT id, name, handle, avatar_id AS "avatarId" FROM users WHERE id = ?', [p.owner_id]);
+  const rows = await d.all<{ id: string; name: string; handle: string; avatar_id: string | null; role: RoleKey; role_label: string; current: number }>(
+    `SELECT u.id, u.name, u.handle, u.avatar_id, s.role, s.role_label, MAX(CASE WHEN s.judge_id = u.id THEN 1 ELSE 0 END) AS current
      FROM seat_history h JOIN users u ON u.id = h.user_id JOIN seats s ON s.id = h.seat_id
-     WHERE h.product_id = ? GROUP BY u.id, u.name, u.handle, s.role, s.role_label`,
+     WHERE h.product_id = ? GROUP BY u.id, u.name, u.handle, u.avatar_id, s.role, s.role_label`,
     [productId],
   );
   const out: Member[] = owner ? [{ ...owner, side: 'client', role: 'Client', current: true }] : [];
@@ -37,7 +37,7 @@ export async function membersOf(productId: string, db?: Db): Promise<Member[]> {
   for (const r of rows.sort((a, b) => Number(b.current) - Number(a.current))) {
     if (seen.has(r.id)) continue;
     seen.add(r.id);
-    out.push({ id: r.id, name: r.name, handle: r.handle, side: 'pro', role: seatName(r), current: Boolean(r.current) });
+    out.push({ id: r.id, name: r.name, handle: r.handle, avatarId: r.avatar_id, side: 'pro', role: seatName(r), current: Boolean(r.current) });
   }
   return out;
 }
@@ -94,20 +94,28 @@ export type BoardSeat = {
   isMoth: boolean;
   milestonesDone: number;
 };
-export type Board = { seats: BoardSeat[]; mothSeatId: string | null; mothName: string | null; workOrder: 'parallel' | 'sequential' };
+export type Board = { seats: BoardSeat[]; workingIds: string[]; mothSeatId: string | null; mothName: string | null; workOrder: 'parallel' | 'sequential' };
 
-/** The moth: who is working now. The client's explicit pick wins; in ordered tables it is the first unfinished seat. */
-export function pickMoth(p: { moth_seat_id: string | null; work_order: string }, seats: Pick<SeatRow, 'id' | 'status' | 'judge_id' | 'position' | 'skipped_at'>[]): string | null {
-  const live = (s: (typeof seats)[number]) => s.judge_id && ['taken', 'revision', 'submitted'].includes(s.status);
-  if (p.moth_seat_id) {
-    const s = seats.find((x) => x.id === p.moth_seat_id);
-    if (s && live(s)) return s.id;
-  }
+type FlowSeat = Pick<SeatRow, 'id' | 'status' | 'judge_id' | 'position' | 'skipped_at'> & { working_at?: string | null };
+const live = (s: FlowSeat) => Boolean(s.judge_id) && ['taken', 'revision', 'submitted'].includes(s.status);
+
+/**
+ * Who is working now (the moths, shown in green). Several people can work at the same time: every seat the client
+ * put to work. When the client has not put anyone to work, an ordered table's first unfinished seat is working.
+ */
+export function pickWorking(p: { moth_seat_id?: string | null; work_order: string }, seats: FlowSeat[]): string[] {
+  const chosen = seats.filter((s) => live(s) && (s.working_at || s.id === p.moth_seat_id)).map((s) => s.id);
+  if (chosen.length) return chosen;
   if (p.work_order === 'sequential') {
     const next = [...seats].sort((a, b) => a.position - b.position).find((s) => !s.skipped_at && s.status !== 'approved');
-    return next && live(next) ? next.id : null;
+    return next && live(next) ? [next.id] : [];
   }
-  return null;
+  return [];
+}
+
+/** Kept for callers that only need one name: the first working seat. */
+export function pickMoth(p: { moth_seat_id?: string | null; work_order: string }, seats: FlowSeat[]): string | null {
+  return pickWorking(p, seats)[0] ?? null;
 }
 
 export async function boardFor(productId: string, opts: { hideNames?: boolean } = {}): Promise<Board | null> {
@@ -122,7 +130,8 @@ export async function boardFor(productId: string, opts: { hideNames?: boolean } 
   const mins = await db.all<{ seat_id: string; user_id: string; m: number }>("SELECT seat_id, user_id, SUM(minutes) AS m FROM time_entries WHERE product_id = ? AND status <> 'rejected' GROUP BY seat_id, user_id", [productId]);
   const minOf = (seat: string, user: string) => Number(mins.find((x) => x.seat_id === seat && x.user_id === user)?.m ?? 0);
   const ms = await db.all<{ seat_id: string; n: number }>("SELECT seat_id, COUNT(*) AS n FROM milestones WHERE product_id = ? AND status = 'approved' AND seat_id IS NOT NULL GROUP BY seat_id", [productId]);
-  const moth = pickMoth(p, seats);
+  const working = new Set(pickWorking(p, seats));
+  const moth = [...working][0] ?? null;
   const alias = new Map<string, string>();
   const anon = (userId: string, name: string) => {
     if (!opts.hideNames) return name;
@@ -154,32 +163,104 @@ export async function boardFor(productId: string, opts: { hideNames?: boolean } 
       hourlyRateCents: s.hourly_rate_cents ?? null,
       current,
       previous: people.filter((x) => x !== current),
-      isMoth: s.id === moth,
+      isMoth: working.has(s.id),
       milestonesDone: Number(ms.find((x) => x.seat_id === s.id)?.n ?? 0),
     };
   });
-  const mothSeat = out.find((s) => s.isMoth);
-  return { seats: out, mothSeatId: moth, mothName: mothSeat?.current?.name ?? null, workOrder: p.work_order };
+  const names = out.filter((s) => s.isMoth && s.current).map((s) => s.current!.name);
+  return { seats: out, workingIds: [...working], mothSeatId: moth, mothName: names.length ? names.join(', ') : null, workOrder: p.work_order };
 }
 
 // ---------- moth, order, replacing people, adding roles ----------
 
+/** The client puts a seated professional to work (on = true) or pauses them. Several can work at the same time. */
+export async function setWorking(ownerId: string, seatId: string, on: boolean, now = new Date(), how = 'the client'): Promise<Ok> {
+  const db = await getDb();
+  const s = await db.get<SeatRow & { role_label: string }>('SELECT * FROM seats WHERE id = ?', [seatId]);
+  const p = s ? await ownerOf(db, s.product_id) : undefined;
+  if (!s || !p || p.owner_id !== ownerId) return { ok: false, error: 'Only the client can choose who works now.' };
+  if (on && !live(s)) return { ok: false, error: 'Pick a seat where someone is sitting and not finished yet.' };
+  await db.run('UPDATE seats SET working_at = ? WHERE id = ?', [on ? iso(now) : null, seatId]);
+  if (!on && p.moth_seat_id === seatId) await db.run('UPDATE products SET moth_seat_id = NULL WHERE id = ?', [p.id]);
+  if (on && s.judge_id) {
+    const who = await db.get<{ name: string }>('SELECT name FROM users WHERE id = ?', [s.judge_id]);
+    await systemMessage(db, p.id, `${who?.name ?? 'Someone'} (${seatName(s)}) is working now: chosen by ${how}.`, now);
+    await notify(s.judge_id, `You are up at ${p.name}: the client asked you to start working now.`, `/p/${p.slug}/workspace`, db);
+  }
+  return { ok: true };
+}
+
+/** Old single-moth API: put one seat to work, or (null) stop everyone the client put to work. */
 export async function setMoth(ownerId: string, productId: string, seatId: string | null, now = new Date()): Promise<Ok> {
+  if (seatId) return setWorking(ownerId, seatId, true, now);
   const db = await getDb();
   const p = await ownerOf(db, productId);
   if (!p || p.owner_id !== ownerId) return { ok: false, error: 'Only the client can choose who works now.' };
-  if (seatId) {
-    const s = await db.get<SeatRow & { role_label: string }>('SELECT * FROM seats WHERE id = ? AND product_id = ?', [seatId, productId]);
-    if (!s) return { ok: false, error: 'Seat not found.' };
-    if (!s.judge_id || !['taken', 'revision', 'submitted'].includes(s.status)) return { ok: false, error: 'Pick a seat where someone is sitting and not finished yet.' };
-    await db.run('UPDATE products SET moth_seat_id = ?, updated_at = ? WHERE id = ?', [seatId, iso(now), productId]);
-    const who = await db.get<{ name: string }>('SELECT name FROM users WHERE id = ?', [s.judge_id]);
-    await systemMessage(db, productId, `${who?.name ?? 'Someone'} (${seatName(s)}) is now the moth: the client asked them to start working.`, now);
-    await notify(s.judge_id, `You are up at ${p.name}: the client asked you to start working now.`, `/p/${p.slug}/workspace`, db);
-  } else {
-    await db.run('UPDATE products SET moth_seat_id = NULL, updated_at = ? WHERE id = ?', [iso(now), productId]);
-  }
+  await db.run('UPDATE seats SET working_at = NULL WHERE product_id = ?', [productId]);
+  await db.run('UPDATE products SET moth_seat_id = NULL WHERE id = ?', [productId]);
   return { ok: true };
+}
+
+/** Start several people at once. */
+export async function startMany(ownerId: string, productId: string, seatIds: string[], now = new Date()): Promise<Ok<{ started: number }>> {
+  let started = 0;
+  for (const id of [...new Set(seatIds)].slice(0, 200)) {
+    const db = await getDb();
+    const s = await db.get<{ product_id: string }>('SELECT product_id FROM seats WHERE id = ?', [id]);
+    if (!s || s.product_id !== productId) continue;
+    const r = await setWorking(ownerId, id, true, now);
+    if (r.ok) started++;
+  }
+  return started ? { ok: true, started } : { ok: false, error: 'Nobody could be started. Pick seated people who have not finished.' };
+}
+
+/**
+ * Spin the bottle when the client is not sure who should start: picks one seated person who is not working yet.
+ * When nobody is seated, it picks an open role to fill first and promotes it. `rand` is injectable for tests.
+ */
+export async function spinStart(ownerId: string, productId: string, now = new Date(), rand: () => number = Math.random): Promise<Ok<{ seatId: string; kind: 'started' | 'promoted' }>> {
+  const db = await getDb();
+  const p = await ownerOf(db, productId);
+  if (!p || p.owner_id !== ownerId) return { ok: false, error: 'Only the client can spin to choose who starts.' };
+  const seats = await db.all<FlowSeat & { role_label: string }>('SELECT * FROM seats WHERE product_id = ? ORDER BY position', [productId]);
+  const seated = seats.filter((s) => live(s) && !s.working_at);
+  if (seated.length) {
+    const pick = seated[Math.floor(rand() * seated.length) % seated.length];
+    const r = await setWorking(ownerId, pick.id, true, now, 'spinning the bottle');
+    return r.ok ? { ok: true, seatId: pick.id, kind: 'started' } : r;
+  }
+  const open = seats.filter((s) => s.status === 'open' && !s.skipped_at);
+  if (!open.length) return { ok: false, error: 'Everyone seated is already working, and no role is open.' };
+  const pick = open[Math.floor(rand() * open.length) % open.length];
+  const r = await promoteSeat(ownerId, pick.id, true, now);
+  return r.ok ? { ok: true, seatId: pick.id, kind: 'promoted' } : r;
+}
+
+/** The client promotes an open role: it is shown on the landing page and in the role market as a vacancy. */
+export async function promoteSeat(ownerId: string, seatId: string, on: boolean, now = new Date()): Promise<Ok> {
+  const db = await getDb();
+  const s = await db.get<SeatRow & { role_label: string }>('SELECT * FROM seats WHERE id = ?', [seatId]);
+  const p = s ? await ownerOf(db, s.product_id) : undefined;
+  if (!s || !p || p.owner_id !== ownerId) return { ok: false, error: 'Only the client can promote a role.' };
+  if (on && s.status !== 'open') return { ok: false, error: 'Only open roles can be promoted.' };
+  await db.run('UPDATE seats SET promoted_at = ? WHERE id = ?', [on ? iso(now) : null, seatId]);
+  if (on) await systemMessage(db, p.id, `The client is promoting the open ${seatName(s)} role on WhoIsMoth.`, now);
+  return { ok: true };
+}
+
+export type Vacancy = { seatId: string; role: string; lens: RoleKey; cents: number; hourlyCents: number | null; product: string; slug: string; company: string; logoId: string | null };
+
+/** Promoted open roles on public, approved, open tables, newest first. */
+export async function promotedVacancies(limit = 12): Promise<Vacancy[]> {
+  const db = await getDb();
+  const rows = await db.all<{ id: string; role: RoleKey; role_label: string; reward_cents: number; hourly_rate_cents: number | null; name: string; slug: string; company_name: string; logo_id: string | null }>(
+    `SELECT s.id, s.role, s.role_label, s.reward_cents, s.hourly_rate_cents, p.name, p.slug, p.company_name, p.logo_id
+     FROM seats s JOIN products p ON p.id = s.product_id
+     WHERE s.promoted_at IS NOT NULL AND s.status = 'open' AND p.status = 'open' AND p.visibility = 'public' AND p.is_test = 0 AND p.review_status = 'approved'
+     ORDER BY s.promoted_at DESC LIMIT ?`,
+    [limit],
+  );
+  return rows.map((r) => ({ seatId: r.id, role: seatName(r), lens: r.role, cents: Number(r.reward_cents), hourlyCents: r.hourly_rate_cents, product: r.name, slug: r.slug, company: r.company_name, logoId: r.logo_id }));
 }
 
 /** The client rearranges the start order. In ordered tables this decides who may start next. */
@@ -209,7 +290,7 @@ export async function removeFromSeat(ownerId: string, seatId: string, reason: st
     if (!s || !p || p.owner_id !== ownerId) return { ok: false as const, error: 'Not found.' };
     if (!s.judge_id || !['taken', 'revision'].includes(s.status)) return { ok: false as const, error: 'You can only replace someone who has not submitted. Submitted work goes through approve, revise or reject.' };
     const who = s.judge_id;
-    await t.run("UPDATE seats SET status = 'open', judge_id = NULL, via_spin = 0, claimed_at = NULL, hold_expires_at = NULL, terms_accepted_at = NULL, terms_snapshot = '', hold_ms = NULL WHERE id = ?", [seatId]);
+    await t.run("UPDATE seats SET status = 'open', judge_id = NULL, via_spin = 0, claimed_at = NULL, hold_expires_at = NULL, terms_accepted_at = NULL, terms_snapshot = '', hold_ms = NULL, working_at = NULL WHERE id = ?", [seatId]);
     await t.run('DELETE FROM takes WHERE seat_id = ?', [seatId]);
     await resetSeatRecord(t, seatId);
     await historyEnd(t, seatId, who, 'removed', now, why);
@@ -429,15 +510,18 @@ export async function moveMilestone(userId: string, id: string, action: string, 
 
 // ---------- the private table channel ----------
 
-export type ChatLine = { id: string; kind: 'text' | 'system'; userId: string | null; name: string; handle: string; role: string; side: 'client' | 'pro' | 'system'; body: string; at: string; mine: boolean };
+export type ChatLine = { id: string; kind: 'text' | 'system'; userId: string | null; name: string; handle: string; avatarId: string | null; role: string; side: 'client' | 'pro' | 'system'; body: string; attachmentId: string | null; at: string; mine: boolean };
+
+/** Chat image limits: per person per table per day, on top of the general upload limits. */
+export const CHAT_IMAGES_PER_DAY = 15;
 
 export async function listChat(productId: string, viewerId: string, admin: boolean, since: string | null): Promise<Ok<{ messages: ChatLine[]; members: Member[] }>> {
   const db = await getDb();
   if (!(await isMember(productId, viewerId, admin, db))) return { ok: false, error: 'This channel is private to the client and the people at the table.' };
   const members = await membersOf(productId, db);
   const p = await db.get<{ anonymous: number; owner_id: string }>('SELECT anonymous, owner_id FROM products WHERE id = ?', [productId]);
-  const rows = await db.all<{ id: string; user_id: string | null; kind: 'text' | 'system'; body: string; created_at: string; name: string | null; handle: string | null }>(
-    `SELECT m.id, m.user_id, m.kind, m.body, m.created_at, u.name, u.handle FROM (SELECT * FROM table_messages WHERE product_id = ? ${since ? 'AND created_at > ?' : ''} ORDER BY created_at DESC LIMIT 200) m
+  const rows = await db.all<{ id: string; user_id: string | null; kind: 'text' | 'system'; body: string; created_at: string; name: string | null; handle: string | null; avatar_id: string | null; attachment_id: string | null }>(
+    `SELECT m.id, m.user_id, m.kind, m.body, m.created_at, m.attachment_id, u.name, u.handle, u.avatar_id FROM (SELECT * FROM table_messages WHERE product_id = ? ${since ? 'AND created_at > ?' : ''} ORDER BY created_at DESC LIMIT 200) m
      LEFT JOIN users u ON u.id = m.user_id ORDER BY m.created_at ASC`,
     since ? [productId, since] : [productId],
   );
@@ -454,6 +538,8 @@ export async function listChat(productId: string, viewerId: string, admin: boole
         userId: r.user_id,
         name: r.kind === 'system' ? 'WhoIsMoth' : hide ? 'Contributor' : (r.name ?? 'Former member'),
         handle: hide ? '' : (r.handle ?? ''),
+        avatarId: hide ? null : (r.avatar_id ?? null),
+        attachmentId: r.attachment_id ?? null,
         role: r.kind === 'system' ? '' : (m?.role ?? ''),
         side: r.kind === 'system' ? 'system' : (m?.side ?? 'pro'),
         body: r.body,
@@ -464,19 +550,27 @@ export async function listChat(productId: string, viewerId: string, admin: boole
   };
 }
 
-export async function postChat(user: { id: string; name: string }, productId: string, admin: boolean, body: unknown, now = new Date()): Promise<Ok<{ line: ChatLine }>> {
+export async function postChat(user: { id: string; name: string }, productId: string, admin: boolean, body: unknown, now = new Date(), attachmentId: string | null = null): Promise<Ok<{ line: ChatLine }>> {
   const db = await getDb();
   if (!(await isMember(productId, user.id, admin, db))) return { ok: false, error: 'This channel is private to the client and the people at the table.' };
   if (!(await hitRateLimit(`tchat:${user.id}`, 8, 15, now.getTime())).allowed) return { ok: false, error: 'You are sending messages very quickly. Wait a few seconds.' };
   if (!(await hitRateLimit(`tchat-h:${user.id}`, 300, 3600, now.getTime())).allowed) return { ok: false, error: 'That is a lot of messages for one hour.' };
+  if (attachmentId) {
+    const up = await db.get<{ id: string }>("SELECT id FROM uploads WHERE id = ? AND owner_id = ? AND attached = 0 AND purpose = 'chat'", [attachmentId, user.id]);
+    if (!up) return { ok: false, error: 'That image is no longer available. Attach it again.' };
+    if (!(await hitRateLimit(`tchat-img:${user.id}:${productId}`, CHAT_IMAGES_PER_DAY, 86_400, now.getTime())).allowed) return { ok: false, error: `You can share ${CHAT_IMAGES_PER_DAY} images per table per day.` };
+  }
   const last = await db.get<{ body: string }>('SELECT body FROM table_messages WHERE product_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 1', [productId, user.id]);
-  const check = checkMessage(body, last?.body ?? null, null, 1000);
+  const rawText = typeof body === 'string' && body.trim() ? body : attachmentId ? 'Shared an image' : body;
+  const check = checkMessage(rawText, attachmentId ? null : (last?.body ?? null), null, 1000);
   if (!check.ok) return { ok: false, error: check.error };
   const id = randomId();
-  await db.run("INSERT INTO table_messages (id, product_id, user_id, kind, body, created_at) VALUES (?, ?, ?, 'text', ?, ?)", [id, productId, user.id, check.text, iso(now)]);
+  await db.run("INSERT INTO table_messages (id, product_id, user_id, kind, body, created_at, attachment_id) VALUES (?, ?, ?, 'text', ?, ?, ?)", [id, productId, user.id, check.text, iso(now), attachmentId]);
+  if (attachmentId) await db.run('UPDATE uploads SET attached = 1 WHERE id = ?', [attachmentId]);
   const members = await membersOf(productId, db);
   const me = members.find((m) => m.id === user.id);
-  return { ok: true, line: { id, kind: 'text', userId: user.id, name: user.name, handle: '', role: me?.role ?? '', side: me?.side ?? 'pro', body: check.text, at: iso(now), mine: true } };
+  const av = await db.get<{ avatar_id: string | null }>('SELECT avatar_id FROM users WHERE id = ?', [user.id]);
+  return { ok: true, line: { id, kind: 'text', userId: user.id, name: user.name, handle: '', avatarId: av?.avatar_id ?? null, role: me?.role ?? '', side: me?.side ?? 'pro', body: check.text, attachmentId, at: iso(now), mine: true } };
 }
 
 // ---------- meetings ----------

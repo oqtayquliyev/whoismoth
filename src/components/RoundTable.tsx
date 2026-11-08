@@ -16,6 +16,8 @@ export interface TableSeat {
   rewardCents: number;
   /** Specialised title shown instead of the lens name. */
   name?: string;
+  /** The client put this person to work: drawn with a green ring. */
+  working?: boolean;
   mine?: boolean;
   top?: boolean;
   /** Name of the person sitting here; shown as a portrait card when the table uses portraits. */
@@ -98,6 +100,7 @@ export function RoundTableSvg({
   centerTitle,
   centerSub,
   moth = true,
+  bottle = true,
 }: {
   seats: TableSeat[];
   rotation: number;
@@ -113,6 +116,8 @@ export function RoundTableSvg({
   centerSub?: string;
   /** A moth circling the table. */
   moth?: boolean;
+  /** The spin-the-bottle bottle in the middle. */
+  bottle?: boolean;
 }) {
   const n = seats.length;
   return (
@@ -140,7 +145,7 @@ export function RoundTableSvg({
         ))}
         <circle cx={C} cy={C} r="96" fill="none" stroke="rgba(70,34,8,.28)" strokeWidth="2" />
         {/* the bottle */}
-        <g className="rt-bottle" style={{ transform: `rotate(${rotation}deg)`, transition: `transform ${SPIN_MS}ms cubic-bezier(.12,.72,.18,1)` }}>
+        {bottle ? <g className="rt-bottle" style={{ transform: `rotate(${rotation}deg)`, transition: `transform ${SPIN_MS}ms cubic-bezier(.12,.72,.18,1)` }}>
           <ellipse cx={C} cy={C + 6} rx="17" ry="54" fill="rgba(27,26,33,.08)" />
           <path
             d={`M${C - 6} ${C - 78} h12 v20 c0 8 12 14 12 30 v76 a8 8 0 0 1 -8 8 h-20 a8 8 0 0 1 -8 -8 v-76 c0 -16 12 -22 12 -30 z`}
@@ -149,7 +154,7 @@ export function RoundTableSvg({
           <rect x={C - 7.5} y={C - 86} width="15" height="10" rx="3" fill="#FF5A1F" />
           <rect x={C - 9} y={C - 14} width="18" height="30" rx="4" fill="#fff" opacity=".92" />
           <path d={`M${C - 3} ${C - 52} v-20`} stroke="#fff" strokeOpacity=".55" strokeWidth="3" strokeLinecap="round" />
-        </g>
+        </g> : null}
         {centerTitle ? (
           <g aria-hidden="true">
             <circle cx={C} cy={C} r="47" fill="#fffaf2" stroke="#6b3f1c" strokeWidth="3" />
@@ -183,6 +188,8 @@ export function RoundTableSvg({
               aria-label={`${(s.name || role.name)} seat, ${s.open ? 'open' : `taken by ${s.judgeName ?? 'someone'}`}${s.rewardCents ? `, ${money(s.rewardCents)}` : ''}`}
             >
               {isLit ? <circle cx={x} cy={y} r={half + 12} fill={role.color} opacity=".14" /> : null}
+              {s.working ? <circle cx={x} cy={y} r={half + 9} fill="none" stroke="#2f9e6a" strokeWidth="4" /> : null}
+              {s.working ? <circle cx={x} cy={y} r={half + 15} fill="none" stroke="#2f9e6a" strokeWidth="1.5" strokeDasharray="3 5" opacity=".7" /> : null}
               {portraits && s.person ? (
                 <>
                   <clipPath id={`${idPrefix}-clip-${i}`}>
@@ -227,8 +234,8 @@ export function RoundTableSvg({
               <text className="rt-label" x={x} y={y < C - 100 ? y - half - 26 : y + half + 19} textAnchor="middle" fill="#1b1a21">
                 {(s.name || role.name)}
               </text>
-              <text className="rt-sub" x={x} y={y < C - 100 ? y - half - 10 : y + half + 35} textAnchor="middle" fill={s.mine ? '#e0430b' : '#737785'}>
-                {s.mine ? 'Your seat' : portraits && s.person ? `${s.person.split(' ')[0]}${s.rewardCents ? ` · ${money(s.rewardCents)}` : ''}` : s.open ? (s.rewardCents ? `${money(s.rewardCents)} · open` : 'Open') : (s.judgeName ?? 'Taken').split(' ')[0]}
+              <text className="rt-sub" x={x} y={y < C - 100 ? y - half - 10 : y + half + 35} textAnchor="middle" fill={s.working ? '#2f9e6a' : s.mine ? '#e0430b' : '#737785'}>
+                {s.working ? `${(s.person ?? s.judgeName ?? '').split(' ')[0]} · working now` : s.mine ? 'Your seat' : portraits && s.person ? `${s.person.split(' ')[0]}${s.rewardCents ? ` · ${money(s.rewardCents)}` : ''}` : s.open ? (s.rewardCents ? `${money(s.rewardCents)} · open` : 'Open') : (s.judgeName ?? 'Taken').split(' ')[0]}
               </text>
             </g>
           );

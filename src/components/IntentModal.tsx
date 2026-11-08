@@ -1,18 +1,24 @@
 'use client';
-// Shown once, right after sign-up, on top of the tables page: "publish a project" or "work as a professional",
-// then one or two quick questions. Everything else is asked later, when it is needed.
+// Shown once after sign-up, on top of the tables page. Two options: looking for a project (professional) or needing
+// human professionals (client). Professionals pick up to 3 roles from the role market (or type their own); clients
+// say who they are and, optionally, their product or website. Everything is reviewed by WhoIsMoth before it is public.
 import { useEffect, useRef, useState } from 'react';
-import { GOALS, MAIN_ROLES, ROLES, ROLE_KEYS, type RoleKey } from '@/lib/roles.ts';
-import { chooseIntentAction } from '@/app/actions/market.ts';
-import { ActionForm, SubmitButton } from './FormKit.tsx';
-import { RoleIcon, BriefcaseIcon } from './RoleIcon.tsx';
+import { useRouter } from 'next/navigation';
+import { chooseSideAction } from '@/app/actions/profile.ts';
+import { CLIENT_KINDS, MAX_SIGNUP_ROLES } from '@/lib/signupOptions.ts';
 
-export function IntentModal({ name }: { name: string }) {
+export function IntentModal({ name, initialSide, specs }: { name: string; initialSide?: 'pro' | 'client'; specs: string[] }) {
   const [open, setOpen] = useState(true);
-  const [side, setSide] = useState<'client' | 'pro' | null>(null);
-  const [roles, setRoles] = useState<RoleKey[]>([]);
-  const [more, setMore] = useState(false);
+  const [side, setSide] = useState<'client' | 'pro' | null>(initialSide ?? null);
+  const [roles, setRoles] = useState<string[]>([]);
+  const [q, setQ] = useState('');
+  const [kind, setKind] = useState('');
+  const [company, setCompany] = useState('');
+  const [site, setSite] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
+  const router = useRouter();
 
   useEffect(() => {
     const d = dialog.current;
@@ -20,8 +26,23 @@ export function IntentModal({ name }: { name: string }) {
     if (!open && d?.open) d.close();
   }, [open]);
 
-  const shown = more ? ROLE_KEYS : MAIN_ROLES;
-  const toggle = (r: RoleKey) => setRoles((p) => (p.includes(r) ? p.filter((x) => x !== r) : p.length >= 3 ? p : [...p, r]));
+  const add = (raw: string) => {
+    const t = raw.replace(/\s+/g, ' ').trim().slice(0, 70);
+    if (t.length < 2 || roles.length >= MAX_SIGNUP_ROLES || roles.some((r) => r.toLowerCase() === t.toLowerCase())) return;
+    setRoles([...roles, t]);
+    setQ('');
+  };
+  const matches = q.trim().length >= 2 ? specs.filter((x) => x.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 6) : [];
+
+  const save = async () => {
+    setBusy(true);
+    setErr('');
+    const r = side === 'pro' ? await chooseSideAction({ side: 'pro', roles }) : await chooseSideAction({ side: 'client', kind, site, company });
+    setBusy(false);
+    if (!r.ok) return setErr(r.error);
+    setOpen(false);
+    router.push(side === 'pro' ? '/pro/setup?welcome=1' : '/submit');
+  };
 
   return (
     <dialog ref={dialog} className="intent" aria-labelledby="intent-title" onClose={() => setOpen(false)}>
@@ -32,90 +53,95 @@ export function IntentModal({ name }: { name: string }) {
         Welcome, {name.split(' ')[0]}. What brings you here?
       </h2>
       <p className="muted small" style={{ marginTop: 6 }}>
-        Pick one to finish your account. You can do the other any time.
+        Pick one. You can switch between the two later in Settings.
       </p>
-
-      <div className="intent-sides">
-        <button type="button" className={`intent-side${side === 'client' ? ' on' : ''}`} onClick={() => setSide('client')} aria-pressed={side === 'client'}>
-          <span className="intent-ic">
-            <BriefcaseIcon />
-          </span>
-          <b>I have a project to publish</b>
-          <span>Put your product on a table and hire 3 to 5 specialists to plan, design, build and test it. From $25, and you only pay for work you approve.</span>
-          <i>Client · stays private</i>
+      <div className="ic" role="radiogroup" aria-label="What brings you here?">
+        <button type="button" role="radio" aria-checked={side === 'pro'} className={`ic-opt${side === 'pro' ? ' on' : ''}`} onClick={() => setSide('pro')}>
+          <b>I’m looking for a project</b>
+          <span>Offer your profession and get paid for approved work.</span>
         </button>
-        <button type="button" className={`intent-side${side === 'pro' ? ' on' : ''}`} onClick={() => setSide('pro')} aria-pressed={side === 'pro'}>
-          <span className="intent-ic">
-            <RoleIcon role="designer" size={26} />
-          </span>
-          <b>I’m a professional, I want to work</b>
-          <span>Take a seat at tables that need your skills: design, development, testing, strategy, writing. Get paid for every approved take.</span>
-          <i>Professional · public profile</i>
+        <button type="button" role="radio" aria-checked={side === 'client'} className={`ic-opt${side === 'client' ? ' on' : ''}`} onClick={() => setSide('client')}>
+          <b>I need human professionals</b>
+          <span>Put a project on the table and build a team.</span>
         </button>
       </div>
 
-      {side === 'client' ? (
-        <ActionForm action={chooseIntentAction} className="intent-q">
-          <input type="hidden" name="as" value="client" />
-          <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className="label">What do you want to find out first? (optional)</legend>
-            <div className="chips" role="radiogroup">
-              {GOALS.map((g) => (
-                <label key={g.key} className="chip" style={{ cursor: 'pointer' }}>
-                  <input type="radio" name="goal" value={g.key} style={{ accentColor: 'var(--ember)' }} />
-                  {g.label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <label className="field">
-            <span className="label">Company or project name (optional, never shown publicly)</span>
-            <input className="input" name="company" maxLength={80} placeholder="Acme Studio" />
-          </label>
-          <div className="row row-wrap" style={{ ['--gap' as string]: '10px', marginTop: 16 }}>
-            <SubmitButton className="btn btn-ember" pendingText="Saving…">
-              Continue: put my product on the table
-            </SubmitButton>
-            <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>
-              Browse tables first
+      {side === 'pro' ? (
+        <div className="stack" style={{ ['--gap' as string]: '10px', marginTop: 16 }}>
+          <span className="label">Your profession: up to {MAX_SIGNUP_ROLES} roles</span>
+          <div className="spec-add">
+            <input
+              className="input"
+              value={q}
+              maxLength={70}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  add(matches[0] ?? q);
+                }
+              }}
+              placeholder="Search the role market, e.g. Product Designer, Registered Nurse"
+              aria-label="Search roles"
+              disabled={roles.length >= MAX_SIGNUP_ROLES}
+            />
+            <button type="button" className="btn" onClick={() => add(q)} disabled={q.trim().length < 2 || roles.length >= MAX_SIGNUP_ROLES}>
+              Add
             </button>
           </div>
-        </ActionForm>
+          {matches.length ? (
+            <div className="chips">
+              {matches.map((m) => (
+                <button key={m} type="button" className="chip" onClick={() => add(m)}>
+                  + {m}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {roles.length ? (
+            <div className="chips">
+              {roles.map((r) => (
+                <button key={r} type="button" className="chip" aria-pressed="true" onClick={() => setRoles(roles.filter((x) => x !== r))} aria-label={`Remove ${r}`}>
+                  {r} ×
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <p className="tiny muted">Not in the list? Type your own role and press Add. WhoIsMoth reviews every professional profile before it is listed.</p>
+        </div>
       ) : null}
 
-      {side === 'pro' ? (
-        <ActionForm action={chooseIntentAction} className="intent-q">
-          <input type="hidden" name="as" value="pro" />
-          <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className="label">Your main roles (up to 3)</legend>
-            <div className="chips">
-              {shown.map((r) => (
-                <label key={r} className="chip" style={{ cursor: 'pointer', ['--c' as string]: ROLES[r].color }} aria-pressed={roles.includes(r)}>
-                  <input type="checkbox" name="roles" value={r} checked={roles.includes(r)} onChange={() => toggle(r)} disabled={!roles.includes(r) && roles.length >= 3} style={{ accentColor: ROLES[r].color }} />
-                  {ROLES[r].name}
-                </label>
-              ))}
-              {!more ? (
-                <button type="button" className="chip" onClick={() => setMore(true)}>
-                  More roles…
-                </button>
-              ) : null}
-            </div>
-          </fieldset>
-          <label className="field">
-            <span className="label">Your LinkedIn profile</span>
-            <input className="input" name="linkedin" inputMode="url" maxLength={200} placeholder="linkedin.com/in/your-name" required />
-            <span className="hint">Required. It sits next to your name so clients know you are real.</span>
-          </label>
-          <div className="row row-wrap" style={{ ['--gap' as string]: '10px', marginTop: 16 }}>
-            <SubmitButton className="btn btn-ember" pendingText="Saving…">
-              Continue: show me tables for my roles
-            </SubmitButton>
-            <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>
-              Decide later
-            </button>
+      {side === 'client' ? (
+        <div className="stack" style={{ ['--gap' as string]: '10px', marginTop: 16 }}>
+          <span className="label">Which describes you best?</span>
+          <div className="chips">
+            {CLIENT_KINDS.map((k) => (
+              <button key={k} type="button" className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}>
+                {k}
+              </button>
+            ))}
           </div>
-        </ActionForm>
+          <label className="field">
+            <span className="label">Company or product name (optional)</span>
+            <input className="input" value={company} maxLength={80} onChange={(e) => setCompany(e.target.value)} />
+          </label>
+          <label className="field">
+            <span className="label">Your product or website (optional)</span>
+            <input className="input" value={site} maxLength={200} inputMode="url" onChange={(e) => setSite(e.target.value)} placeholder="https://" />
+          </label>
+          <p className="tiny muted">Every project is reviewed by WhoIsMoth before it is public. Your payment is held safely until you approve the work.</p>
+        </div>
+      ) : null}
+
+      {err ? (
+        <p className="notice notice-bad small" role="alert" style={{ marginTop: 12 }}>
+          {err}
+        </p>
+      ) : null}
+      {side ? (
+        <button type="button" className="btn btn-ember btn-lg btn-block" style={{ marginTop: 16 }} disabled={busy || (side === 'pro' ? !roles.length : !kind)} onClick={save}>
+          {busy ? 'Saving…' : side === 'pro' ? 'Continue to my profile' : 'Continue to my first project'}
+        </button>
       ) : null}
     </dialog>
   );

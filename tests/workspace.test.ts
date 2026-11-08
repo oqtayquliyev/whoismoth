@@ -223,3 +223,109 @@ test('role market forecast keeps real titles and challenges weak new roles', () 
   assert.ok(specs.length > 300);
   assert.ok(!specs.some((x) => MARKET.find((r) => r.title === x.title && r.type === 'Reclassified' && !MARKET.some((o) => o.title === x.title && o.type !== 'Reclassified'))), 'pickers offer only surviving roles');
 });
+
+import { setWorking, startMany, spinStart, promoteSeat, promotedVacancies } from '../src/lib/workspace.ts';
+import { reviewTable, reviewPro, pendingReviews } from '../src/lib/review.ts';
+import { saveTaxInfo, taxInfo } from '../src/lib/tax.ts';
+import { blockReason } from '../src/lib/payouts.ts';
+import { listTables } from '../src/lib/tables.ts';
+import { saveUpload, mayOpenUpload } from '../src/lib/uploads.ts';
+import { setAvatar } from '../src/lib/pros.ts';
+import { makePng } from './helpers.ts';
+
+test('several people can work at once; the client can spin the bottle and promote open roles', async () => {
+  freshDb();
+  const e = testEnv();
+  const owner = await makeUser('Client');
+  const [a, b] = [await makeUser('Ann'), await makeUser('Bo')];
+  const r = await createTable(owner, tableInput({ testScope: '', seats: [{ role: 'analyst', rewardCents: 1000 }, { role: 'designer', rewardCents: 1000 }, { role: 'human', rewardCents: 1000 }] }), e, true);
+  assert.ok(r.ok);
+  await fundForTests(r.id);
+  const ids = (await seats(r.id)).map((x) => x.id);
+  // nobody seated: the bottle picks an open role and promotes it
+  const s0 = await spinStart(owner, r.id, new Date(), () => 0.99);
+  assert.ok(s0.ok && s0.kind === 'promoted');
+  assert.equal((await promotedVacancies()).length, 1);
+  assert.equal((await promoteSeat(a, ids[0], true)).ok, false, 'only the client promotes');
+  assert.ok((await claimSeat(a, ids[0], false, new Date(), true)).ok);
+  assert.ok((await claimSeat(b, ids[1], false, new Date(), true)).ok);
+  assert.ok((await promoteSeat(owner, ids[2], true)).ok);
+  assert.equal((await promoteSeat(owner, ids[0], true)).ok, false, 'a filled role is not a vacancy');
+  // start both at once
+  const m = await startMany(owner, r.id, [ids[0], ids[1], ids[2]]);
+  assert.ok(m.ok && m.started === 2, 'the open seat cannot be started');
+  let board = (await boardFor(r.id))!;
+  assert.deepEqual([...board.workingIds].sort(), [ids[0], ids[1]].sort());
+  assert.equal(board.mothName, 'Ann, Bo');
+  assert.ok((await setWorking(owner, ids[0], false)).ok);
+  board = (await boardFor(r.id))!;
+  assert.deepEqual(board.workingIds, [ids[1]]);
+  // spin: the only seated person not working is Ann
+  const s1 = await spinStart(owner, r.id, new Date(), () => 0);
+  assert.ok(s1.ok && s1.kind === 'started' && s1.seatId === ids[0]);
+  assert.equal((await spinStart(a, r.id)).ok, false, 'only the client spins');
+});
+
+test('admin review gates new tables and professionals; tax info gates payouts', async () => {
+  freshDb();
+  const e = testEnv({ REVIEW_REQUIRED: 'true', TAX_INFO_REQUIRED: 'true' });
+  const owner = await makeUser('Client');
+  const pro = await makeUser('Pro');
+  const r = await createTable(owner, tableInput({ testScope: '', seats: [{ role: 'analyst', rewardCents: 1000 }, { role: 'designer', rewardCents: 1000 }, { role: 'human', rewardCents: 1000 }] }), e, true);
+  assert.ok(r.ok);
+  await fundForTests(r.id);
+  assert.equal((await listTables({})).length, 0, 'pending tables are not listed');
+  assert.equal((await listTables({ ownerId: owner })).length, 1, 'the owner still sees it');
+  const ids = (await seats(r.id)).map((x) => x.id);
+  assert.deepEqual(await claimSeat(pro, ids[0], false, new Date(), true), { ok: false, error: 'pending_review' });
+  assert.ok((await pendingReviews()).some((x) => x.kind === 'table'));
+  assert.equal((await reviewTable('admin', r.id, false, 'short')).ok, false, 'rejections need a reason');
+  assert.ok((await reviewTable('admin', r.id, true, '')).ok);
+  assert.equal((await listTables({})).length, 1);
+  // a new professional waits for review before taking seats
+  const db = await getDb();
+  await db.run("UPDATE users SET pro_review = 'pending' WHERE id = ?", [pro]);
+  assert.deepEqual(await claimSeat(pro, ids[0], false, new Date(), true), { ok: false, error: 'profile_pending' });
+  assert.ok((await reviewPro('admin', pro, true, '')).ok);
+  assert.ok((await claimSeat(pro, ids[0], false, new Date(), true)).ok);
+  // payouts wait for a tax form
+  await db.run("UPDATE users SET payout_method = 'wise', payout_details = 'x', legal_name = 'Pro Person', country = 'DE' WHERE id = ?", [pro]);
+  assert.match((await blockReason(pro)) ?? '', /Tax information/);
+  assert.equal((await saveTaxInfo(pro, { country: 'US', name: 'Pro Person', address: '1 Main St, Springfield', taxId: '12-34', certify: true })).ok, false, 'W-9 needs 9 digits');
+  assert.equal((await saveTaxInfo(pro, { country: 'DE', name: 'Pro Person', address: 'Hauptstr. 1, Berlin', taxId: 'DE123456789' })).ok, false, 'must certify');
+  const ok = await saveTaxInfo(pro, { country: 'DE', name: 'Pro Person', address: 'Hauptstr. 1, Berlin', taxId: 'DE 123 456 789', certify: true });
+  assert.ok(ok.ok && ok.form === 'W-8BEN');
+  const t = await taxInfo(pro);
+  assert.equal(t.last4, '6789');
+  const raw = await db.get<{ tax_id_enc: string }>('SELECT tax_id_enc FROM users WHERE id = ?', [pro]);
+  assert.ok(raw && !raw.tax_id_enc.includes('123456789'), 'stored encrypted');
+  assert.equal(await blockReason(pro), null);
+  testEnv();
+});
+
+test('chat images are private to the table; profile photos are public', async () => {
+  freshDb();
+  const e = testEnv();
+  const owner = await makeUser('Client');
+  const pro = await makeUser('Pro');
+  const outsider = await makeUser('Out');
+  const r = await createTable(owner, tableInput({ testScope: '', seats: [{ role: 'analyst', rewardCents: 1000 }, { role: 'designer', rewardCents: 1000 }, { role: 'human', rewardCents: 1000 }] }), e, true);
+  assert.ok(r.ok);
+  await fundForTests(r.id);
+  const ids = (await seats(r.id)).map((x) => x.id);
+  assert.ok((await claimSeat(pro, ids[0], false, new Date(), true)).ok);
+  const up = await saveUpload(pro, makePng(), new Date(), 'chat');
+  assert.ok(up.ok);
+  if (!up.ok) return;
+  assert.equal((await postChat({ id: owner, name: 'Client' }, r.id, false, '', new Date(), up.id)).ok, false, 'only the uploader can attach it');
+  const sent = await postChat({ id: pro, name: 'Pro' }, r.id, false, '', new Date(), up.id);
+  assert.ok(sent.ok && sent.line.attachmentId === up.id && sent.line.body === 'Shared an image');
+  assert.equal((await mayOpenUpload(up.id, { id: owner }, false)).allowed, true);
+  assert.equal((await mayOpenUpload(up.id, { id: outsider }, false)).allowed, false);
+  assert.equal((await mayOpenUpload(up.id, null, false)).allowed, false);
+  const av = await saveUpload(pro, makePng(), new Date(), 'avatar');
+  assert.ok(av.ok);
+  if (!av.ok) return;
+  assert.ok((await setAvatar(pro, av.id)).ok);
+  assert.equal((await mayOpenUpload(av.id, null, false)).isPublic, true);
+});

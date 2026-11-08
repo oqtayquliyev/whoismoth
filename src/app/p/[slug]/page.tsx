@@ -7,7 +7,11 @@ import { followupsForProduct } from '@/lib/protocol.ts';
 import { currentUser, isAdmin } from '@/lib/session.ts';
 import { getDb } from '@/lib/db.ts';
 import { ROLES, ROLE_ORDER, STAGES, money, seatName } from '@/lib/roles.ts';
-import { boardFor, companySlug } from '@/lib/workspace.ts';
+import { boardFor, companySlug, isMember, listMilestones } from '@/lib/workspace.ts';
+import { TableChat } from '@/components/TableChat.tsx';
+import { TaskFlow } from '@/components/TaskFlow.tsx';
+import { TrustStrip } from '@/components/TrustStrip.tsx';
+import { Portrait } from '@/components/Portrait.tsx';
 import { CompanyLogo } from '@/components/CompanyLogo.tsx';
 import { CompanyNameForm } from '@/components/CompanyNameForm.tsx';
 import { env } from '@/lib/env.ts';
@@ -91,6 +95,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     `SELECT d.id, d.seat_id, d.status, d.stage, d.settle_until, d.reason, d.creator_reply, d.proposal, d.proposal_percent, d.proposal_until, d.owner_accepts FROM disputes d JOIN seats s ON s.id = d.seat_id WHERE s.product_id = ? AND d.status = 'open'`, [p.id])).map((d) => [d.seat_id, d])) : new Map();
   const threads = new Map<string, Awaited<ReturnType<typeof listMessages>>>();
   if (isOwner) for (const s of seats) if (s.judge_id) threads.set(s.id, await listMessages(s.id, user!.id));
+  if (!isOwner && user && mySeat) threads.set(mySeat.id, await listMessages(mySeat.id, user.id));
   // Private tables keep a log of who opened them, shown to the creator.
   if (p.visibility === 'private' && user && !isOwner && !admin) await logTableView(p.id, user.id);
   const views = isOwner && p.visibility === 'private' ? await tableViews(p.id, 20) : [];
@@ -109,11 +114,16 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             ? { text: 'You already sit at this table.', href: `/seat/${mySeat.id}`, cta: 'Open your seat' }
             : null;
 
+  const board = await boardFor(p.id, { hideNames: Boolean(p.anonymous) && !isOwner && !admin });
+  const member = await isMember(p.id, user?.id ?? null, admin);
+  const working = new Set(board?.workingIds ?? []);
+  const STATUS_LABEL: Record<string, string> = { open: 'Open', taken: 'On it', revision: 'Revising', submitted: 'Delivered, waiting for review', approved: 'Approved', rejected: 'Rejected' };
   const proFeePct = feesFor(p.reward_pool_cents, (await getPricing()).feeTiers).proPct;
   const tableSeats = seats.map((s) => ({
     id: s.id,
     role: s.role,
     name: seatName(s),
+    working: working.has(s.id),
     open: s.status === 'open',
     judgeName: s.judge_name,
     rewardCents: s.reward_cents,
@@ -128,7 +138,6 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     return { id: m.id, title: m.title, details: m.details, due: m.due_at, cents: m.reward_cents, status: m.status, seatId: m.seat_id };
   });
   const boardSeats = seats.map((s) => ({ id: s.id, role: s.role, who: s.judge_name, name: seatName(s) }));
-  const board = await boardFor(p.id, { hideNames: Boolean(p.anonymous) && !isOwner && !admin });
   const company = (p.company_name ?? '').trim();
   const reqs = await requestsFor(p.id, user?.id ?? null, admin);
   const seatReqState = new Map((reqs?.mine ?? []).filter((r) => r.status === 'pending' || r.status === 'approved').map((r) => [r.seatId, r.status]));
@@ -143,6 +152,12 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
       ? (await db.all<{ id: string; linkedin_url: string; headline: string; country: string | null }>(`SELECT id, linkedin_url, headline, country FROM users WHERE id IN (${judgeIds.map(() => '?').join(',')})`, judgeIds)).map((r) => [r.id, r])
       : [],
   );
+  const milestones = member ? await listMilestones(p.id) : [];
+  const msOf = (seatId: string) => milestones.filter((m) => m.seatId === seatId && m.status !== 'declined');
+  const taskCents = (seatId: string) => tasks.filter((t) => t.seatId === seatId).reduce((a, t) => a + (t.cents ?? 0), 0);
+  const avatars = new Map(
+    judgeIds.length ? (await db.all<{ id: string; avatar_id: string | null }>(`SELECT id, avatar_id FROM users WHERE id IN (${judgeIds.map(() => '?').join(',')})`, judgeIds)).map((r) => [r.id, r.avatar_id]) : [],
+  );
   const client = !isOwner ? await clientCard(p.owner_id) : null;
   const pendingRewards = seats.reduce((a, s) => a + Number(s.reward_pending ?? 0), 0);
   const nobodyStarted = !seats.some((s) => ['taken', 'submitted', 'revision', 'approved', 'rejected'].includes(s.status));
@@ -155,6 +170,15 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             ? 'Your table is set. Fund the rewards to open the paid seats.'
             : 'Your table is open. Share the link: reviewers can take a seat right away.'}
           {sp.fill && p.status !== 'awaiting_funding' ? ` Based on past tables, ${sp.fill.slice(0, 120)}` : ''}
+        </p>
+      ) : null}
+      {(p as typeof p & { review_status?: string }).review_status === 'pending' ? (
+        <p className="notice notice-warn small" style={{ marginBottom: 20 }}>
+          {isOwner ? 'WhoIsMoth is reviewing your project. It is public, and seats open, once it is approved (usually within a day).' : 'This project is waiting for a WhoIsMoth review.'}
+        </p>
+      ) : (p as typeof p & { review_status?: string }).review_status === 'rejected' && (isOwner || admin) ? (
+        <p className="notice notice-bad small" style={{ marginBottom: 20 }}>
+          This project was not approved: {(p as typeof p & { review_note?: string }).review_note}
         </p>
       ) : null}
       {warning && !isOwner ? (
@@ -212,6 +236,23 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
         </div>
       </header>
 
+      {member ? (
+        <section aria-labelledby="chat-title" style={{ marginBottom: 32 }}>
+          <div className="row spread" style={{ marginBottom: 10 }}>
+            <h2 id="chat-title" className="h3">
+              Table chat
+            </h2>
+            <Link className="link small strong" href={`/p/${p.slug}/workspace#chat`}>
+              Open in workspace →
+            </Link>
+          </div>
+          <TableChat productId={p.id} compact />
+        </section>
+      ) : null}
+
+      <div style={{ marginBottom: 28 }}>
+        <TrustStrip compact />
+      </div>
       <div className="grid-main">
         <div className="stack" style={{ ['--gap' as string]: '44px' }}>
           <section id="table" aria-labelledby="table-title" style={{ scrollMarginTop: 80 }}>
@@ -233,69 +274,93 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                 />
               </div>
             ) : null}
-            <ProductTable seats={tableSeats} claim={claimSeatAction} back={back} funded={funded} blocked={blocked} productName={p.name} preselect={sp.invite} centerSub={money(p.reward_pool_cents)} />
+            <ProductTable seats={tableSeats} claim={claimSeatAction} back={back} funded={funded} blocked={blocked} productName={p.name} preselect={sp.invite} centerSub={money(p.reward_pool_cents)} bottle={false} />
+            <TaskFlow
+              productId={p.id}
+              isOwner={isOwner}
+              order={p.work_order}
+              seats={seats.map((x) => ({ id: x.id, name: seatName(x), person: x.judge_name, status: x.status, working: working.has(x.id), promoted: Boolean((x as typeof x & { promoted_at?: string | null }).promoted_at) }))}
+            />
           </section>
 
           <section aria-labelledby="people-title">
-            <h2 id="people-title" className="h2" style={{ marginBottom: 14 }}>
-              Who is at the table
-            </h2>
-            <div className="pp-grid">
-              {seats.map((s) => (
-                <div key={s.id} className={`pp${s.judge_id ? '' : ' pp-open'}`} style={{ ['--c' as string]: ROLES[s.role].color }}>
-                  {s.judge_name && s.judge_handle ? (
-                    <Link href={`/u/${s.judge_handle}`} className="pp-av">
-                      <Avatar name={s.judge_name} seed={s.judge_handle} size={44} />
-                    </Link>
-                  ) : (
-                    <span className="pp-av pp-ghost" aria-hidden="true">
-                      {s.judge_id ? '?' : '+'}
-                    </span>
-                  )}
-                  <div className="pp-t">
-                    <b className="row" style={{ ['--gap' as string]: '6px', display: 'flex' }}>
-                      {s.judge_name ?? 'Open seat'}
-                      {s.judge_handle && s.judge_id && judgeInfo.get(s.judge_id)?.linkedin_url ? <LinkedInBadge url={judgeInfo.get(s.judge_id)!.linkedin_url} size={14} /> : null}
-                    </b>
-                    <span>
-                      {seatName(s)}
-                      {board?.mothSeatId === s.id ? ' · working now (moth)' : ''}
-                      {s.judge_handle && s.judge_id && judgeInfo.get(s.judge_id)?.headline ? ` · ${judgeInfo.get(s.judge_id)!.headline}` : ` · ${ROLE_ORDER[s.role].step}`}
-                    </span>
-                  </div>
-                  <span className="pp-price num">{money(s.reward_cents)}</span>
-                </div>
-              ))}
+            <div className="row spread" style={{ marginBottom: 14 }}>
+              <h2 id="people-title" className="h2">
+                Who is at the table
+              </h2>
+              <Link className="link small strong" href={`/p/${p.slug}/workspace`}>
+                Full board and history →
+              </Link>
+            </div>
+            <div className="prof-grid">
+              {seats.map((s) => {
+                const ms = msOf(s.id);
+                const msDone = ms.filter((m) => m.status === 'approved').length;
+                const msCents = ms.reduce((a, m) => a + m.amountCents, 0);
+                const tc = taskCents(s.id);
+                const prev = board?.seats.find((b) => b.id === s.id)?.previous ?? [];
+                const isWorking = working.has(s.id);
+                return (
+                  <article key={s.id} className={`prof${s.judge_id ? '' : ' prof-open'}${isWorking ? ' prof-working' : ''}`} style={{ ['--c' as string]: ROLES[s.role].color }}>
+                    <div className="prof-top">
+                      {s.judge_name ? (
+                        s.judge_handle ? (
+                          <Link href={`/u/${s.judge_handle}`} className="prof-av">
+                            <Portrait name={s.judge_name} size={52} src={s.judge_id && avatars.get(s.judge_id) ? `/api/uploads/${avatars.get(s.judge_id)}` : null} />
+                          </Link>
+                        ) : (
+                          <span className="prof-av">
+                            <Portrait name={s.judge_name} size={52} />
+                          </span>
+                        )
+                      ) : (
+                        <span className="prof-av prof-ghost" aria-hidden="true">
+                          +
+                        </span>
+                      )}
+                      <div className="prof-who">
+                        <b>
+                          {s.judge_name ?? 'Open role'}
+                          {s.judge_handle && s.judge_id && judgeInfo.get(s.judge_id)?.linkedin_url ? <LinkedInBadge url={judgeInfo.get(s.judge_id)!.linkedin_url} size={14} /> : null}
+                        </b>
+                        <span className="prof-role">{seatName(s)}</span>
+                        {s.judge_id && judgeInfo.get(s.judge_id)?.headline ? <span className="prof-head">{judgeInfo.get(s.judge_id)!.headline}</span> : null}
+                      </div>
+                    </div>
+                    <div className="prof-status">
+                      {isWorking ? <span className="prof-pill working">● Working now</span> : <span className={`prof-pill s-${s.status}`}>{STATUS_LABEL[s.status] ?? s.status}</span>}
+                      {(s as typeof s & { promoted_at?: string | null }).promoted_at && s.status === 'open' ? <span className="prof-pill promoted">Promoted vacancy</span> : null}
+                    </div>
+                    <dl className="prof-facts">
+                      <div>
+                        <dt>Pay</dt>
+                        <dd>{s.pricing === 'hourly' && s.hourly_rate_cents ? `${money(s.hourly_rate_cents)}/h · cap ${money(s.reward_cents)}` : `${money(s.reward_cents)} fixed`}</dd>
+                      </div>
+                      {member ? (
+                        <div>
+                          <dt>Milestones</dt>
+                          <dd>{ms.length ? `${msDone}/${ms.length} done${msCents ? ` · ${money(msCents)} planned` : ''}` : 'None yet'}</dd>
+                        </div>
+                      ) : null}
+                      {member && tc ? (
+                        <div>
+                          <dt>Tasks</dt>
+                          <dd>{money(tc)} planned</dd>
+                        </div>
+                      ) : null}
+                      {prev.length ? (
+                        <div>
+                          <dt>Before</dt>
+                          <dd>{prev.map((h) => `${h.name} (${h.outcome === 'removed' ? 'replaced' : h.outcome})`).join(', ')}</dd>
+                        </div>
+                      ) : null}
+                    </dl>
+                  </article>
+                );
+              })}
             </div>
             {p.anonymous && !isOwner && !admin ? <p className="tiny muted" style={{ marginTop: 10 }}>The creator chose to keep participant names private.</p> : null}
           </section>
-
-          {board ? (
-            <section aria-labelledby="board-title">
-              <div className="row spread" style={{ marginBottom: 10 }}>
-                <h2 id="board-title" className="h2">
-                  Board
-                </h2>
-                <Link className="link small strong" href={`/p/${p.slug}/workspace`}>
-                  Open the full board →
-                </Link>
-              </div>
-              <p className="muted small" style={{ marginBottom: 10 }}>
-                {board.mothName ? `${board.mothName} is the moth: working on the project now.` : sequential ? 'Seats start in order. Nobody is working right now.' : 'Everyone seated works at the same time.'}
-              </p>
-              <ol className="stack" style={{ ['--gap' as string]: '6px', paddingLeft: 20, margin: 0 }}>
-                {board.seats.map((b) => (
-                  <li key={b.id} className="small">
-                    <b>{b.name}</b>
-                    {b.isMoth ? <span className="pill pill-ember" style={{ marginLeft: 6 }}>moth</span> : null}
-                    {' · '}
-                    {b.current ? `${b.current.name} ${b.current.outcome === 'active' ? 'on the task' : b.current.outcome === 'approved' ? 'finished' : 'ended'}` : 'open'}
-                    {b.previous.length ? ` · before: ${b.previous.map((h) => `${h.name} (${h.outcome === 'removed' ? 'replaced' : h.outcome})`).join(', ')}` : ''}
-                  </li>
-                ))}
-              </ol>
-            </section>
-          ) : null}
 
           {isOwner || tasks.length ? (
             <section id="tasks" aria-labelledby="tasks-title" style={{ scrollMarginTop: 80 }}>
@@ -316,10 +381,54 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
               </h2>
               {isOwner && toDecide ? <span className="pill pill-ember">{toDecide} waiting for you</span> : null}
             </div>
-            <div className={isOwner || admin ? 'stack' : 'seat-grid'} style={{ ['--gap' as string]: '12px' }}>
+            <p className="muted small" style={{ marginBottom: 12 }}>Open a seat to see its deliverable, milestones and the private messages between the client and the professional.</p>
+            <div className="stack" style={{ ['--gap' as string]: '10px' }}>
               {seats.map((s) => (
-                <div key={s.id}>
-                  <SeatCard seat={s} funded={funded} take={takes.get(s.id)} followup={followups.get(s.id)} ownerView={isOwner || admin} canDecide={isOwner} canPass={isOwner && !top} mine={Boolean(user && s.judge_id === user.id)} />
+                <details key={s.id} className={`sx${working.has(s.id) ? ' sx-working' : ''}`} open={isOwner && s.status === 'submitted'}>
+                  <summary className="sx-sum">
+                    <span className="sx-dot" style={{ background: ROLES[s.role].color }} aria-hidden />
+                    <span className="sx-t">
+                      <b>{seatName(s)}</b>
+                      <span>{s.judge_name ?? 'Nobody yet'}</span>
+                    </span>
+                    {working.has(s.id) ? <span className="prof-pill working">● Working now</span> : <span className={`prof-pill s-${s.status}`}>{STATUS_LABEL[s.status] ?? s.status}</span>}
+                    <span className="sx-pay num">{s.pricing === 'hourly' && s.hourly_rate_cents ? `${money(s.hourly_rate_cents)}/h` : money(s.reward_cents)}</span>
+                  </summary>
+                  <div className="sx-body">
+                  <div className="sx-sec">
+                    <h4>Deliverable</h4>
+                    <SeatCard seat={s} funded={funded} take={takes.get(s.id)} followup={followups.get(s.id)} ownerView={isOwner || admin} canDecide={isOwner} canPass={isOwner && !top} mine={Boolean(user && s.judge_id === user.id)} />
+                  </div>
+                  {member ? (
+                    <div className="sx-sec">
+                      <h4>Milestones</h4>
+                      {msOf(s.id).length ? (
+                        <ul className="sx-ms">
+                          {msOf(s.id).map((m) => (
+                            <li key={m.id}>
+                              <b>{m.title}</b>
+                              <span>
+                                {m.status}
+                                {m.dueAt ? ` · due ${m.dueAt.slice(0, 10)}` : ''}
+                                {m.amountCents ? ` · ${money(m.amountCents)}` : ''}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="tiny muted">No milestones for this role yet.</p>
+                      )}
+                      <Link className="link small" href={`/p/${p.slug}/workspace#milestones`}>
+                        Manage milestones →
+                      </Link>
+                    </div>
+                  ) : null}
+                  {!isOwner && user && s.judge_id === user.id ? (
+                    <div className="sx-sec">
+                      <h4>Messages with the client</h4>
+                      <MessageThread seatId={s.id} back={back} me={user.id} messages={threads.get(s.id) ?? []} />
+                    </div>
+                  ) : null}
                   {isOwner ? (
                     <div className="stack" style={{ ['--gap' as string]: '10px', marginTop: 10 }}>
                       {s.status === 'open' && sequential ? <SkipButton seatId={s.id} back={back} skipped={Boolean(s.skipped_at)} /> : null}
@@ -338,7 +447,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                       {s.judge_id && s.status !== 'open' ? (
                         <details>
                           <summary className="small strong" style={{ cursor: 'pointer' }}>
-                            Messages with this reviewer ({threads.get(s.id)?.length ?? 0})
+                            Messages with this professional ({threads.get(s.id)?.length ?? 0})
                           </summary>
                           <div style={{ marginTop: 8 }}>
                             <MessageThread seatId={s.id} back={back} me={user!.id} messages={threads.get(s.id) ?? []} />
@@ -348,7 +457,8 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                       {s.status === 'open' && p.status === 'open' ? <InviteSavedForm seatId={s.id} reviewers={saved.map((r) => ({ id: r.id, name: r.name, handle: r.handle }))} /> : null}
                     </div>
                   ) : null}
-                </div>
+                  </div>
+                </details>
               ))}
             </div>
           </section>

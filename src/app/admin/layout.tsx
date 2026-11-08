@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic';
 
 const LINKS = [
   ['/admin', 'Overview'],
+  ['/admin/review', 'Review queue'],
   ['/admin/lab', 'Test lab'],
   ['/admin/pricing', 'Pricing'],
   ['/admin/tables', 'Tables'],

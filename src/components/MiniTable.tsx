@@ -7,6 +7,8 @@ export interface MiniSeat {
   role: RoleKey;
   cents: number;
   open: boolean;
+  /** The client put this person to work: drawn with a green ring. */
+  working?: boolean;
 }
 
 const short = (cents: number) => {
@@ -39,6 +41,7 @@ export function MiniTable({ seats, total, size = 132, label, moth = true }: { se
           const c = ROLES[s.role].color;
           return (
             <g key={i}>
+              {s.working ? <circle cx={x} cy={y} r={r + 6} fill="none" stroke="#2f9e6a" strokeWidth="3.5" /> : null}
               <circle cx={x} cy={y} r={r} fill={s.open ? '#fff' : c} stroke={c} strokeWidth="3" strokeDasharray={s.open ? '5 4' : undefined} />
               <text x={x} y={y + 5} textAnchor="middle" fill={s.open ? c : '#fff'} style={{ fontWeight: 800, fontSize: r >= 24 ? (s.cents >= 100000 ? 13 : 16) : 12 }}>
                 {short(s.cents)}

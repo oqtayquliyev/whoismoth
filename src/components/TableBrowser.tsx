@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { listTables, upvotedSet } from '@/lib/tables.ts';
 import { CATEGORIES, ROLES, ROLE_KEYS, isRole, type RoleKey } from '@/lib/roles.ts';
-import { TableRow } from './TableRow.tsx';
+import { TableGridCard } from './TableGridCard.tsx';
 import { Showcase } from './Showcase.tsx';
 
 // Quick searches shown by default: the kinds of product people most often put on a table.
@@ -96,12 +96,7 @@ export async function TableBrowser({ sp, basePath, userId, myRoles = [], heading
             My roles
           </Link>
         ) : null}
-        {ROLE_KEYS.map((r) => (
-          <Link key={r} className="chip" aria-current={role === r ? 'page' : undefined} href={href({ role: role === r ? undefined : r, mine: undefined })}>
-            {ROLES[r].name}
-          </Link>
-        ))}
-        <span className="chip-sep" aria-hidden="true" />
+<span className="chip-sep" aria-hidden="true" />
         <Link className="chip" aria-current={minCents === 2500 ? 'page' : undefined} href={href({ min: minCents === 2500 ? undefined : '25' })}>
           $25+ seat
         </Link>
@@ -113,9 +108,9 @@ export async function TableBrowser({ sp, basePath, userId, myRoles = [], heading
         </Link>
       </nav>
       {tables.length ? (
-        <div>
-          {tables.map((t, i) => (
-            <TableRow key={t.product.id} card={t} rank={sort === 'top' && !q ? i + 1 : undefined} upvoted={votes.has(t.product.id)} back={back} />
+        <div className="tgrid">
+          {tables.map((t) => (
+            <TableGridCard key={t.product.id} card={t} />
           ))}
         </div>
       ) : !anyTables ? (

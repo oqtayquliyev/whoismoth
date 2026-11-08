@@ -50,7 +50,7 @@ export default function Guidelines() {
       <h2>Working in order, holds and badges</h2>
       <p>Tables can run all at once or in order. In an ordered table each role starts after the one before it is approved and reads their summary first. You hold a seat for up to 48 hours (shorter if you let holds lapse); asking the creator a question pauses the clock for up to 5 days. How many seats you can hold depends on your level: New 2, Established 3, Trusted 5, Pro 8. Seats priced above $50 need a role badge, earned with 3 approved takes in that role. Security tester seats only open once the creator has proved they own the domain, and you may only test what the creator authorized.</p>
       <h2>Messages</h2>
-      <p>Talk to the creator on the seat’s message thread. Emails, phone numbers and chat handles are hidden automatically so both sides stay protected. Taking the deal off the platform is against the rules.</p>
+      <p>Talk to the creator on the seat’s message thread or in the table chat. Emails, phone numbers and chat handles are hidden automatically so both sides stay protected. <b>Paying or being paid outside WHOISMOTH is a permanent ban for everyone involved</b> (see the <a href="/terms#off-platform">terms</a>).</p>
       <h2>Free seats and the leaderboard</h2>
       <p>Free practice seats earn half the XP of paid ones, and at most three XP-earning approvals count per creator per week, so the leaderboard rewards variety and quality, not volume.</p>
       <h2>Rewards and reputation</h2>

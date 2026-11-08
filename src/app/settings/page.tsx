@@ -8,6 +8,8 @@ import { TwoFactorForms, DeleteAccountForm } from '@/components/AccountForms.tsx
 import { trustFor, badgesFor, LEVELS } from '@/lib/trust.ts';
 import { isAdmin } from '@/lib/session.ts';
 import { COUNTRIES } from '@/lib/countries.ts';
+import { AvatarForm, SideSwitch, TaxForm } from '@/components/SettingsExtras.tsx';
+import { taxInfo } from '@/lib/tax.ts';
 
 export const metadata: Metadata = { title: 'Settings' };
 export const dynamic = 'force-dynamic';
@@ -19,10 +21,29 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const trust = await trustFor(user.id);
   const badges = await badgesFor(user.id);
   const admin = await isAdmin(user);
+  const tax = await taxInfo(user.id);
   return (
     <div className="wrap wrap-narrow section page-cols">
       <h1 className="h2 span-all">Settings</h1>
       {welcome ? <p className="notice notice-ember span-all">Welcome to WHOISMOTH.</p> : null}
+
+      <section className="card stack" id="photo">
+        <h2 className="h3">Profile photo</h2>
+        <AvatarForm name={p.name} avatarId={p.avatar_id} />
+      </section>
+
+      <section className="card stack" id="side">
+        <h2 className="h3">Professional or client</h2>
+        <SideSwitch current={p.account_type} />
+        {p.account_type === 'pro' && p.pro_review !== 'approved' ? (
+          <p className="notice small">{p.pro_review === 'rejected' ? 'Your professional profile needs changes before it can be listed. Check your notifications, then update your profile.' : 'Your professional profile is waiting for a WhoIsMoth review. You can take seats once it is approved.'}</p>
+        ) : null}
+      </section>
+
+      <section className="card stack" id="tax">
+        <h2 className="h3">Tax information</h2>
+        <TaxForm info={tax} countries={COUNTRIES as unknown as [string, string][]} />
+      </section>
 
       <ActionForm action={profileAction} className="card stack">
         <h2 className="h3">Profile</h2>

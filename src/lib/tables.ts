@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import { getDb, nowIso, type Db } from './db.ts';
 import { randomId } from './crypto.ts';
-import type { AppEnv } from './env.ts';
+import { env, type AppEnv } from './env.ts';
 import { cleanRoleLabel, lensFor, ROLES, CATEGORIES, DEFAULT_MODE, STAGES, defaultEvidence, inWorkingOrder, isEvidence, isMode, isRole, type EvidenceKey, type ModeKey, type RoleKey } from './roles.ts';
 import { notify } from './notify.ts';
 import { audit } from './audit.ts';
@@ -338,8 +338,8 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
     await db.run(
       `INSERT INTO products (id, slug, owner_id, name, tagline, url, description, category, audience, stage, question, instructions,
         competitors, test_scope, status, reward_pool_cents, fee_cents, deadline_at, report_token, created_at, updated_at,
-        visibility, anonymous, image_id, work_order, budget_cents, deposit_cents, is_test)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        visibility, anonymous, image_id, work_order, budget_cents, deposit_cents, is_test, review_status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         slug,
@@ -369,6 +369,7 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
         t.budget_cents,
         deposit,
         opts.isTest ? 1 : 0,
+        e.reviewRequired && !opts.isTest ? 'pending' : 'approved',
       ],
     );
     if (t.imageId) await db.run('UPDATE uploads SET attached = 1 WHERE id = ?', [t.imageId]);
@@ -457,6 +458,8 @@ export async function listTables(opts: { status?: ProductStatus[]; ownerId?: str
   }
   // Private tables are never listed publicly; owners see their own.
   if (!opts.ownerId && !opts.includePrivate) where.push("p.visibility = 'public'");
+  // Tables waiting for an admin review are only listed for their owner.
+  if (!opts.ownerId && !opts.includeTest) where.push("p.review_status = 'approved'");
   // Admin test-lab tables never show up in public lists.
   if (!opts.ownerId && !opts.includeTest) where.push('p.is_test = 0');
   if (opts.createdFrom) {
@@ -537,7 +540,7 @@ export async function toggleUpvote(productId: string, userId: string, now = new 
 
 // ---------- claiming seats ----------
 
-export type ClaimError = 'not_found' | 'not_open' | 'own_table' | 'already_seated' | 'seat_taken' | 'deadline_passed' | 'terms_required' | 'hold_limit' | 'badge_required' | 'linked_account' | 'ownership_unverified' | 'wait_turn' | 'skipped' | 'contractor_terms' | 'approval_required';
+export type ClaimError = 'not_found' | 'not_open' | 'own_table' | 'already_seated' | 'seat_taken' | 'deadline_passed' | 'terms_required' | 'hold_limit' | 'badge_required' | 'linked_account' | 'ownership_unverified' | 'wait_turn' | 'skipped' | 'contractor_terms' | 'approval_required' | 'pending_review' | 'profile_pending';
 export type ClaimResult = { ok: true; seatId: string } | { ok: false; error: ClaimError };
 
 export const CLAIM_MESSAGES: Record<ClaimError, string> = {
@@ -556,6 +559,8 @@ export const CLAIM_MESSAGES: Record<ClaimError, string> = {
   skipped: 'The creator skipped this seat.',
   contractor_terms: 'Accept the confidentiality terms for private tables to take this seat.',
   approval_required: 'This client approves who sits at the table. Ask for the seat first, then take it once the client says yes.',
+  pending_review: 'This table is waiting for a WhoIsMoth review before seats open. It usually takes less than a day.',
+  profile_pending: 'Your professional profile is waiting for a WhoIsMoth review. You can take seats once it is approved.',
 };
 
 /** Hold length: 48 hours, shorter after repeated lapses, so a seat is not parked by someone who keeps not delivering. */
@@ -577,6 +582,11 @@ export async function claimSeat(userId: string, seatId: string, viaSpin: boolean
     const p = await getProduct(seat.product_id, db);
     if (!p) return { ok: false as const, error: 'not_found' as const };
     if (p.status !== 'open') return { ok: false as const, error: 'not_open' as const };
+    if ((p as ProductRow & { review_status?: string }).review_status && (p as ProductRow & { review_status?: string }).review_status !== 'approved') return { ok: false as const, error: 'pending_review' as const };
+    if (env().reviewRequired) {
+      const me = await db.get<{ pro_review: string }>('SELECT pro_review FROM users WHERE id = ?', [userId]);
+      if (me && me.pro_review !== 'approved') return { ok: false as const, error: 'profile_pending' as const };
+    }
     if (p.deadline_at <= nowIso(now)) return { ok: false as const, error: 'deadline_passed' as const };
     if (p.owner_id === userId) return { ok: false as const, error: 'own_table' as const };
     if (seat.skipped_at) return { ok: false as const, error: 'skipped' as const };
@@ -615,7 +625,7 @@ export async function claimSeat(userId: string, seatId: string, viaSpin: boolean
     }
     // Single conditional UPDATE: at most one claimer can win an open (or lapsed) seat.
     const changed = await db.run(
-      `UPDATE seats SET status = 'taken', judge_id = ?, via_spin = ?, claimed_at = ?, hold_expires_at = ?, terms_accepted_at = ?, terms_snapshot = ?, hold_ms = ?, paused_at = NULL, paused_reason = NULL
+      `UPDATE seats SET status = 'taken', judge_id = ?, via_spin = ?, claimed_at = ?, hold_expires_at = ?, terms_accepted_at = ?, terms_snapshot = ?, hold_ms = ?, paused_at = NULL, paused_reason = NULL, working_at = NULL, promoted_at = NULL
        WHERE id = ? AND (status = 'open' OR (status = 'taken' AND hold_expires_at <= ?))`,
       [userId, viaSpin ? 1 : 0, nowIso(now), nowIso(holdEnds), nowIso(now), termsSnapshot(seat, p), holdLen, seatId, nowIso(now)],
     );

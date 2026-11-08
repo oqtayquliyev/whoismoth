@@ -3,12 +3,13 @@
 // the private table channel, meetings with a built-in voice room, milestones from either side, and time logs.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { Board, Milestone, Meeting, TimeEntry, ChatLine, Member } from '@/lib/workspace.ts';
+import type { Board, Milestone, Meeting, TimeEntry } from '@/lib/workspace.ts';
 import {
-  setMothAction, reorderSeatsAction, removeFromSeatAction, addSeatAction, removeOpenSeatAction, logTimeAction, decideTimeAction,
-  deleteTimeAction, addMilestoneAction, moveMilestoneAction, postChatAction, scheduleMeetingAction, cancelMeetingAction,
+  setWorkingAction, spinStartAction, reorderSeatsAction, removeFromSeatAction, addSeatAction, removeOpenSeatAction, logTimeAction, decideTimeAction,
+  deleteTimeAction, addMilestoneAction, moveMilestoneAction, scheduleMeetingAction, cancelMeetingAction,
 } from '@/app/actions/workspaceTable.ts';
 import { startVoice, voiceSupported, type Voice, type VoiceState } from '@/components/voiceClient.ts';
+import { TableChat } from './TableChat.tsx';
 import s from './Workspace.module.css';
 
 export type WorkspaceProps = {
@@ -77,10 +78,10 @@ function BoardView({ p }: { p: WorkspaceProps }) {
       <div className={s.mothBar}>
         <span className={s.mothDot} aria-hidden />
         <div>
-          <b>Who is the moth?</b>{' '}
+          <b>Who is working now?</b>{' '}
           {p.board.mothName ? (
             <>
-              <span className={s.mothName}>{p.board.mothName}</span> is working now.
+              <span className={s.mothName}>{p.board.mothName}</span> {p.board.workingIds.length > 1 ? 'are' : 'is'} working (shown in green).
             </>
           ) : p.board.workOrder === 'parallel' ? (
             'Everyone seated works at the same time. The client can put one person to work first.'
@@ -89,8 +90,13 @@ function BoardView({ p }: { p: WorkspaceProps }) {
           )}
           <span className={s.hint}>
             {p.board.workOrder === 'sequential' ? 'Ordered table: seats start one after another, in the order below.' : 'Parallel table: the order below is the suggested start order.'}
-            {p.isOwner ? ' Use the arrows to rearrange, and "Start now" to choose who works first.' : ''}
+            {p.isOwner ? ' Use the arrows to rearrange, "Start working" to put people to work (several at once is fine), or spin the bottle when you are not sure who should start.' : ''}
           </span>
+          {p.isOwner ? (
+            <button type="button" className={s.spin} disabled={busy} onClick={() => run(() => spinStartAction(p.productId))}>
+              Spin the bottle
+            </button>
+          ) : null}
         </div>
       </div>
       {err && <p className={s.err} role="alert">{err}</p>}
@@ -106,7 +112,7 @@ function BoardView({ p }: { p: WorkspaceProps }) {
                   {x.milestonesDone ? ` · ${x.milestonesDone} milestone${x.milestonesDone > 1 ? 's' : ''} approved` : ''}
                 </span>
               </div>
-              {x.isMoth && <span className={s.mothTag}>moth · working now</span>}
+              {x.isMoth && <span className={s.mothTag}>working now</span>}
               {p.isOwner && (
                 <div className={s.seatCtl}>
                   <button type="button" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label={`Move ${x.name} earlier`}>↑</button>
@@ -123,9 +129,9 @@ function BoardView({ p }: { p: WorkspaceProps }) {
                   {p.isOwner && (
                     <span className={s.inlineCtl}>
                       {!x.isMoth && ['taken', 'revision', 'submitted'].includes(x.status) && (
-                        <button type="button" className={s.small} disabled={busy} onClick={() => run(() => setMothAction(p.productId, x.id))}>Start now</button>
+                        <button type="button" className={s.small} disabled={busy} onClick={() => run(() => setWorkingAction(x.id, true))}>Start working</button>
                       )}
-                      {x.isMoth && <button type="button" className={s.small} disabled={busy} onClick={() => run(() => setMothAction(p.productId, null))}>Clear</button>}
+                      {x.isMoth && <button type="button" className={s.small} disabled={busy} onClick={() => run(() => setWorkingAction(x.id, false))}>Pause</button>}
                       {['taken', 'revision'].includes(x.status) && <button type="button" className={`${s.small} ${s.danger}`} disabled={busy} onClick={() => { setReplacing(x.id); setWhy(''); }}>Replace…</button>}
                     </span>
                   )}
@@ -249,115 +255,15 @@ function AddRole({ p }: { p: WorkspaceProps }) {
 // ---------- chat ----------
 
 function ChatView({ p }: { p: WorkspaceProps }) {
-  const [lines, setLines] = useState<ChatLine[]>([]);
-  const [members, setMembers] = useState<Member[]>([]);
-  const [text, setText] = useState('');
-  const [err, setErr] = useState('');
-  const [sending, setSending] = useState(false);
-  const since = useRef<string | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const poll = useCallback(async () => {
-    try {
-      const r = await fetch(`/api/tables/chat?product=${encodeURIComponent(p.productId)}${since.current ? `&since=${encodeURIComponent(since.current)}` : ''}`, { cache: 'no-store' });
-      const j = (await r.json()) as { ok: boolean; error?: string; messages?: ChatLine[]; members?: Member[] };
-      if (!j.ok) {
-        setErr(j.error ?? 'Could not load the chat.');
-        return;
-      }
-      if (j.members) setMembers(j.members);
-      if (j.messages?.length) {
-        setLines((old) => {
-          const seen = new Set(old.map((x) => x.id));
-          return [...old, ...j.messages!.filter((x) => !seen.has(x.id))];
-        });
-        since.current = j.messages[j.messages.length - 1].at;
-      }
-    } catch {
-      /* offline: try again on the next tick */
-    }
-  }, [p.productId]);
-  useEffect(() => {
-    void poll();
-    const t = window.setInterval(poll, 4000);
-    return () => window.clearInterval(t);
-  }, [poll]);
-  useEffect(() => {
-    box.current?.scrollTo({ top: box.current.scrollHeight });
-  }, [lines.length]);
   const contrib = useMemo(() => {
-    const m = new Map<string, string>();
+    const m: Record<string, string> = {};
     for (const seat of p.board.seats) {
-      if (seat.current) m.set(seat.current.userId, `${seat.status}${seat.current.minutes ? ` · ${hm(seat.current.minutes)}` : ''}${seat.milestonesDone ? ` · ${seat.milestonesDone} milestones` : ''}`);
-      for (const h of seat.previous) if (!m.has(h.userId)) m.set(h.userId, OUTCOME[h.outcome] ?? h.outcome);
+      if (seat.current) m[seat.current.userId] = `${seat.isMoth ? 'working now' : seat.status}${seat.current.minutes ? ` · ${hm(seat.current.minutes)}` : ''}${seat.milestonesDone ? ` · ${seat.milestonesDone} milestones` : ''}`;
+      for (const h of seat.previous) if (!m[h.userId]) m[h.userId] = OUTCOME[h.outcome] ?? h.outcome;
     }
     return m;
   }, [p.board]);
-  const send = async () => {
-    if (!text.trim() || sending) return;
-    setSending(true);
-    setErr('');
-    const r = await postChatAction(p.productId, text);
-    setSending(false);
-    if (!r.ok) {
-      setErr(r.error);
-      return;
-    }
-    setText('');
-    setLines((old) => [...old, r.line]);
-    since.current = r.line.at;
-  };
-  return (
-    <div className={s.chatWrap}>
-      <div className={s.chat}>
-        <div className={s.lines} ref={box} aria-live="polite">
-          {lines.length === 0 && <p className={s.hint}>No messages yet. This channel is private to the client and everyone who sits or sat at this table.</p>}
-          {lines.map((l) => (
-            <div key={l.id} className={`${s.line} ${l.kind === 'system' ? s.sys : ''} ${l.mine ? s.mine : ''}`}>
-              {l.kind === 'system' ? (
-                <span>{l.body}</span>
-              ) : (
-                <>
-                  <span className={s.who}>
-                    <b>{l.name}</b> <span className={l.side === 'client' ? s.client : s.role}>{l.role}</span> <span className={s.meta}>{when(l.at)}</span>
-                  </span>
-                  <span className={s.body}>{l.body}</span>
-                </>
-              )}
-            </div>
-          ))}
-        </div>
-        <div className={s.compose}>
-          <textarea
-            rows={2}
-            value={text}
-            maxLength={1000}
-            placeholder="Message the table… (no contact details or outside links: deals stay protected here)"
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                void send();
-              }
-            }}
-          />
-          <button type="button" disabled={sending || !text.trim()} onClick={send}>Send</button>
-        </div>
-        {err && <p className={s.err} role="alert">{err}</p>}
-      </div>
-      <aside className={s.roster}>
-        <h4>People in this channel</h4>
-        <ul>
-          {members.map((m) => (
-            <li key={m.id}>
-              <b>{m.name}</b>
-              <span className={m.side === 'client' ? s.client : s.role}>{m.role}</span>
-              <span className={s.meta}>{m.side === 'client' ? 'owns the table' : (contrib.get(m.id) ?? (m.current ? 'seated' : 'former contributor'))}</span>
-            </li>
-          ))}
-        </ul>
-      </aside>
-    </div>
-  );
+  return <TableChat productId={p.productId} contributions={contrib} />;
 }
 
 // ---------- meetings ----------

@@ -57,15 +57,54 @@ const EXPO_N = { 'Very high': 3, High: 2, Moderate: 1, Low: 0 } as const;
 const impactClass = (r: Role) =>
   r.impact === 'Likely to expand' ? s.good : r.impact === 'Likely to contract' || r.impact === 'May disappear in some industries' ? s.bad : r.impact === 'Insufficient evidence' ? s.warn : s.neutral;
 
-function Tags({ r }: { r: Role }) {
-  const typeCls = r.type === 'New' ? s.tNew : r.type === 'Evolved' ? s.tEvolved : r.type === 'Reclassified' ? s.tSpec : s.tExisting;
+const LEVEL3 = { exposure: { Low: 1, Moderate: 2, High: 3, 'Very high': 3 }, evidence: { 'None found': 0, Weak: 1, Moderate: 2, Strong: 3 }, growth: { Low: 1, Medium: 2, High: 3 } } as const;
+
+/** Three small bars: 0–3 filled. `tone` colours the filled bars. */
+function Meter({ label, value, n, tone }: { label: string; value: string; n: number; tone: 'good' | 'bad' | 'warn' | 'ink' }) {
   return (
-    <span className={s.tags}>
-      <span className={`${s.tag} ${typeCls}`}>{r.type === 'Evolved' ? 'EVOLVED ROLE' : r.type === 'New' ? (r.survival === 'Speculative' ? 'SPECULATIVE' : 'NEW ROLE') : r.type.toUpperCase()}</span>
+    <span className={s.meter} title={`${label}: ${value}`}>
+      <span className={s.meterL}>{label}</span>
+      <span className={s.bars} aria-label={`${label}: ${value}`}>
+        {[1, 2, 3].map((k) => (
+          <i key={k} className={k <= n ? s[`on_${tone}`] : ''} />
+        ))}
+      </span>
+      <span className={s.meterV}>{value}</span>
+    </span>
+  );
+}
+
+function Trend({ r }: { r: Role }) {
+  const up = r.impact === 'Likely to expand';
+  const down = r.impact === 'Likely to contract' || r.impact === 'May disappear in some industries';
+  const flat = r.impact === 'Relatively stable' || r.impact === 'Highly specialized';
+  const cls = up ? s.good : down ? s.bad : flat ? s.neutral : s.warn;
+  return (
+    <span className={`${s.trend} ${cls}`} title={r.impact}>
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+        {up ? <path d="M4 17L10 11l4 4 6-7M15 8h5v5" /> : down ? <path d="M4 7l6 6 4-4 6 7M15 16h5v-5" /> : flat ? <path d="M4 12h15M15 8l4 4-4 4" /> : <path d="M9 9a3 3 0 1 1 4 2.8c-.7.4-1 1-1 1.7V15M12 18.5v.5" />}
+      </svg>
+      {r.impact}
+    </span>
+  );
+}
+
+function TypeBadge({ r }: { r: Role }) {
+  if (r.type === 'New') return <span className={`${s.badge} ${r.survival === 'Speculative' ? s.tSpec : s.tNew}`}>{r.survival === 'Speculative' ? 'SPECULATIVE' : '✦ NEW'}</span>;
+  if (r.type === 'Evolved') return <span className={`${s.badge} ${s.tEvolved}`}>↗ EVOLVED</span>;
+  if (r.type === 'Reclassified') return <span className={`${s.badge} ${s.tSpec}`}>ABSORBED</span>;
+  return <span className={`${s.badge} ${s.tExisting}`}>EXISTING</span>;
+}
+
+function Tags({ r }: { r: Role }) {
+  const exposureTone = r.exposure === 'Very high' || r.exposure === 'High' ? 'bad' : r.exposure === 'Moderate' ? 'warn' : 'good';
+  return (
+    <span className={s.vis}>
       <span className={`${s.tag} ${r.outcome === 'Displaced' || r.outcome === 'Compressed' ? s.bad : r.outcome === 'New demand' ? s.good : s.neutral}`}>{r.outcome}</span>
-      <span className={`${s.tag} ${impactClass(r)}`}>{r.impact}</span>
-      <span className={s.tag}>Exposure: {r.exposure}</span>
-      <span className={s.tag}>Evidence: {r.employerEvidence}</span>
+      <Trend r={r} />
+      <Meter label="Exposure" value={r.exposure} n={LEVEL3.exposure[r.exposure]} tone={exposureTone} />
+      <Meter label="Evidence" value={r.employerEvidence} n={LEVEL3.evidence[r.employerEvidence]} tone="ink" />
+      <Meter label="Growth" value={r.growth} n={LEVEL3.growth[r.growth]} tone={r.growth === 'High' ? 'good' : r.growth === 'Medium' ? 'warn' : 'bad'} />
     </span>
   );
 }
@@ -130,6 +169,16 @@ function Detail({ r }: { r: Role }) {
         <Section title="Forecast confidence">
           <b>{r.confidence}</b>. Horizon: {r.horizon}. Responsibility intensity: {r.intensity}.
         </Section>
+        <Section title="Hire or join">
+          {r.type === 'Reclassified' ? (
+            <>This is a skill inside {r.host}, not a separate role.</>
+          ) : (
+            <>
+              <a className={s.act} href={`/pros?spec=${encodeURIComponent(r.title)}`}>Find {r.title} professionals →</a>
+              <a className={s.act} href={`/submit?role=${encodeURIComponent(r.title)}`}>Add this role to a project →</a>
+            </>
+          )}
+        </Section>
         <Section title="Career implications">
           <b>{r.career}.</b> {careerText(r)}
           <span className={s.small}>Entry path: {r.entry}</span>
@@ -177,7 +226,9 @@ function RoleItem({ r, rank, reason }: { r: Role; rank?: number; reason?: string
       <button type="button" className={s.itemHead} onClick={() => setOpen(!open)} aria-expanded={open}>
         {rank !== undefined && <span className={s.rank}>{rank}</span>}
         <span className={s.itemMain}>
-          <span className={s.itemTitle}>{r.label}</span>
+          <span className={s.itemTitle}>
+            {r.label} <TypeBadge r={r} />
+          </span>
           <span className={s.itemSub}>
             {r.industry} · {r.type === 'Reclassified' ? `absorbed into ${r.host}` : r.human}
           </span>
