@@ -13,6 +13,7 @@ export function Footer() {
           <Link href="/how-it-works">How it works</Link>
           <Link href="/tables">Tables</Link>
           <Link href="/pros">Find talent</Link>
+          <Link href="/human-jobs">Human Advantage jobs</Link>
           <Link href="/guidelines">Reviewer rules</Link>
           <Link href="/terms">Terms</Link>
           <Link href="/refunds">Refunds</Link>
