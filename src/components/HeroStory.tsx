@@ -62,7 +62,7 @@ function statusOf(phase: number, i: number, n: number): St {
 
 const angleOf = (i: number, n: number) => (-90 + (360 / n) * i) * (Math.PI / 180);
 
-export function HeroStory({ scenarios }: { scenarios: ScenarioWithPhotos[] }) {
+export function HeroStory({ scenarios, boxes = false }: { scenarios: ScenarioWithPhotos[]; boxes?: boolean }) {
   const [phase, setPhase] = useState(0);
   const [which, setWhich] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -117,7 +117,22 @@ export function HeroStory({ scenarios }: { scenarios: ScenarioWithPhotos[] }) {
   else if (phase === done) caption = `${sc.client} approves every take. All done.`;
   else if (phase >= paid) caption = `${money(total)} is shared out, each person gets their own price.`;
 
-  return (
+  // Small project boxes floating around the table (landing hero): what the project is, its milestones, the
+  // protected payment, who is working and what is paid. They follow the same story as the table.
+  const doneCount = phase >= done ? N : working ? cur : phase === review ? N - 1 : 0;
+  const now = working || phase === review ? sc.seats[cur] : null;
+  const floating = boxes
+    ? [
+        { k: 'project', t: 'Project', v: sc.product, s: `Client: ${sc.client}` },
+        { k: 'ms', t: `Milestones ${doneCount}/${N}`, v: now ? `${ROLE_ORDER[now.role].step} in progress` : phase >= done ? 'All approved ✓' : 'Planned by the client', s: '', bar: Math.round((doneCount / N) * 100) },
+        { k: 'pay', t: 'Payment protected', v: phase >= 1 ? `${money(total)} held safely` : `Budget ${money(total)}`, s: 'Released when work is approved' },
+        { k: 'work', t: 'Working now', v: now ? now.name : phase >= paid ? 'Everyone is done' : 'Not started yet', s: now ? ROLES[now.role].name : '', live: Boolean(now) },
+        { k: 'roles', t: `${N} roles`, v: sc.seats.map((x) => ROLES[x.role].name).slice(0, 3).join(' · ') + (N > 3 ? ' …' : ''), s: 'From 3 to any number' },
+        { k: 'paid', t: phase >= paid ? 'Paid out' : 'Pay', v: phase >= paid ? `+${money(total)} shared` : 'Fixed or hourly', s: phase >= paid ? 'Each at their own price' : 'Time logs add up automatically' },
+      ]
+    : [];
+
+  const story = (
     <div className="hs" data-p={phase} data-ph={phase === 1 ? 'pay' : phase === 3 ? 'spin' : phase >= paid ? 'paid' : phase === 0 ? 'ready' : 'work'}>
       <div className="hs-client">
         <ProductArt kind={sc.kind} size={44} />
@@ -206,6 +221,24 @@ export function HeroStory({ scenarios }: { scenarios: ScenarioWithPhotos[] }) {
       <button type="button" className="hs-pause" onClick={() => setPaused((v) => !v)} aria-pressed={paused}>
         {paused ? 'Play animation' : 'Pause animation'}
       </button>
+    </div>
+  );
+  if (!boxes) return story;
+  return (
+    <div className="hx">
+      {story}
+      {floating.map((b) => (
+        <div key={b.k} className={`hx-box hx-${b.k}${b.live ? ' live' : ''}`} aria-hidden="true">
+          <span className="hx-t">{b.t}</span>
+          <b>{b.v}</b>
+          {b.s ? <span className="hx-s">{b.s}</span> : null}
+          {b.bar !== undefined ? (
+            <span className="hx-bar">
+              <i style={{ width: `${b.bar}%` }} />
+            </span>
+          ) : null}
+        </div>
+      ))}
     </div>
   );
 }

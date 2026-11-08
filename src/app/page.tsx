@@ -2,7 +2,9 @@ import Link from 'next/link';
 import { currentUser } from '@/lib/session.ts';
 import { isRole, money } from '@/lib/roles.ts';
 import { TableBrowser } from '@/components/TableBrowser.tsx';
-import { HowItWorksArt } from '@/components/HowItWorksArt.tsx';
+import { HeroStory } from '@/components/HeroStory.tsx';
+import { HERO_SCENARIOS } from '@/lib/people.ts';
+import { hasPhoto } from '@/lib/photos.ts';
 import { CompanyLogo } from '@/components/CompanyLogo.tsx';
 import { TrustStrip } from '@/components/TrustStrip.tsx';
 import { getProfile } from '@/lib/users.ts';
@@ -20,22 +22,26 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   return (
     <>
       {!searching ? (
-        <section className="hiw">
-          <div className="wrap">
-            <p className="hiw-kicker">Projects, roles and the people on them</p>
-            <h1 className="hiw-title">A team of real people around your project. You see who is working, and pay for approved work.</h1>
-            <div className="hiw-frame">
-              <HowItWorksArt />
+        <section className="hero lh">
+          <div className="wrap hero-in">
+            <div className="lh-text">
+              <p className="hiw-kicker">Projects, roles and the people on them</p>
+              <h1 className="lh-title">A team of real people around your project.</h1>
+              <p className="lead lh-lead">
+                Put your project on the table and add the roles it needs, from 3 to any number. Professionals from around the world take a seat, you see who is working right now, and you pay only for
+                approved work, fixed or by the hour.
+              </p>
+              <div className="hero-cta lh-cta">
+                <Link href={user ? '/tables?start=1&as=client' : '/signup?as=client'} className="btn btn-ember btn-lg">
+                  Join as Client
+                </Link>
+                <Link href={user ? '/tables?start=1&as=pro' : '/signup?as=pro'} className="btn btn-lg">
+                  Join as Professional
+                </Link>
+              </div>
+              <TrustStrip compact />
             </div>
-            <div className="hiw-cta">
-              <Link href="/submit" className="btn btn-ember btn-lg">
-                I need human professionals
-              </Link>
-              <Link href="/tables" className="btn btn-lg">
-                I’m looking for a project
-              </Link>
-            </div>
-            <TrustStrip />
+            <HeroStory boxes scenarios={HERO_SCENARIOS.map((s) => ({ ...s, photos: s.seats.map((x) => hasPhoto(x.name)) }))} />
           </div>
         </section>
       ) : null}
