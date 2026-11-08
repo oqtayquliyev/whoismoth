@@ -1,10 +1,10 @@
 'use client';
-// The client's brand on a table: a logo (shown in 3D on the store and in the room), a colour, and whether people must
+// The client's brand on a table: a logo (shown on the table page, its workspace and the company page), a colour, and whether people must
 // ask before they sit.
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { setBrandAction, decideRequestAction } from '@/app/actions/city.ts';
-import { ProposalForm } from '@/components/city/CityExtras.tsx';
+import { setBrandAction, decideRequestAction } from '@/app/actions/workspace.ts';
+import { ProposalForm } from '@/components/ProposalForm.tsx';
 import { shrinkImage } from './ImagePicker.tsx';
 
 export function BrandPanel({ productId, back, logoUrl, color, approveSeats }: { productId: string; back: string; logoUrl: string | null; color: string; approveSeats: boolean }) {
@@ -49,7 +49,7 @@ export function BrandPanel({ productId, back, logoUrl, color, approveSeats }: { 
   };
   return (
     <div className="stack" style={{ ['--gap' as string]: '10px' }}>
-      <span className="label small">Your brand in the city</span>
+      <span className="label small">Your brand</span>
       <div className="row" style={{ ['--gap' as string]: '12px' }}>
         <div className="brand-prev" style={{ background: useColor ? c : '#f1ece3' }}>
           {logo ? (

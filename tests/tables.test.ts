@@ -48,7 +48,7 @@ test('table validation', async () => {
   assert.equal(await ok({ name: '' }), false);
   assert.equal(await ok({ url: 'not a url' }), false);
   assert.equal(await ok({ seats: [{ role: 'designer', rewardCents: 3000 }, { role: 'analyst', rewardCents: 3000 }] }), false, 'at least three seats');
-  assert.equal(await ok({ seats: Array(6).fill({ role: 'human', rewardCents: 1000 }) }), false, 'at most five seats by default');
+  assert.equal(await ok({ seats: Array(41).fill({ role: 'human', rewardCents: 1000 }) }), false, 'at most forty seats by default');
   assert.equal(await ok({ seats: Array(5).fill({ role: 'wizard', rewardCents: 1000 }) }), false);
   assert.equal(await ok({}, [0, 1000, 1000, 1000, 1000]), false, 'no free seats');
   assert.equal(await ok({}, [100, 1000, 1000, 1000, 1000]), false, 'below minimum reward');

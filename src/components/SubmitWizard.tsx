@@ -1,9 +1,9 @@
 'use client';
-// Submit flow: 1 which roles you need (3 to 5) → 2 your budget (a fixed amount from $25 or your own) and how it is split
+// Submit flow: 1 which roles you need (3 to any number, from the role market or typed) → 2 your budget (a fixed amount from $25 or your own) and how it is split
 // → 3 the product (link or screenshot, public or private) → 4 review. Every table is paid; big budgets start with a deposit.
 import { useActionState, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { CATEGORIES, DEFAULT_MODE, DEFAULT_TABLE, GOALS, MAIN_ROLES, ROLES, ROLE_ORDER, STAGES, defaultEvidence, inWorkingOrder, money, type RoleKey } from '@/lib/roles.ts';
+import { lensFor, CATEGORIES, DEFAULT_MODE, DEFAULT_TABLE, GOALS, MAIN_ROLES, ROLES, ROLE_ORDER, STAGES, defaultEvidence, inWorkingOrder, money, type RoleKey } from '@/lib/roles.ts';
 import { createTableAction } from '@/app/actions/tables.ts';
 import { RoundTableSvg } from './RoundTable.tsx';
 import { RolePicker } from './RolePicker.tsx';
@@ -47,6 +47,8 @@ export interface WizardInitial {
   draft: Partial<Draft>;
   roles: RoleKey[];
   cents: number[];
+  /** Specialised seats carried over from a duplicated table. */
+  specials?: { label: string; role: RoleKey }[];
   workOrder: 'parallel' | 'sequential';
   budgetCents?: number;
 }
@@ -60,8 +62,15 @@ export interface WizardRules {
   depositPercent: number;
 }
 
-export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, country, initial }: { minCents: number; feeTiers: FeeTier[]; minHourlyCents: number; rules: WizardRules; country: string; initial?: WizardInitial }) {
+type Special = { label: string; role: RoleKey };
+type Hourly = { rate: string; hours: string };
+
+export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, country, initial, specs = [], preRole }: { minCents: number; feeTiers: FeeTier[]; minHourlyCents: number; rules: WizardRules; country: string; initial?: WizardInitial; specs?: string[]; preRole?: string }) {
   const SEATS = rules.maxSeats;
+  // Specialised roles from the role market or typed by the client. Each works through a lens (its take form and order).
+  const [specials, setSpecials] = useState<Special[]>(() => [...(initial?.specials ?? []), ...(preRole ? [{ label: preRole.slice(0, 70), role: lensFor(preRole) }] : [])]);
+  const [specQ, setSpecQ] = useState('');
+  const [hourly, setHourly] = useState<Record<string, Hourly | undefined>>({});
   const [step, setStep] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   const [roles, setRoles] = useState<RoleKey[]>(initial?.roles ?? []);
@@ -86,9 +95,18 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
   const [state, action] = useActionState(createTableAction, {});
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
 
-  const ordered = inWorkingOrder(roles.map((role) => ({ role })));
-  const keyOf = (i: number) => `${ordered[i]?.role}-${i}`;
-  const cents = ordered.map((_, i) => Math.round((Number(dollars[keyOf(i)]) || 0) * 100));
+  const ordered = inWorkingOrder([...roles.map((role) => ({ role, label: '' })), ...specials]);
+  const seatCount = ordered.length;
+  const keyOf = (i: number) => `${ordered[i]?.role}-${ordered[i]?.label ?? ''}-${i}`;
+  const nameOf = (i: number) => ordered[i]?.label || ROLES[ordered[i].role].name;
+  const hourlyCents = (h: Hourly | undefined) => (h ? Math.round(Math.round((Number(h.rate) || 0) * 100) * (Number(h.hours) || 0)) : 0);
+  const cents = ordered.map((_, i) => (hourly[keyOf(i)] ? hourlyCents(hourly[keyOf(i)]) : Math.round((Number(dollars[keyOf(i)]) || 0) * 100)));
+  const addSpecial = (raw: string) => {
+    const label = raw.replace(/\s+/g, ' ').trim().slice(0, 70);
+    if (label.length < 2 || specials.some((x) => x.label.toLowerCase() === label.toLowerCase())) return;
+    setSpecials((x) => [...x, { label, role: lensFor(label) }]);
+    setSpecQ('');
+  };
   const seatSum = cents.reduce((a, b) => a + b, 0);
   const { poolCents: pool, feeCents: fee, totalCents: total, feePercent } = splitBudget(budget, feeTiers);
   const proFeePercent = feesFor(budget, feeTiers).proPct;
@@ -99,7 +117,7 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
 
   const splitEvenly = (b = budget, list = ordered) => {
     const parts = evenSplit(b, list.length);
-    setDollars(Object.fromEntries(list.map((s, i) => [`${s.role}-${i}`, String(parts[i] / 100)])));
+    setDollars(Object.fromEntries(list.map((s, i) => [`${s.role}-${s.label ?? ''}-${i}`, String(parts[i] / 100)])));
   };
   const pickBudget = (c: number) => {
     setBudget(c);
@@ -145,12 +163,17 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
   };
 
   const check = (s: number): string | null => {
-    if (s === 0 && (roles.length < MIN_SEATS || roles.length > SEATS)) return `Pick ${MIN_SEATS} to ${SEATS} roles for your table (${roles.length} so far).`;
+    if (s === 0 && (seatCount < MIN_SEATS || seatCount > SEATS)) return `Pick ${MIN_SEATS} to ${SEATS} roles for your table (${seatCount} so far).`;
     if (s === 1) {
       if (budget < MIN_BUDGET_CENTS) return `The minimum budget is ${money(MIN_BUDGET_CENTS)}.`;
       for (let i = 0; i < cents.length; i++) {
         if (cents[i] < minCents) return `Every seat is paid: at least ${money(minCents)} each.`;
-        if (minHourlyCents > 0 && cents[i] < floorFor(ordered[i].role, minHourlyCents)) return `A ${ROLES[ordered[i].role].name} seat takes about ${ROLES[ordered[i].role].minutes} minutes, so it has to pay at least ${money(floorFor(ordered[i].role, minHourlyCents))} to be fair. Raise the budget or move money to it.`;
+        const h = hourly[keyOf(i)];
+        if (h) {
+          if (minHourlyCents > 0 && Math.round((Number(h.rate) || 0) * 100) < minHourlyCents) return `${nameOf(i)}: hourly seats pay at least ${money(minHourlyCents)} an hour.`;
+          continue;
+        }
+        if (minHourlyCents > 0 && cents[i] < floorFor(ordered[i].role, minHourlyCents)) return `A ${nameOf(i)} seat takes about ${ROLES[ordered[i].role].minutes} minutes, so it has to pay at least ${money(floorFor(ordered[i].role, minHourlyCents))} to be fair. Raise the budget or move money to it.`;
       }
       if (left !== 0) return left > 0 ? `${money(left)} of the team's share is not given to a seat yet. Split it, or press “Split evenly”.` : `The seats add up to ${money(-left)} more than the team's share. Lower a seat or raise the budget.`;
     }
@@ -187,7 +210,18 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
     imageId: how === 'shot' ? d.imageId : null,
     workOrder,
     budgetCents: budget,
-    seats: ordered.map((s, i) => ({ role: s.role, rewardCents: cents[i], mode: DEFAULT_MODE, evidence: defaultEvidence(s.role), criteria: '' })),
+    seats: ordered.map((s, i) => {
+      const h = hourly[keyOf(i)];
+      return {
+        role: s.role,
+        label: s.label,
+        rewardCents: cents[i],
+        mode: DEFAULT_MODE,
+        evidence: defaultEvidence(s.role),
+        criteria: '',
+        ...(h ? { pricing: 'hourly', hourlyRateCents: Math.round((Number(h.rate) || 0) * 100), maxHours: Number(h.hours) || 0 } : {}),
+      };
+    }),
   });
 
   return (
@@ -204,7 +238,53 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
       {step === 0 ? (
         <div className="stack" style={{ ['--gap' as string]: '16px' }}>
           <h2 className="h2">Which roles do you need?</h2>
-          <p className="muted small">Pick {MIN_SEATS} to {SEATS}. They sit in working order, and the bottle points at the next step that needs someone.</p>
+          <p className="muted small">Pick {MIN_SEATS} to {SEATS} roles ({seatCount} so far). Search the role market, type a role unique to your project, or use the quick picks below. You can rearrange who starts first later.</p>
+          <div className="spec-add">
+            <input
+              className="input"
+              list="spec-list"
+              value={specQ}
+              maxLength={70}
+              onChange={(e) => setSpecQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  addSpecial(specQ);
+                }
+              }}
+              placeholder="Search a role (e.g. Registered Nurse, AI Governance Officer) or type your own"
+              aria-label="Add a specialised role"
+            />
+            <datalist id="spec-list">
+              {specs.map((t) => (
+                <option key={t} value={t} />
+              ))}
+            </datalist>
+            <button type="button" className="btn" disabled={specQ.trim().length < 2 || seatCount >= SEATS} onClick={() => addSpecial(specQ)}>
+              Add role
+            </button>
+          </div>
+          {specials.length ? (
+            <ul className="spec-list">
+              {specials.map((x) => (
+                <li key={x.label}>
+                  <b>{x.label}</b>
+                  <label>
+                    works as
+                    <select value={x.role} onChange={(e) => setSpecials((all) => all.map((y) => (y.label === x.label ? { ...y, role: e.target.value as RoleKey } : y)))}>
+                      {(Object.keys(ROLES) as RoleKey[]).map((k) => (
+                        <option key={k} value={k}>{ROLES[k].name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <button type="button" className="link" onClick={() => setSpecials((all) => all.filter((y) => y.label !== x.label))} aria-label={`Remove ${x.label}`}>
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <span className="label small" style={{ margin: 0 }}>Quick picks</span>
           <div className="chips">
             <button type="button" className="chip" onClick={() => setRoles([...DEFAULT_TABLE].slice(0, SEATS))} aria-pressed={roles.join() === DEFAULT_TABLE.slice(0, SEATS).join()}>
               Recommended mix
@@ -218,7 +298,7 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
               </button>
             ))}
           </div>
-          <RolePicker main={MAIN_ROLES} max={SEATS} value={roles} onChange={setRoles} />
+          <RolePicker main={MAIN_ROLES} max={Math.max(0, SEATS - specials.length)} value={roles} onChange={setRoles} />
         </div>
       ) : null}
 
@@ -277,18 +357,36 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
           </div>
           <div className="bd-list">
             {ordered.map((s, i) => (
-              <label key={keyOf(i)} className="bd-row" style={{ ['--c' as string]: ROLES[s.role].color }}>
+              <div key={keyOf(i)} className="bd-row" style={{ ['--c' as string]: ROLES[s.role].color }}>
                 <span className="bd-n">{i + 1}</span>
                 <span className="bd-t">
-                  <b>{ROLES[s.role].name}</b>
-                  <i>{ROLE_ORDER[s.role].step} · about {ROLES[s.role].minutes} min</i>
-                  {minHourlyCents > 0 ? <i>Fair floor {money(floorFor(s.role, minHourlyCents))}</i> : null}
+                  <b>{nameOf(i)}</b>
+                  <i>{s.label ? `works as ${ROLES[s.role].name} · ` : ''}{ROLE_ORDER[s.role].step}</i>
+                  {minHourlyCents > 0 && !hourly[keyOf(i)] ? <i>Fair floor {money(floorFor(s.role, minHourlyCents))}</i> : null}
+                  <span className="bd-mode">
+                    <button type="button" aria-pressed={!hourly[keyOf(i)]} onClick={() => setHourly((x) => ({ ...x, [keyOf(i)]: undefined }))}>Fixed</button>
+                    <button type="button" aria-pressed={Boolean(hourly[keyOf(i)])} onClick={() => setHourly((x) => ({ ...x, [keyOf(i)]: x[keyOf(i)] ?? { rate: '40', hours: String(Math.max(1, Math.round((cents[i] || 4000) / 4000))) } }))}>Hourly</button>
+                  </span>
                 </span>
-                <span className="money-input">
-                  <span aria-hidden="true">$</span>
-                  <input className="input" inputMode="decimal" value={dollars[keyOf(i)] ?? ''} placeholder="0" onChange={(e) => setDollars((x) => ({ ...x, [keyOf(i)]: e.target.value.replace(/[^0-9.]/g, '').slice(0, 9) }))} aria-label={`${ROLES[s.role].name} share in dollars`} />
-                </span>
-              </label>
+                {hourly[keyOf(i)] ? (
+                  <span className="bd-hourly">
+                    <label>
+                      $/h
+                      <input className="input" inputMode="decimal" value={hourly[keyOf(i)]!.rate} onChange={(e) => setHourly((x) => ({ ...x, [keyOf(i)]: { ...x[keyOf(i)]!, rate: e.target.value.replace(/[^0-9.]/g, '').slice(0, 7) } }))} aria-label={`${nameOf(i)} hourly rate`} />
+                    </label>
+                    <label>
+                      max h
+                      <input className="input" inputMode="decimal" value={hourly[keyOf(i)]!.hours} onChange={(e) => setHourly((x) => ({ ...x, [keyOf(i)]: { ...x[keyOf(i)]!, hours: e.target.value.replace(/[^0-9.]/g, '').slice(0, 5) } }))} aria-label={`${nameOf(i)} maximum hours`} />
+                    </label>
+                    <b className="num">= {money(cents[i])} cap</b>
+                  </span>
+                ) : (
+                  <span className="money-input">
+                    <span aria-hidden="true">$</span>
+                    <input className="input" inputMode="decimal" value={dollars[keyOf(i)] ?? ''} placeholder="0" onChange={(e) => setDollars((x) => ({ ...x, [keyOf(i)]: e.target.value.replace(/[^0-9.]/g, '').slice(0, 9) }))} aria-label={`${nameOf(i)} share in dollars`} />
+                  </span>
+                )}
+              </div>
             ))}
           </div>
           <p className={`small ${left === 0 ? 'muted' : ''}`} style={left === 0 ? undefined : { color: 'var(--ember-ink)' }}>
@@ -403,7 +501,7 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
             </div>
           </div>
           <div className="card card-mist">
-            <RoundTableSvg seats={ordered.map((s, i) => ({ id: `p${i}`, role: s.role, open: true, judgeName: null, rewardCents: cents[i] }))} rotation={0} lit={null} label="Preview of your table" centerTitle={d.name || 'Your table'} centerSub={money(pool)} moth={false} />
+            <RoundTableSvg seats={ordered.map((s, i) => ({ id: `p${i}`, role: s.role, name: s.label || undefined, open: true, judgeName: null, rewardCents: cents[i] }))} rotation={0} lit={null} label="Preview of your table" centerTitle={d.name || 'Your table'} centerSub={money(pool)} moth={false} />
           </div>
           <div className="card small">
             <div className="summary-row"><span>Budget for the team</span><b className="num">{money(pool)}</b></div>

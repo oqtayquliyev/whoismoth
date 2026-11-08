@@ -6,7 +6,7 @@ import { randomId } from './crypto.ts';
 import { notify } from './notify.ts';
 import { audit } from './audit.ts';
 import { hitRateLimit } from './ratelimit.ts';
-import { ROLES, isRole } from './roles.ts';
+import { ROLES, isRole, seatName } from './roles.ts';
 import { creditBalance } from './settlement.ts';
 import { balances } from './takes.ts';
 import { sendEmail } from './email.ts';
@@ -283,13 +283,13 @@ export async function inviteSaved(ownerId: string, reviewerId: string, seatId: s
   const saved = await db.get('SELECT 1 AS x FROM saved_reviewers WHERE owner_id = ? AND reviewer_id = ?', [ownerId, reviewerId]);
   if (!saved) return { ok: false, error: 'Save this reviewer first.' };
   const seat = await db.get<{ id: string; role: string; slug: string; name: string; status: string; owner_id: string; pstatus: string }>(
-    'SELECT s.id, s.role, p.slug, p.name, s.status, p.owner_id, p.status AS pstatus FROM seats s JOIN products p ON p.id = s.product_id WHERE s.id = ?',
+    'SELECT s.id, s.role, s.role_label, p.slug, p.name, s.status, p.owner_id, p.status AS pstatus FROM seats s JOIN products p ON p.id = s.product_id WHERE s.id = ?',
     [seatId],
   );
   if (!seat || seat.owner_id !== ownerId) return { ok: false, error: 'Not found.' };
   if (seat.status !== 'open' || seat.pstatus !== 'open') return { ok: false, error: 'That seat is not open.' };
   const owner = await db.get<{ name: string }>('SELECT name FROM users WHERE id = ?', [ownerId]);
-  const role = isRole(seat.role) ? ROLES[seat.role].name : 'reviewer';
+  const role = isRole(seat.role) ? seatName({ role: seat.role, role_label: (seat as { role_label?: string }).role_label }) : 'reviewer';
   const text = `${(owner?.name ?? 'A client').split(' ')[0]} invited you to the ${role.toLowerCase()} seat at ${seat.name}.`;
   await notify(reviewerId, text, `/p/${seat.slug}`, db);
   const u = await db.get<{ email: string; notify_email: number }>('SELECT email, notify_email FROM users WHERE id = ?', [reviewerId]);

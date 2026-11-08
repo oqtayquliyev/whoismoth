@@ -51,10 +51,10 @@ function SeatBrief({ seat, funded }: { seat: TableSeat; funded: boolean }) {
   return (
     <div className="row" style={{ ['--gap' as string]: '12px', alignItems: 'flex-start' }}>
       <span className="seat-badge" style={{ background: r.color }} aria-hidden="true">
-        {r.name[0]}
+        {(seat.name || r.name)[0]}
       </span>
       <div className="grow">
-        <p className="strong">{r.name} seat</p>
+        <p className="strong">{(seat.name || r.name)} seat</p>
         <p className="small muted">
           {r.asks} · about {r.minutes} min · {`${money(seat.rewardCents)}${funded ? '' : ' (after funding)'}`}
         </p>
@@ -84,7 +84,7 @@ export function HeroTable({ seats }: { seats: TableSeat[] }) {
         {landed !== null ? (
           <>
             It points at <b style={{ color: ROLES[seats[landed].role].color }}>{seats[landed].person}</b>, your{' '}
-            <b style={{ color: ROLES[seats[landed].role].color }}>{ROLES[seats[landed].role].name}</b>.{' '}
+            <b style={{ color: ROLES[seats[landed].role].color }}>{seats[landed].name || ROLES[seats[landed].role].name}</b>.{' '}
             <Link className="link" href="/spin">
               Spin for a real one
             </Link>

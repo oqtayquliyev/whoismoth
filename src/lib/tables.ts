@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { getDb, nowIso, type Db } from './db.ts';
 import { randomId } from './crypto.ts';
 import type { AppEnv } from './env.ts';
-import { ROLES, CATEGORIES, DEFAULT_MODE, STAGES, defaultEvidence, inWorkingOrder, isEvidence, isMode, isRole, type EvidenceKey, type ModeKey, type RoleKey } from './roles.ts';
+import { cleanRoleLabel, lensFor, ROLES, CATEGORIES, DEFAULT_MODE, STAGES, defaultEvidence, inWorkingOrder, isEvidence, isMode, isRole, type EvidenceKey, type ModeKey, type RoleKey } from './roles.ts';
 import { notify } from './notify.ts';
 import { audit } from './audit.ts';
 import { logEvent, resetSeatRecord, termsSnapshot, termsSummary } from './protocol.ts';
@@ -13,7 +13,8 @@ import { areLinked } from './antiabuse.ts';
 import { isHostVerified, proofHost } from './ownership.ts';
 import { linkProblem } from './links.ts';
 import { floorFor, dollars } from './pricing.ts';
-import { hasApproval, settleRequests } from './city/requests.ts';
+import { hasApproval, settleRequests } from './requests.ts';
+import { historyStart, historyEnd, cleanSeatPricing } from './workspace.ts';
 import { DEFAULT_MAX_SEATS, MIN_BUDGET_CENTS, MIN_SEATS, depositFor, splitBudget, balanceDue, type FeeTier, type PricingRules } from './budget.ts';
 import { getPricing } from './settings.ts';
 
@@ -58,7 +59,8 @@ export interface ProductRow {
   logo_id: string | null;
   brand_color: string;
   approve_seats: number;
-  room_limit: number;
+  company_name: string;
+  moth_seat_id: string | null;
   budget_cents: number;
   paid_cents: number;
   deposit_cents: number;
@@ -92,6 +94,9 @@ export interface SeatRow {
   hold_ms: number | null;
   first_seen_at: string | null;
   reward_pending: number;
+  role_label: string;
+  pricing: 'fixed' | 'hourly';
+  hourly_rate_cents: number | null;
 }
 
 export interface SeatView extends SeatRow {
@@ -110,6 +115,12 @@ export function effectiveStatus(seat: Pick<SeatRow, 'status' | 'hold_expires_at'
 export interface SeatInput {
   role: unknown;
   rewardCents: unknown;
+  /** Specialised title (from the role market or typed). Optional; the lens name is used without it. */
+  label?: unknown;
+  /** 'fixed' (default) or 'hourly'. Hourly seats are capped at hourlyRateCents × maxHours. */
+  pricing?: unknown;
+  hourlyRateCents?: unknown;
+  maxHours?: unknown;
   mode?: unknown;
   evidence?: unknown;
   criteria?: unknown;
@@ -165,8 +176,10 @@ export function feeFor(poolCents: number, e: AppEnv): number {
 
 export type CreateResult = { ok: true; id: string; slug: string; needsFunding: boolean } | { ok: false; error: string; field?: string };
 
+export type ValidSeat = { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string; label: string; pricing: 'fixed' | 'hourly'; hourlyRateCents: number | null };
+
 export function validateTable(input: TableInput, e: AppEnv, _paidAllowed = true, maxSeats = DEFAULT_MAX_SEATS, fees?: number | FeeTier[]):
-  | { ok: true; value: Omit<ProductRow, 'id' | 'slug' | 'owner_id' | 'status' | 'funded_at' | 'deadline_at' | 'report_token' | 'upvote_count' | 'created_at' | 'image_id' | 'extended_at' | 'settled_at' | 'logo_id' | 'brand_color' | 'approve_seats' | 'room_limit' | 'paid_cents' | 'deposit_cents' | 'is_test'> & { imageId: string | null } & { deadlineDays: number; seats: { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string }[] } }
+  | { ok: true; value: Omit<ProductRow, 'id' | 'slug' | 'owner_id' | 'status' | 'funded_at' | 'deadline_at' | 'report_token' | 'upvote_count' | 'created_at' | 'image_id' | 'extended_at' | 'settled_at' | 'logo_id' | 'brand_color' | 'approve_seats' | 'company_name' | 'moth_seat_id' | 'paid_cents' | 'deposit_cents' | 'is_test'> & { imageId: string | null } & { deadlineDays: number; seats: ValidSeat[] } }
   | { ok: false; error: string; field?: string } {
   const name = text(input.name, 1, 60);
   if (!name) return { ok: false, field: 'name', error: 'Give the product a name (up to 60 characters).' };
@@ -196,21 +209,25 @@ export function validateTable(input: TableInput, e: AppEnv, _paidAllowed = true,
   if (!Number.isInteger(deadlineDays) || deadlineDays < 3 || deadlineDays > 30) return { ok: false, field: 'deadlineDays', error: 'Pick a deadline between 3 and 30 days.' };
 
   if (!Array.isArray(input.seats) || input.seats.length < MIN_SEATS || input.seats.length > maxSeats) return { ok: false, field: 'seats', error: `A table has ${MIN_SEATS} to ${maxSeats} seats.` };
-  const seats: { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string }[] = [];
+  const seats: ValidSeat[] = [];
   for (const s of input.seats) {
-    if (!isRole(s.role)) return { ok: false, field: 'seats', error: 'Pick a role for every seat.' };
-    const r = Number(s.rewardCents ?? 0);
-    if (!Number.isInteger(r) || r < 0) return { ok: false, field: 'seats', error: 'Rewards must be whole cents.' };
+    const label = cleanRoleLabel(s.label);
+    if (label === null) return { ok: false, field: 'seats', error: 'Role names are up to 70 characters, without links.' };
+    const role = isRole(s.role) ? s.role : label ? lensFor(label) : null;
+    if (!role) return { ok: false, field: 'seats', error: 'Pick a role for every seat.' };
+    const price = cleanSeatPricing(s);
+    if (!price.ok) return { ok: false, field: 'seats', error: price.error };
+    const r = price.rewardCents;
     if (r < e.rewards.minCents || r > e.rewards.maxCents) {
       return { ok: false, field: 'seats', error: `Every seat is paid: between $${e.rewards.minCents / 100} and $${(e.rewards.maxCents / 100).toLocaleString('en-US')}.` };
     }
     const mode = s.mode === undefined || s.mode === '' ? DEFAULT_MODE : s.mode;
     if (!isMode(mode)) return { ok: false, field: 'seats', error: 'Pick a contribution mode for every seat.' };
-    const evidence = s.evidence === undefined || s.evidence === '' ? defaultEvidence(s.role) : s.evidence;
+    const evidence = s.evidence === undefined || s.evidence === '' ? defaultEvidence(role) : s.evidence;
     if (!isEvidence(evidence)) return { ok: false, field: 'seats', error: 'Pick an evidence requirement for every seat.' };
     const criteria = text(s.criteria, 0, 600);
     if (criteria === null) return { ok: false, field: 'seats', error: 'Acceptance criteria can be up to 600 characters per seat.' };
-    seats.push({ role: s.role, rewardCents: r, mode, evidence, criteria });
+    seats.push({ role, rewardCents: r, mode, evidence, criteria, label, pricing: price.pricing, hourlyRateCents: price.hourlyRateCents });
   }
   const ordered = inWorkingOrder(seats);
   seats.splice(0, seats.length, ...ordered);
@@ -286,9 +303,13 @@ async function createGate(db: Db, ownerId: string, t: Validated, e: AppEnv, now:
   for (const s of t.seats) {
     if (s.rewardCents <= 0) continue;
     if (cap !== null && s.rewardCents > cap) return { ok: false, field: 'seats', error: `At the ${trust.label} level a seat can pay up to ${dollars(cap)}. Higher prices unlock as you complete work on the platform.` };
+    if (s.pricing === 'hourly') {
+      if (e.rewards.minHourlyCents > 0 && (s.hourlyRateCents ?? 0) < e.rewards.minHourlyCents) return { ok: false, field: 'seats', error: `Hourly seats pay at least ${dollars(e.rewards.minHourlyCents)} an hour.` };
+      continue;
+    }
     const floor = floorFor(s.role, e.rewards.minHourlyCents);
     if (e.rewards.minHourlyCents > 0 && s.rewardCents < floor) {
-      return { ok: false, field: 'seats', error: `A ${ROLES[s.role].name} seat takes about ${ROLES[s.role].minutes} minutes, so it has to pay at least ${dollars(floor)} to be fair. Raise the price.` };
+      return { ok: false, field: 'seats', error: `A ${s.label || ROLES[s.role].name} seat takes about ${ROLES[s.role].minutes} minutes, so it has to pay at least ${dollars(floor)} to be fair. Raise the price.` };
     }
   }
   if (t.seats.some((s) => s.role === 'breaker')) {
@@ -351,8 +372,10 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
       ],
     );
     if (t.imageId) await db.run('UPDATE uploads SET attached = 1 WHERE id = ?', [t.imageId]);
+    // The company shown on the table page starts as the client's company from their profile.
+    await db.run("UPDATE products SET company_name = COALESCE((SELECT company FROM users WHERE id = ?), '') WHERE id = ?", [ownerId, id]);
     for (let i = 0; i < t.seats.length; i++) {
-      await db.run("INSERT INTO seats (id, product_id, position, role, reward_cents, status, mode, evidence_req, criteria) VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?)", [
+      await db.run("INSERT INTO seats (id, product_id, position, role, reward_cents, status, mode, evidence_req, criteria, role_label, pricing, hourly_rate_cents) VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)", [
         randomId(),
         id,
         i,
@@ -361,6 +384,9 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
         t.seats[i].mode,
         t.seats[i].evidence,
         t.seats[i].criteria,
+        t.seats[i].label,
+        t.seats[i].pricing,
+        t.seats[i].hourlyRateCents,
       ]);
     }
     await audit('table.created', ownerId, { productId: id, poolCents: t.reward_pool_cents, budgetCents: t.budget_cents, depositCents: deposit }, db);
@@ -566,17 +592,21 @@ export async function claimSeat(userId: string, seatId: string, viaSpin: boolean
     if (Number(holding?.n ?? 0) >= trust.limits.maxHolds) return { ok: false as const, error: 'hold_limit' as const };
     if (seat.reward_cents > BADGE_REQUIRED_ABOVE_CENTS && !(await hasRoleBadge(userId, seat.role, db))) return { ok: false as const, error: 'badge_required' as const };
     if (seat.role === 'breaker' && !(await isHostVerified(p.owner_id, proofHost(p.url)))) return { ok: false as const, error: 'ownership_unverified' as const };
-    if (p.work_order === 'sequential') {
+    if (p.work_order === 'sequential' && p.moth_seat_id !== seat.id) {
       const before = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM seats WHERE product_id = ? AND position < ? AND skipped_at IS NULL AND status <> 'approved'", [p.id, seat.position]);
       if (Number(before?.n ?? 0) > 0) return { ok: false as const, error: 'wait_turn' as const };
     }
     if (mine) {
       // The viewer's own lapsed hold elsewhere at this table: release it first.
       await recordLapse(db, userId, mine.id, now);
+      await historyEnd(db, mine.id, userId, 'lapsed', now);
       await db.run("UPDATE seats SET status = 'open', judge_id = NULL, via_spin = 0, claimed_at = NULL, hold_expires_at = NULL, terms_accepted_at = NULL, terms_snapshot = '' WHERE id = ?", [mine.id]);
       await db.run('DELETE FROM takes WHERE seat_id = ?', [mine.id]);
     }
-    if (seat.status === 'taken' && seat.judge_id && seat.hold_expires_at && seat.hold_expires_at <= nowIso(now)) await recordLapse(db, seat.judge_id, seat.id, now);
+    if (seat.status === 'taken' && seat.judge_id && seat.hold_expires_at && seat.hold_expires_at <= nowIso(now)) {
+      await recordLapse(db, seat.judge_id, seat.id, now);
+      await historyEnd(db, seat.id, seat.judge_id, 'lapsed', now);
+    }
     const lapses = await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM hold_lapses WHERE user_id = ? AND created_at >= ?', [userId, nowIso(new Date(now.getTime() - 30 * 86_400_000))]);
     const holdLen = holdMsFor(Number(lapses?.n ?? 0));
     const holdEnds = new Date(Math.min(now.getTime() + holdLen, new Date(p.deadline_at).getTime()));
@@ -596,6 +626,7 @@ export async function claimSeat(userId: string, seatId: string, viaSpin: boolean
     await logEvent(db, seatId, 'claimed', viaSpin ? 'Taken by spinning the bottle' : 'Chosen by the reviewer', userId, now);
     await logEvent(db, seatId, 'terms_accepted', termsSummary(seat, p), userId, now);
     await settleRequests(seatId, userId, now, db);
+    await historyStart(db, seatId, p.id, userId, now);
     await notify(p.owner_id, `Someone pulled up a chair at ${p.name}.`, `/p/${p.slug}`, db);
     return { ok: true as const, seatId };
   });
@@ -610,6 +641,7 @@ export async function leaveSeat(userId: string, seatId: string): Promise<boolean
     if (n) {
       await db.run('DELETE FROM takes WHERE seat_id = ?', [seatId]);
       await resetSeatRecord(db, seatId);
+      await historyEnd(db, seatId, userId, 'left');
     }
     return n > 0;
   });
@@ -668,7 +700,7 @@ export async function duplicateInput(ownerId: string, productId: string): Promis
     visibility: p.visibility,
     anonymous: p.anonymous,
     workOrder: p.work_order,
-    seats: seats.map((s) => ({ role: s.role, rewardCents: s.reward_cents, mode: s.mode, evidence: s.evidence_req, criteria: s.criteria })),
+    seats: seats.map((s) => ({ role: s.role, label: s.role_label, rewardCents: s.reward_cents, mode: s.mode, evidence: s.evidence_req, criteria: s.criteria })),
   };
 }
 

@@ -6,7 +6,10 @@ import { takesForProduct, MAX_REVISIONS } from '@/lib/takes.ts';
 import { followupsForProduct } from '@/lib/protocol.ts';
 import { currentUser, isAdmin } from '@/lib/session.ts';
 import { getDb } from '@/lib/db.ts';
-import { ROLES, ROLE_ORDER, STAGES, money } from '@/lib/roles.ts';
+import { ROLES, ROLE_ORDER, STAGES, money, seatName } from '@/lib/roles.ts';
+import { boardFor, companySlug } from '@/lib/workspace.ts';
+import { CompanyLogo } from '@/components/CompanyLogo.tsx';
+import { CompanyNameForm } from '@/components/CompanyNameForm.tsx';
 import { env } from '@/lib/env.ts';
 import { getPricing, paymentsReady } from '@/lib/settings.ts';
 import { checkoutFor, feesFor } from '@/lib/budget.ts';
@@ -29,10 +32,10 @@ import { proofHost, proofInstructions } from '@/lib/ownership.ts';
 import { autoApproveAt } from '@/lib/takes.ts';
 import { BADGE_REQUIRED_ABOVE_CENTS } from '@/lib/trust.ts';
 import { listTasks, maskTask } from '@/lib/tasks.ts';
-import { requestsFor } from '@/lib/city/requests.ts';
+import { requestsFor } from '@/lib/requests.ts';
 import { TaskBoard } from '@/components/TaskBoard.tsx';
 import { BrandPanel, RequestRow, AskSeats } from '@/components/BrandPanel.tsx';
-import { Avatar, IconCity, IconExternal, RewardPill, RoleBadge, SeatStatusPill, Tile, shortDate, timeLeft } from '@/components/ui.tsx';
+import { Avatar, IconExternal, RewardPill, RoleBadge, SeatStatusPill, Tile, shortDate, timeLeft } from '@/components/ui.tsx';
 
 export const dynamic = 'force-dynamic';
 
@@ -110,6 +113,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   const tableSeats = seats.map((s) => ({
     id: s.id,
     role: s.role,
+    name: seatName(s),
     open: s.status === 'open',
     judgeName: s.judge_name,
     rewardCents: s.reward_cents,
@@ -123,7 +127,9 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     const m = maskTask(t, isOwner || admin || (t.seat_id !== null && t.seat_id === mySeatId));
     return { id: m.id, title: m.title, details: m.details, due: m.due_at, cents: m.reward_cents, status: m.status, seatId: m.seat_id };
   });
-  const boardSeats = seats.map((s) => ({ id: s.id, role: s.role, who: s.judge_name }));
+  const boardSeats = seats.map((s) => ({ id: s.id, role: s.role, who: s.judge_name, name: seatName(s) }));
+  const board = await boardFor(p.id, { hideNames: Boolean(p.anonymous) && !isOwner && !admin });
+  const company = (p.company_name ?? '').trim();
   const reqs = await requestsFor(p.id, user?.id ?? null, admin);
   const seatReqState = new Map((reqs?.mine ?? []).filter((r) => r.status === 'pending' || r.status === 'approved').map((r) => [r.seatId, r.status]));
   const toDecide = seats.filter((s) => s.status === 'submitted').length;
@@ -159,8 +165,13 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
       {sequential ? <p className="notice small" style={{ marginBottom: 20 }}>This table works in order: each role starts after the one before it is approved, and reads their summary first.</p> : null}
 
       <header className="row row-wrap pg-head" style={{ ['--gap' as string]: '20px', alignItems: 'flex-start', marginBottom: 36 }}>
-        <Tile name={p.name} seed={p.id} large />
+        {p.logo_id || company ? <CompanyLogo logoId={p.logo_id} name={company || p.name} color={p.brand_color} size={72} /> : <Tile name={p.name} seed={p.id} large />}
         <div className="grow" style={{ minWidth: 240 }}>
+          {company ? (
+            <Link className="label small link" href={`/c/${companySlug(company)}`}>
+              {company}
+            </Link>
+          ) : null}
           <h1 className="h2 pg-title">
             {p.name}
           </h1>
@@ -179,13 +190,16 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
           </div>
         </div>
         <div className="row" style={{ ['--gap' as string]: '10px', flexWrap: 'wrap' }}>
+          <Link className="btn btn-ember" href={`/p/${p.slug}/workspace`}>
+            {isOwner || mySeat ? 'Open workspace' : 'See the board'}
+          </Link>
           {isOwner || mySeat ? (
             <>
-              <Link className="btn btn-city" href={`/city?store=${encodeURIComponent(p.slug)}&chat=1`}>
-                💬 Chat with the team
+              <Link className="btn" href={`/p/${p.slug}/workspace#chat`}>
+                Table chat
               </Link>
-              <Link className="btn btn-city" href={`/city?store=${encodeURIComponent(p.slug)}&meet=1`}>
-                🎥 Team meeting
+              <Link className="btn" href={`/p/${p.slug}/workspace#meetings`}>
+                Meetings
               </Link>
             </>
           ) : null}
@@ -194,9 +208,6 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
               Visit <IconExternal />
             </a>
           ) : null}
-          <Link className="btn btn-city" href={`/city?store=${encodeURIComponent(p.slug)}`}>
-            <IconCity size={18} /> Open in 3D
-          </Link>
           <UpvoteButton productId={p.id} count={p.upvote_count} on={upvoted} back={back} large />
         </div>
       </header>
@@ -213,16 +224,12 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             {p.approve_seats && !isOwner && p.status === 'open' && !mySeat ? (
               <div className="card card-mist stack" style={{ ['--gap' as string]: '10px', marginBottom: 14 }}>
                 <p className="small">
-                  <b>This client approves who sits.</b> Ask for a seat first. When the client says yes you can take it here. You can also ask in the{' '}
-                  <Link className="link" href={`/city?store=${encodeURIComponent(p.slug)}`}>
-                    3D city
-                  </Link>
-                  .
+                  <b>This client approves who sits.</b> Ask for a seat first. When the client says yes you can take it here.
                 </p>
                 <AskSeats
                   signedIn={Boolean(user)}
                   loginHref={`/login?next=${encodeURIComponent(back)}`}
-                  seats={seats.filter((x) => x.status === 'open').map((x) => ({ id: x.id, name: ROLES[x.role].name, cents: x.reward_cents, status: (seatReqState.get(x.id) as 'pending' | 'approved' | undefined) ?? 'none' }))}
+                  seats={seats.filter((x) => x.status === 'open').map((x) => ({ id: x.id, name: seatName(x), cents: x.reward_cents, status: (seatReqState.get(x.id) as 'pending' | 'approved' | undefined) ?? 'none' }))}
                 />
               </div>
             ) : null}
@@ -250,7 +257,11 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                       {s.judge_name ?? 'Open seat'}
                       {s.judge_handle && s.judge_id && judgeInfo.get(s.judge_id)?.linkedin_url ? <LinkedInBadge url={judgeInfo.get(s.judge_id)!.linkedin_url} size={14} /> : null}
                     </b>
-                    <span>{s.judge_handle && s.judge_id && judgeInfo.get(s.judge_id)?.headline ? judgeInfo.get(s.judge_id)!.headline : `${ROLES[s.role].name} · ${ROLE_ORDER[s.role].step}`}</span>
+                    <span>
+                      {seatName(s)}
+                      {board?.mothSeatId === s.id ? ' · working now (moth)' : ''}
+                      {s.judge_handle && s.judge_id && judgeInfo.get(s.judge_id)?.headline ? ` · ${judgeInfo.get(s.judge_id)!.headline}` : ` · ${ROLE_ORDER[s.role].step}`}
+                    </span>
                   </div>
                   <span className="pp-price num">{money(s.reward_cents)}</span>
                 </div>
@@ -258,6 +269,33 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             </div>
             {p.anonymous && !isOwner && !admin ? <p className="tiny muted" style={{ marginTop: 10 }}>The creator chose to keep participant names private.</p> : null}
           </section>
+
+          {board ? (
+            <section aria-labelledby="board-title">
+              <div className="row spread" style={{ marginBottom: 10 }}>
+                <h2 id="board-title" className="h2">
+                  Board
+                </h2>
+                <Link className="link small strong" href={`/p/${p.slug}/workspace`}>
+                  Open the full board →
+                </Link>
+              </div>
+              <p className="muted small" style={{ marginBottom: 10 }}>
+                {board.mothName ? `${board.mothName} is the moth: working on the project now.` : sequential ? 'Seats start in order. Nobody is working right now.' : 'Everyone seated works at the same time.'}
+              </p>
+              <ol className="stack" style={{ ['--gap' as string]: '6px', paddingLeft: 20, margin: 0 }}>
+                {board.seats.map((b) => (
+                  <li key={b.id} className="small">
+                    <b>{b.name}</b>
+                    {b.isMoth ? <span className="pill pill-ember" style={{ marginLeft: 6 }}>moth</span> : null}
+                    {' · '}
+                    {b.current ? `${b.current.name} ${b.current.outcome === 'active' ? 'on the task' : b.current.outcome === 'approved' ? 'finished' : 'ended'}` : 'open'}
+                    {b.previous.length ? ` · before: ${b.previous.map((h) => `${h.name} (${h.outcome === 'removed' ? 'replaced' : h.outcome})`).join(', ')}` : ''}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
 
           {isOwner || tasks.length ? (
             <section id="tasks" aria-labelledby="tasks-title" style={{ scrollMarginTop: 80 }}>
@@ -345,6 +383,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
           {isOwner ? (
             <div className="card stack" style={{ ['--gap' as string]: '12px' }}>
               <h2 className="h3">Your table</h2>
+              <CompanyNameForm productId={p.id} current={company} />
               {p.status !== 'hidden' ? (
                 <FundingPanel
                   f={{
@@ -420,10 +459,10 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                     const t = invites.get(s.id);
                     return (
                       <div key={s.id} className="inv-row">
-                        <span className="small strong">{ROLES[s.role].name}</span>
+                        <span className="small strong">{seatName(s)}</span>
                         {t ? (
                           <>
-                            <input className="input small" readOnly value={`${e.appUrl}/i/${t}`} aria-label={`Invite link for ${ROLES[s.role].name}`} />
+                            <input className="input small" readOnly value={`${e.appUrl}/i/${t}`} aria-label={`Invite link for ${seatName(s)}`} />
                             <form action={revokeInviteAction}>
                               <input type="hidden" name="seatId" value={s.id} />
                               <input type="hidden" name="back" value={back} />
@@ -503,7 +542,7 @@ function SeatCard({ seat, funded, take, followup, ownerView, canDecide, canPass,
       <div className="seat-head">
         <RoleBadge role={seat.role} />
         <div className="grow">
-          <p className="seat-name">{r.name}</p>
+          <p className="seat-name">{seatName(seat)}</p>
           <p className="tiny muted">{seat.judge_name ? `${seat.judge_name}${mine ? ' (you)' : ''}` : 'Nobody yet'}</p>
         </div>
         {seat.is_top ? <span className="pill pill-dark">Got the bottle</span> : null}

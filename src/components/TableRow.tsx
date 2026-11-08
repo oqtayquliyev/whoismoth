@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { TableCard } from '@/lib/tables.ts';
-import { ROLES, money } from '@/lib/roles.ts';
+import { ROLES, money, seatName } from '@/lib/roles.ts';
 import { upvoteAction } from '@/app/actions/tables.ts';
 import { IconChair, IconUp, timeLeft } from './ui.tsx';
 import { MiniTable } from './MiniTable.tsx';
@@ -40,7 +40,7 @@ export function TableRow({ card, rank, upvoted, back }: { card: TableCard; rank?
           {card.seats.map((s) => (
             <li key={s.id} className={s.status === 'open' ? 'open' : 'taken'} style={{ ['--c' as string]: ROLES[s.role].color }}>
               <RoleIcon role={s.role} size={14} />
-              <span>{ROLES[s.role].name}</span>
+              <span>{seatName(s)}</span>
               <b>{money(s.reward_cents)}</b>
               {s.status === 'open' ? <i>open</i> : <i aria-label="taken">✓</i>}
             </li>

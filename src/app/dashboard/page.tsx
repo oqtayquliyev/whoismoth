@@ -5,7 +5,7 @@ import { getMode } from '@/lib/mode.ts';
 import { setModeAction } from '@/app/actions/account.ts';
 import { listTables } from '@/lib/tables.ts';
 import { seatsOf } from '@/lib/users.ts';
-import { ROLES, money } from '@/lib/roles.ts';
+import { ROLES, money, seatName } from '@/lib/roles.ts';
 import { SeatBar, SeatStatusPill, Tile, RoleBadge, timeLeft, shortDate } from '@/components/ui.tsx';
 import type { SeatStatus } from '@/lib/tables.ts';
 import { effectiveStatus } from '@/lib/tables.ts';
@@ -134,7 +134,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 <div style={{ minWidth: 0 }}>
                   <p className="trow-title">{s.product_name}</p>
                   <p className="small muted">
-                    {ROLES[s.role].name} · {s.status === 'taken' && s.hold_expires_at ? timeLeft(s.hold_expires_at) : `since ${shortDate(s.claimed_at)}`}
+                    {seatName(s)} · {s.status === 'taken' && s.hold_expires_at ? timeLeft(s.hold_expires_at) : `since ${shortDate(s.claimed_at)}`}
                     {s.reward_cents ? ` · ${money(s.reward_cents)}` : ''}
                     {s.is_top ? ' · got the bottle' : ''}
                   </p>

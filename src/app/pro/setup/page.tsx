@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireUser, safeNext } from '@/lib/session.ts';
 import { getProfile } from '@/lib/users.ts';
+import { specializationTitles } from '@/lib/humanJobs.ts';
+import { SpecializationsInput } from '@/components/SpecializationsInput.tsx';
 import { proGaps, LANGUAGES } from '@/lib/pros.ts';
 import { COUNTRIES } from '@/lib/countries.ts';
 import { ROLES, ROLE_KEYS } from '@/lib/roles.ts';
@@ -78,9 +80,18 @@ export default async function ProSetup({ searchParams }: { searchParams: Promise
             <input className="input" name="years" type="number" min={0} max={60} defaultValue={p.years_experience ?? ''} required />
           </label>
           <label className="field" style={{ width: 170 }}>
-            <span className="label">Usual seat price ($)</span>
+            <span className="label">Hourly rate ($/h)</span>
+            <input className="input" name="hourly" inputMode="decimal" defaultValue={p.hourly_rate_cents ? String(p.hourly_rate_cents / 100) : ''} placeholder="e.g. 45" />
+          </label>
+          <label className="field" style={{ width: 170 }}>
+            <span className="label">Usual fixed price ($)</span>
             <input className="input" name="rate" inputMode="decimal" defaultValue={p.rate_cents ? String(p.rate_cents / 100) : ''} placeholder="Optional" />
           </label>
+        </div>
+        <div className="field" style={{ marginTop: 16 }}>
+          <span className="label">Your specialisations</span>
+          <SpecializationsInput name="specializations" initial={p.specializations} specs={specializationTitles().map((x) => x.title)} />
+          <span className="hint">Pick titles from the role market so clients find you, or type your own. Up to 12.</span>
         </div>
         <fieldset className="field" style={{ border: 0, padding: 0, margin: '16px 0 0' }}>
           <legend className="label">Languages you work in</legend>

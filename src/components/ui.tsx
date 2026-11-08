@@ -136,12 +136,6 @@ export const IconSearch = ({ size = 16 }: IconProps) => (
     <path d="m20 20-4.2-4.2" />
   </svg>
 );
-export const IconCity = ({ size = 18 }: IconProps) => (
-  <svg {...base(size)}>
-    <path d="M3 21V10l5-3v14M8 21V4l7 3v14M15 21v-9l6 2.5V21M2 21h20" />
-    <path d="M11 9.5v.01M11 13v.01M11 16.5v.01M5.5 13v.01M5.5 16.5v.01M18 16v.01" />
-  </svg>
-);
 export const IconBell = ({ size = 20 }: IconProps) => (
   <svg {...base(size)}>
     <path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0" />

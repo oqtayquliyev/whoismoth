@@ -78,6 +78,21 @@ export interface ProInput {
   bio?: unknown;
   portfolioUrl?: unknown;
   available?: unknown;
+  /** Hourly rate in dollars (string from the form). */
+  hourly?: unknown;
+  /** Specialisations: titles from the role market or typed, one per line or comma separated. */
+  specializations?: unknown;
+}
+
+/** Cleans a list of specialisation titles (role market or typed). */
+export function cleanSpecializations(raw: unknown): string[] | null {
+  const list = (Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[\n,]/) : []).map((x) => String(x).replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const out: string[] = [];
+  for (const t of list) {
+    if (t.length > 70 || /[<>{}]|https?:|www\./i.test(t)) return null;
+    if (!out.some((o) => o.toLowerCase() === t.toLowerCase())) out.push(t);
+  }
+  return out.slice(0, 12);
 }
 
 export async function saveProProfile(userId: string, input: ProInput): Promise<{ ok: true } | { ok: false; error: string; field?: string }> {
@@ -94,11 +109,16 @@ export async function saveProProfile(userId: string, input: ProInput): Promise<{
   const rawRate = typeof input.rate === 'string' ? input.rate.trim() : '';
   const rate = rawRate ? Math.round(Number(rawRate) * 100) : null;
   if (rate !== null && (!Number.isFinite(rate) || rate < 300 || rate > 10_000_000)) return { ok: false, field: 'rate', error: 'Your usual seat price is $3 or more (or leave it empty).' };
+  const rawHourly = typeof input.hourly === 'string' ? input.hourly.trim() : '';
+  const hourly = rawHourly ? Math.round(Number(rawHourly) * 100) : null;
+  if (hourly !== null && (!Number.isFinite(hourly) || hourly < 500 || hourly > 100_000)) return { ok: false, field: 'hourly', error: 'Your hourly rate is between $5 and $1,000 (or leave it empty).' };
+  const specs = cleanSpecializations(input.specializations ?? '');
+  if (specs === null) return { ok: false, field: 'specializations', error: 'Specialisations are up to 70 characters each, without links.' };
   const roles = [...new Set(input.roles.filter(isRole))].slice(0, MAX_PRO_ROLES);
-  if (!roles.length) return { ok: false, field: 'roles', error: 'Pick at least one role.' };
+  if (!roles.length && !specs.length) return { ok: false, field: 'roles', error: 'Pick at least one role or add a specialisation.' };
   const db = await getDb();
-  const sets = ['account_type = ?', 'headline = ?', 'linkedin_url = ?', 'country = ?', 'years_experience = ?', 'languages = ?', 'rate_cents = ?', 'skills = ?'];
-  const vals: unknown[] = ['pro', headline, li, country, years, languages.join(','), rate, roles.join(',')];
+  const sets = ['account_type = ?', 'headline = ?', 'linkedin_url = ?', 'country = ?', 'years_experience = ?', 'languages = ?', 'rate_cents = ?', 'skills = ?', 'hourly_rate_cents = ?', 'specializations = ?'];
+  const vals: unknown[] = ['pro', headline, li, country, years, languages.join(','), rate, roles.join(','), hourly, specs.join('\n')];
   if (input.bio !== undefined) {
     sets.push('bio = ?');
     vals.push(typeof input.bio === 'string' ? input.bio.trim().slice(0, 1200) : '');
@@ -138,6 +158,8 @@ export interface ProCard {
   years_experience: number | null;
   languages: string[];
   rate_cents: number | null;
+  hourly_rate_cents: number | null;
+  specializations: string[];
   available: number;
   skills: RoleKey[];
   identity_verified: boolean;
@@ -152,11 +174,15 @@ export interface ProCard {
 
 export type ProSort = 'best' | 'earned' | 'new' | 'rate_low';
 
-export async function listPros(opts: { q?: string; role?: RoleKey; country?: string; sort?: ProSort; limit?: number; includeTest?: boolean } = {}): Promise<ProCard[]> {
+export async function listPros(opts: { q?: string; role?: RoleKey; spec?: string; country?: string; sort?: ProSort; limit?: number; includeTest?: boolean } = {}): Promise<ProCard[]> {
   const db = await getDb();
   const where = ["u.banned_at IS NULL", 'u.deleted_at IS NULL', "(u.account_type = 'pro' OR u.skills <> '')", "u.linkedin_url <> ''"];
   const params: unknown[] = [];
   if (!opts.includeTest) where.push('u.is_test = 0');
+  if (opts.spec) {
+    where.push('LOWER(u.specializations) LIKE ?');
+    params.push(`%${opts.spec.toLowerCase().replace(/[%_]/g, '')}%`);
+  }
   if (opts.role) {
     where.push("(',' || u.skills || ',') LIKE ?");
     params.push(`%,${opts.role},%`);
@@ -167,14 +193,14 @@ export async function listPros(opts: { q?: string; role?: RoleKey; country?: str
   }
   if (opts.q) {
     const like = `%${opts.q.toLowerCase().replace(/[%_]/g, '')}%`;
-    where.push('(LOWER(u.name) LIKE ? OR LOWER(u.headline) LIKE ? OR LOWER(u.bio) LIKE ? OR LOWER(u.skills) LIKE ?)');
-    params.push(like, like, like, like);
+    where.push('(LOWER(u.name) LIKE ? OR LOWER(u.headline) LIKE ? OR LOWER(u.bio) LIKE ? OR LOWER(u.skills) LIKE ? OR LOWER(u.specializations) LIKE ?)');
+    params.push(like, like, like, like, like);
   }
   const rows = await db.all<{
-    id: string; name: string; handle: string; headline: string; linkedin_url: string; country: string | null; years_experience: number | null; languages: string; rate_cents: number | null;
+    id: string; name: string; handle: string; headline: string; linkedin_url: string; country: string | null; years_experience: number | null; languages: string; rate_cents: number | null; hourly_rate_cents: number | null; specializations: string;
     available: number; skills: string; identity_verified_at: string | null; created_at: string; approved: number; decided: number; earned: number; q: number | null;
   }>(
-    `SELECT u.id, u.name, u.handle, u.headline, u.linkedin_url, u.country, u.years_experience, u.languages, u.rate_cents, u.available, u.skills, u.identity_verified_at, u.created_at,
+    `SELECT u.id, u.name, u.handle, u.headline, u.linkedin_url, u.country, u.years_experience, u.languages, u.rate_cents, u.hourly_rate_cents, u.specializations, u.available, u.skills, u.identity_verified_at, u.created_at,
        (SELECT COUNT(*) FROM seats s WHERE s.judge_id = u.id AND s.status = 'approved') AS approved,
        (SELECT COUNT(*) FROM seats s WHERE s.judge_id = u.id AND s.status IN ('approved','rejected')) AS decided,
        (SELECT COALESCE(SUM(l.amount_cents), 0) FROM ledger_entries l WHERE l.user_id = u.id AND l.kind IN ('reward','reversal')) AS earned,
@@ -198,6 +224,8 @@ export async function listPros(opts: { q?: string; role?: RoleKey; country?: str
       years_experience: r.years_experience === null ? null : Number(r.years_experience),
       languages: (r.languages || '').split(',').filter(Boolean),
       rate_cents: r.rate_cents === null ? null : Number(r.rate_cents),
+      hourly_rate_cents: r.hourly_rate_cents === null || r.hourly_rate_cents === undefined ? null : Number(r.hourly_rate_cents),
+      specializations: (r.specializations ?? '').split('\n').filter(Boolean),
       available: Number(r.available),
       skills: r.skills.split(',').filter(isRole),
       identity_verified: Boolean(r.identity_verified_at),

@@ -14,6 +14,8 @@ export interface TableSeat {
   open: boolean;
   judgeName: string | null;
   rewardCents: number;
+  /** Specialised title shown instead of the lens name. */
+  name?: string;
   mine?: boolean;
   top?: boolean;
   /** Name of the person sitting here; shown as a portrait card when the table uses portraits. */
@@ -178,7 +180,7 @@ export function RoundTableSvg({
               onKeyDown={can ? (ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), onSeat!(i)) : undefined}
               tabIndex={can ? 0 : undefined}
               role={can ? 'button' : undefined}
-              aria-label={`${role.name} seat, ${s.open ? 'open' : `taken by ${s.judgeName ?? 'someone'}`}${s.rewardCents ? `, ${money(s.rewardCents)}` : ''}`}
+              aria-label={`${(s.name || role.name)} seat, ${s.open ? 'open' : `taken by ${s.judgeName ?? 'someone'}`}${s.rewardCents ? `, ${money(s.rewardCents)}` : ''}`}
             >
               {isLit ? <circle cx={x} cy={y} r={half + 12} fill={role.color} opacity=".14" /> : null}
               {portraits && s.person ? (
@@ -223,7 +225,7 @@ export function RoundTableSvg({
                 </g>
               ) : null}
               <text className="rt-label" x={x} y={y < C - 100 ? y - half - 26 : y + half + 19} textAnchor="middle" fill="#1b1a21">
-                {role.name}
+                {(s.name || role.name)}
               </text>
               <text className="rt-sub" x={x} y={y < C - 100 ? y - half - 10 : y + half + 35} textAnchor="middle" fill={s.mine ? '#e0430b' : '#737785'}>
                 {s.mine ? 'Your seat' : portraits && s.person ? `${s.person.split(' ')[0]}${s.rewardCents ? ` · ${money(s.rewardCents)}` : ''}` : s.open ? (s.rewardCents ? `${money(s.rewardCents)} · open` : 'Open') : (s.judgeName ?? 'Taken').split(' ')[0]}

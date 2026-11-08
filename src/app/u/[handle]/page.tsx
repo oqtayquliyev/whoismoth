@@ -119,8 +119,21 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
               <h2 className="h2" style={{ fontSize: '1.4rem' }}>
                 {p.headline || 'Professional'}
               </h2>
-              <b className="pro-rate">{p.rate_cents ? `${usd(p.rate_cents)} / seat` : ''}</b>
+              <b className="pro-rate">
+                {p.hourly_rate_cents ? `${usd(p.hourly_rate_cents)} / hour` : ''}
+                {p.hourly_rate_cents && p.rate_cents ? ' · ' : ''}
+                {p.rate_cents ? `from ${usd(p.rate_cents)} fixed` : ''}
+              </b>
             </div>
+            {p.specializations.length ? (
+              <ul className="pro-roles" aria-label="Specialisations">
+                {p.specializations.map((t) => (
+                  <li key={t} className="pro-spec">
+                    <a href={`/human-jobs?q=${encodeURIComponent(t)}`}>{t}</a>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {p.bio ? (
               <p className="pre" style={{ color: 'var(--ink-2)' }}>
                 {p.bio}

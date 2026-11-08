@@ -3,8 +3,9 @@
 //   open → taken → submitted → approved | revision → submitted … | rejected → (appeal) → approved | rejected
 // Money only moves on approval, and only for funded tables.
 import { getDb, nowIso, type Db } from './db.ts';
+import { billedCents, historyEnd, settleTimeOnApproval } from './workspace.ts';
 import { randomId, sha256 } from './crypto.ts';
-import { ROLES, XP, type RoleKey } from './roles.ts';
+import { ROLES, XP, type RoleKey, seatName } from './roles.ts';
 import { notify } from './notify.ts';
 import { audit } from './audit.ts';
 import { cleanUrl, getProduct, AUTO_APPROVE_MS, AUTO_APPROVE_EXT_MS, type SeatRow } from './tables.ts';
@@ -170,7 +171,7 @@ export async function saveTake(userId: string, seatId: string, input: TakeInput,
         await queueFollowup(db, seat, t.fixes, now);
       }
       await db.run("UPDATE seats SET status = 'submitted', submitted_at = ?, hold_expires_at = NULL WHERE id = ?", [nowIso(now), seatId]);
-      await notify(p.owner_id, `A ${ROLES[seat.role].name.toLowerCase()} take on ${p.name} is ready for you.`, `/p/${p.slug}#seat-${seat.position}`, db);
+      await notify(p.owner_id, `A ${seatName(seat).toLowerCase()} take on ${p.name} is ready for you.`, `/p/${p.slug}#seat-${seat.position}`, db);
     }
     return { ok: true as const, submitted: submit, flags };
   });
@@ -226,7 +227,7 @@ async function creditReward(db: Db, seat: SeatRow, p: { name: string; owner_id: 
   const { getPricing } = await import('./settings.ts');
   const feePct = feesFor(Number(p.reward_pool_cents), (await getPricing(undefined, db)).feeTiers).proPct;
   const net = proNet(pay, feePct);
-  const memo = `${ROLES[seat.role].name} seat · ${p.name}${percent < 100 ? ` (${percent}% by mediation)` : ''}${feePct ? ` · ${(pay / 100).toFixed(2)} minus ${feePct}% WhoIsMoth fee` : ''}`;
+  const memo = `${seatName(seat)} seat · ${p.name}${percent < 100 ? ` (${percent}% by mediation)` : ''}${feePct ? ` · ${(pay / 100).toFixed(2)} minus ${feePct}% WhoIsMoth fee` : ''}`;
   await db.run(
     `INSERT INTO ledger_entries (id, user_id, kind, amount_cents, seat_id, memo, created_at, available_at) VALUES (?, ?, 'reward', ?, ?, ?, ?, ?)
      ON CONFLICT (seat_id, kind) DO NOTHING`,
@@ -259,7 +260,11 @@ export async function approveSeat(db: Db, seat: SeatRow, actorId: string | null,
   const xp = await xpForApproval(db, seat, p.owner_id, now);
   if (xp > 0) await awardXp(db, seat.judge_id, seat.role, 'approved', xp, seat.id, now);
   if (seat.via_spin && xp > 0) await awardXp(db, seat.judge_id, seat.role, 'spin', XP.spinBonus, seat.id, now);
-  const pay = Math.round((seat.reward_cents * Math.min(100, Math.max(0, percent))) / 100);
+  // Hourly seats pay the time logged at the seat's rate, capped at the seat budget; fixed seats pay the price.
+  const due = await billedCents(db, seat);
+  const pay = Math.round((due * Math.min(100, Math.max(0, percent))) / 100);
+  await settleTimeOnApproval(db, seat.id, now);
+  await historyEnd(db, seat.id, seat.judge_id, 'approved', now);
   let clearsOn: string | null = null;
   let pending = false;
   if (pay > 0 && p.funded_at) {
@@ -279,7 +284,7 @@ export async function approveSeat(db: Db, seat: SeatRow, actorId: string | null,
     await db.run(
       `INSERT INTO credit_entries (id, user_id, amount_cents, kind, product_id, seat_id, memo, created_at) VALUES (?, ?, ?, 'partial', ?, ?, ?, ?)
        ON CONFLICT (kind, seat_id) DO NOTHING`,
-      [randomId(), p.owner_id, seat.reward_cents - pay, p.id, seat.id, `Part of the ${ROLES[seat.role].name} seat reward not paid · ${p.name}`, nowIso(now)],
+      [randomId(), p.owner_id, seat.reward_cents - pay, p.id, seat.id, `Part of the ${seatName(seat)} seat reward not paid · ${p.name}`, nowIso(now)],
     );
   }
   const earnedBadge = await maybeAwardBadge(seat.judge_id, seat.role, now, db);
@@ -287,7 +292,7 @@ export async function approveSeat(db: Db, seat: SeatRow, actorId: string | null,
     ? ` ${(pay / 100).toFixed(2)} USD is reserved for you and is credited as soon as the client pays the balance.`
     : pay > 0 && p.funded_at ? ` ${(pay / 100).toFixed(2)} USD is in clearing and becomes payable on ${(clearsOn ?? '').slice(0, 10)}.` : '';
   await notify(seat.judge_id, `Your take on ${p.name} was approved.${paid}`, `/seat/${seat.id}`, db);
-  if (earnedBadge) await notify(seat.judge_id, `You earned the ${ROLES[seat.role].name} badge. Seats above $${(5000 / 100).toFixed(0)} in this role are now open to you.`, '/earnings', db);
+  if (earnedBadge) await notify(seat.judge_id, `You earned the ${seatName(seat)} badge. Seats above $${(5000 / 100).toFixed(0)} in this role are now open to you.`, '/earnings', db);
   await audit('take.approved', actorId, { seatId: seat.id, productId: p.id, rewardCents: pay }, db);
 }
 
@@ -353,6 +358,7 @@ export async function decideTake(ownerId: string, seatId: string, d: Decision, n
       const text = `${REJECT_REASONS[d.reason]}: ${d.note.trim().slice(0, 600)}`;
       await db.run("UPDATE seats SET status = 'rejected', decided_at = ?, decision_reason = ? WHERE id = ?", [nowIso(now), text, seatId]);
       await logEvent(db, seatId, 'rejected', text.slice(0, 300), ownerId, now);
+      if (seat.judge_id) await historyEnd(db, seatId, seat.judge_id, 'rejected', now, text);
       if (seat.judge_id) await notify(seat.judge_id, `Your take on ${p.name} was rejected. You can appeal.`, `/seat/${seatId}`, db);
       await audit('take.rejected', ownerId, { seatId, reason: d.reason }, db);
     }
@@ -473,7 +479,7 @@ export async function creditRejected(db: Db, seat: SeatRow, now: Date): Promise<
   await db.run(
     `INSERT INTO credit_entries (id, user_id, amount_cents, kind, product_id, seat_id, memo, created_at) VALUES (?, ?, ?, 'rejected', ?, ?, ?, ?)
      ON CONFLICT (kind, seat_id) DO NOTHING`,
-    [randomId(), p.owner_id, seat.reward_cents, p.id, seat.id, `Rejected ${ROLES[seat.role].name} seat · ${p.name}`, nowIso(now)],
+    [randomId(), p.owner_id, seat.reward_cents, p.id, seat.id, `Rejected ${seatName(seat)} seat · ${p.name}`, nowIso(now)],
   );
 }
 

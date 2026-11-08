@@ -21,10 +21,11 @@ export default async function ProsPage({ searchParams }: { searchParams: Promise
   const country = sp.country && COUNTRIES.some(([c]) => c === sp.country) ? sp.country : undefined;
   const sort = (SORTS.find(([k]) => k === sp.sort)?.[0] ?? 'best') as ProSort;
   const q = sp.q?.trim().slice(0, 60) || undefined;
-  const pros = await listPros({ q, role, country, sort });
+  const spec = typeof sp.spec === 'string' ? sp.spec.trim().slice(0, 70) : '';
+  const pros = await listPros({ q, role, country, sort, spec: spec || undefined });
   const href = (over: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
-    for (const [k, v] of Object.entries({ q, role, country, sort: sort === 'best' ? undefined : sort, ...over })) if (v) p.set(k, v);
+    for (const [k, v] of Object.entries({ q, spec: spec || undefined, role, country, sort: sort === 'best' ? undefined : sort, ...over })) if (v) p.set(k, v);
     const s = p.toString();
     return s ? `/pros?${s}` : '/pros';
   };
@@ -40,6 +41,7 @@ export default async function ProsPage({ searchParams }: { searchParams: Promise
         <aside className="pros-filters card stack" style={{ ['--gap' as string]: '14px' }}>
           <form action="/pros" method="get" className="stack" style={{ ['--gap' as string]: '10px' }} role="search">
             {role ? <input type="hidden" name="role" value={role} /> : null}
+            {spec ? <input type="hidden" name="spec" value={spec} /> : null}
             {sort !== 'best' ? <input type="hidden" name="sort" value={sort} /> : null}
             <label className="field" style={{ margin: 0 }}>
               <span className="label small">Search</span>
@@ -80,6 +82,7 @@ export default async function ProsPage({ searchParams }: { searchParams: Promise
             <p className="small muted">
               {pros.length} professional{pros.length === 1 ? '' : 's'}
               {role ? ` · ${ROLES[role].name}` : ''}
+              {spec ? ` · specialisation: ${spec}` : ''}
             </p>
             <nav className="chips" aria-label="Sort">
               {SORTS.map(([k, label]) => (

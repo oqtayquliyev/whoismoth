@@ -4,7 +4,7 @@
 // client and to the person the task belongs to.
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { addTaskAction, updateTaskAction, deleteTaskAction } from '@/app/actions/city.ts';
+import { addTaskAction, updateTaskAction, deleteTaskAction } from '@/app/actions/workspace.ts';
 import { ROLES, money, type RoleKey } from '@/lib/roles.ts';
 
 export interface BoardTask {
@@ -20,6 +20,8 @@ export interface BoardSeat {
   id: string;
   role: RoleKey;
   who: string | null;
+  /** Specialised seat title, when the seat has one. */
+  name?: string;
 }
 
 const LABEL: Record<BoardTask['status'], string> = { todo: 'To do', doing: 'Doing', review: 'In review', done: 'Done' };
@@ -39,7 +41,7 @@ export function TaskBoard({ productId, back, canManage, seats, tasks, mySeatId }
   const seatName = (id: string | null) => {
     if (!id) return 'Nobody yet';
     const s = seats.find((x) => x.id === id);
-    return s ? `${ROLES[s.role]?.name ?? s.role}${s.who ? ` · ${s.who}` : ''}` : 'Nobody yet';
+    return s ? `${s.name || ROLES[s.role]?.name || s.role}${s.who ? ` · ${s.who}` : ''}` : 'Nobody yet';
   };
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, after?: () => void) =>
     start(async () => {
@@ -101,7 +103,7 @@ export function TaskBoard({ productId, back, canManage, seats, tasks, mySeatId }
                         <option value="">Nobody yet</option>
                         {seats.map((s) => (
                           <option key={s.id} value={s.id}>
-                            {ROLES[s.role]?.name ?? s.role}
+                            {s.name || ROLES[s.role]?.name || s.role}
                             {s.who ? ` · ${s.who}` : ' · open'}
                           </option>
                         ))}
@@ -150,7 +152,7 @@ export function TaskBoard({ productId, back, canManage, seats, tasks, mySeatId }
               <option value="">Give it to… (later)</option>
               {seats.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {ROLES[s.role]?.name ?? s.role}
+                  {s.name || ROLES[s.role]?.name || s.role}
                   {s.who ? ` · ${s.who}` : ' · open'}
                 </option>
               ))}

@@ -1,6 +1,7 @@
 // Day-to-day workflow around a seat: the message thread (with contact-detail masking), "needs info" pauses,
 // skipping a step, reminders, and the sweep that returns abandoned holds to the table.
 import { getDb, nowIso, type Db } from './db.ts';
+import { historyEnd } from './workspace.ts';
 import { randomId } from './crypto.ts';
 import { notify } from './notify.ts';
 import { sendEmail } from './email.ts';
@@ -233,6 +234,7 @@ export async function runReminders(now = new Date()): Promise<SweepResult> {
       const fresh = await t.get<SeatRow>("SELECT * FROM seats WHERE id = ? AND status = 'taken' AND hold_expires_at <= ?", [s.id, iso]);
       if (!fresh?.judge_id) return;
       await recordLapse(t, fresh.judge_id, fresh.id, now);
+      await historyEnd(t, fresh.id, fresh.judge_id, 'lapsed', now);
       await t.run("UPDATE seats SET status = 'open', judge_id = NULL, via_spin = 0, claimed_at = NULL, hold_expires_at = NULL, terms_accepted_at = NULL, terms_snapshot = '', hold_ms = NULL WHERE id = ?", [fresh.id]);
       await t.run('DELETE FROM takes WHERE seat_id = ?', [fresh.id]);
       await resetSeatRecord(t, fresh.id);

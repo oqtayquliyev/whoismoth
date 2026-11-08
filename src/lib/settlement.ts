@@ -4,7 +4,7 @@ import { getDb, nowIso, type Db } from './db.ts';
 import { randomId } from './crypto.ts';
 import { notify } from './notify.ts';
 import { audit } from './audit.ts';
-import { ROLES } from './roles.ts';
+import { ROLES, seatName } from './roles.ts';
 import { APPEAL_WINDOW_MS, committedRewards, creditRejected, reverseReward } from './takes.ts';
 import { coveredRewards, balanceDue, splitBudget, MIN_BUDGET_CENTS, type FeeTier } from './budget.ts';
 import type { ProductRow, SeatRow } from './tables.ts';
@@ -82,7 +82,7 @@ export async function settleExpiredTables(now = new Date()): Promise<{ closed: n
             const n = await t.run(
               `INSERT INTO credit_entries (id, user_id, amount_cents, kind, product_id, seat_id, memo, created_at) VALUES (?, ?, ?, 'unfilled', ?, ?, ?, ?)
                ON CONFLICT (kind, seat_id) DO NOTHING`,
-              [randomId(), p.owner_id, back, p.id, s.id, `Unfilled ${ROLES[s.role].name} seat · ${p.name}`, iso],
+              [randomId(), p.owner_id, back, p.id, s.id, `Unfilled ${seatName(s)} seat · ${p.name}`, iso],
             );
             if (n) {
               sum += back;
@@ -188,9 +188,9 @@ export async function adjustSplit(ownerId: string, productId: string, input: Spl
       const next = want.has(seat.id) ? want.get(seat.id)! : seat.reward_cents;
       if (!Number.isInteger(next) || next < 0) return { ok: false as const, error: 'Amounts must be whole cents.' };
       const final = seat.status === 'approved' || seat.status === 'rejected';
-      if (final && next !== seat.reward_cents) return { ok: false as const, error: `The ${ROLES[seat.role].name} seat is already decided; its amount is final.` };
+      if (final && next !== seat.reward_cents) return { ok: false as const, error: `The ${seatName(seat)} seat is already decided; its amount is final.` };
       const committed = seat.status !== 'open' && !(seat.status === 'taken' && seat.hold_expires_at && seat.hold_expires_at <= nowIso(now));
-      if (committed && next < seat.reward_cents) return { ok: false as const, error: `Someone accepted the ${ROLES[seat.role].name} seat at ${(seat.reward_cents / 100).toFixed(2)} USD. You can raise it, not lower it.` };
+      if (committed && next < seat.reward_cents) return { ok: false as const, error: `Someone accepted the ${seatName(seat)} seat at ${(seat.reward_cents / 100).toFixed(2)} USD. You can raise it, not lower it.` };
       if (!final && next < minSeatCents) return { ok: false as const, error: `Every seat pays at least ${(minSeatCents / 100).toFixed(2)} USD.` };
       total += next;
       if (next !== seat.reward_cents) changes.push({ id: seat.id, cents: next });

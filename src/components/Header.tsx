@@ -6,7 +6,7 @@ import { setModeAction } from '@/app/actions/account.ts';
 import { getMode } from '@/lib/mode.ts';
 import { MothMark, Wordmark } from './Brand.tsx';
 import { MenuCloser } from './MenuCloser.tsx';
-import { Avatar, IconBell, IconCity, IconSearch } from './ui.tsx';
+import { Avatar, IconBell, IconSearch } from './ui.tsx';
 
 export async function Header() {
   const user = await currentUser();
@@ -34,10 +34,8 @@ export async function Header() {
           <Link className="navlink hide-sm" href="/pros">
             Find talent
           </Link>
-          <Link className="nav-city hide-sm" href="/city">
-            <IconCity size={17} />
-            City
-            <span>3D</span>
+          <Link className="navlink hide-sm" href="/human-jobs">
+            Role market
           </Link>
           <Link className="navlink hide-sm" href="/leaderboard">
             Leaderboard
@@ -93,8 +91,8 @@ export async function Header() {
                   <Link href="/how-it-works" className="mobile-only">
                     How it works
                   </Link>
-                  <Link href="/city" className="mobile-only">
-                    City (3D)
+                  <Link href="/human-jobs" className="mobile-only">
+                    Role market
                   </Link>
                   <Link href="/leaderboard" className="mobile-only">
                     Leaderboard

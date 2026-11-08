@@ -51,7 +51,7 @@ test('pricing settings are validated', async () => {
   testEnv();
   assert.equal((await savePricing('a', { tiers: [{ dollars: '10', url: 'https://s.gumroad.com/l/x', productId: 'p1x1' }], customUrl: '', customProductId: '', depositAboveDollars: 0, depositPercent: 20, maxSeats: 5, adminTestPurchases: false })).ok, false, 'tiers start at $25');
   assert.equal((await savePricing('a', { tiers: [{ dollars: '30', url: 'https://evil.example.com/x', productId: 'p1x1' }], customUrl: '', customProductId: '', depositAboveDollars: 0, depositPercent: 20, maxSeats: 5, adminTestPurchases: false })).ok, false, 'Gumroad links only');
-  assert.equal((await savePricing('a', { tiers: [], customUrl: '', customProductId: '', depositAboveDollars: 0, depositPercent: 20, maxSeats: 20, adminTestPurchases: false })).ok, false, 'seat limit capped');
+  assert.equal((await savePricing('a', { tiers: [], customUrl: '', customProductId: '', depositAboveDollars: 0, depositPercent: 20, maxSeats: 201, adminTestPurchases: false })).ok, false, 'seat limit capped');
   await rules();
   const p = await getPricing();
   assert.equal(p.tiers.length, 4);

@@ -82,6 +82,9 @@ export function ProCardView({ c }: { c: ProCard }) {
           <Stars value={c.avgQuality} />
         </div>
         <ul className="pro-skills">
+          {c.specializations.map((t) => (
+            <li key={t} className="pro-spec">{t}</li>
+          ))}
           {c.skills.map((r) => (
             <li key={r} style={{ ['--c' as string]: ROLES[r].color }}>
               <RoleIcon role={r} size={13} /> {ROLES[r].name}
@@ -91,8 +94,8 @@ export function ProCardView({ c }: { c: ProCard }) {
         </ul>
       </div>
       <div className="pro-side">
-        <b className="pro-rate">{c.rate_cents ? usd(c.rate_cents) : '—'}</b>
-        <span className="tiny muted">usual seat price</span>
+        <b className="pro-rate">{c.hourly_rate_cents ? `${usd(c.hourly_rate_cents)}/h` : c.rate_cents ? usd(c.rate_cents) : '—'}</b>
+        <span className="tiny muted">{c.hourly_rate_cents ? (c.rate_cents ? `hourly · fixed from ${usd(c.rate_cents)}` : 'hourly rate') : 'usual fixed price'}</span>
         <Link className="btn btn-sm btn-ember" href={`/u/${c.handle}`}>
           View profile
         </Link>

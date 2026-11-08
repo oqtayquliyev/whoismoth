@@ -8,9 +8,9 @@
 
 export const MIN_BUDGET_CENTS = 2500;
 export const MIN_SEATS = 3;
-export const DEFAULT_MAX_SEATS = 5;
-/** The admin can raise the per-table seat limit up to this. */
-export const HARD_MAX_SEATS = 12;
+export const DEFAULT_MAX_SEATS = 40;
+/** The admin can raise the per-table seat limit up to this (a table can have any number of roles from 3). */
+export const HARD_MAX_SEATS = 200;
 /** Amounts shown as buttons when the admin has not set up tiers yet. */
 export const DEFAULT_PRESETS = [2500, 5000, 10000, 15000, 25000, 50000];
 

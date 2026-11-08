@@ -384,3 +384,42 @@ export function money(cents: number): string {
 
 /** The eight roles shown first when picking roles; everything else sits behind "Show more roles". */
 export const MAIN_ROLES: RoleKey[] = ['designer', 'developer', 'breaker', 'analyst', 'strategist', 'copywriter', 'humanizer', 'tester'];
+
+// ---------- specialised roles ----------
+// A seat has a lens (one of the roles above, which drives its take form, order and colour) and an optional
+// specialised title: any occupation from the role market (/human-jobs) or one the client or professional types.
+
+/** The name shown for a seat: its specialised title when it has one, otherwise the lens name. */
+export function seatName(s: { role: RoleKey; role_label?: string | null }): string {
+  return (s.role_label && s.role_label.trim()) || ROLES[s.role].name;
+}
+
+/** Cleans a typed specialised role title. */
+export function cleanRoleLabel(v: unknown): string | null {
+  if (v === undefined || v === null || v === '') return '';
+  if (typeof v !== 'string') return null;
+  const s = v.replace(/\s+/g, ' ').trim();
+  if (s.length > 70) return null;
+  if (/[<>{}]|https?:|www\./i.test(s)) return null;
+  return s;
+}
+
+const LENS_RULES: [RegExp, RoleKey][] = [
+  [/humaniz|tone of voice|voice editor/i, 'humanizer'],
+  [/final qa|go.?live|launch readiness/i, 'human'],
+  [/\b(qa|quality|tester|testing|evaluation|validat|inspect|verif|audit(or)?|reviewer|assurance)\b/i, 'tester'],
+  [/secur|red team|penetration|fraud|forensic|safety|threat|incident|risk/i, 'breaker'],
+  [/develop|engineer|software|devops|programm|architect(?!ure)|data scien|machine learning|\bml\b|technician|integrat/i, 'developer'],
+  [/design|ux|ui\b|creative|art director|illustrat|photograph|visual|fashion|interior/i, 'designer'],
+  [/writ|copy|editor|content|journal|translat|proofread|transcreat|story/i, 'copywriter'],
+  [/market|seo|growth|sales|social media|brand|\bpr\b|community|advertis|media buy/i, 'marketer'],
+  [/invest|portfolio|venture|banker|underwrit|actuar|valuat/i, 'investor'],
+  [/analy|research|account|financ|econom|data|controller|planner|surveyor/i, 'analyst'],
+  [/nurse|teacher|tutor|care|patient|customer|user|coach|therap|social work|counsel/i, 'user'],
+];
+
+/** The lens a specialised title works through, guessed from its words. The client can change it. */
+export function lensFor(title: string): RoleKey {
+  for (const [re, key] of LENS_RULES) if (re.test(title)) return key;
+  return 'strategist';
+}
