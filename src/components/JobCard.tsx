@@ -4,7 +4,7 @@ import type { JobView } from '@/lib/jobView.ts';
 import { money } from '@/lib/roles.ts';
 import { countryName } from '@/lib/pros.ts';
 import { CONNECTS_PER_APPLICATION } from '@/lib/connects.ts';
-import { MiniTable } from './MiniTable.tsx';
+import { MiniTable, seatColor } from './MiniTable.tsx';
 import { IPin, IStar, IVerified } from './Icons.tsx';
 
 const k = (cents: number) => {
@@ -26,7 +26,7 @@ export function JobCard({ job, applyHref }: { job: JobView; applyHref?: string }
           {job.example ? <span className="jc-ex">Example</span> : null}
           Posted {job.posted}
           <span aria-hidden="true">·</span>
-          {job.category}
+          <span className="jc-cat">{job.category}</span>
         </p>
         <h3 className="jc-title">
           <Link href={job.href}>{job.title}</Link>
@@ -41,6 +41,7 @@ export function JobCard({ job, applyHref }: { job: JobView; applyHref?: string }
         <ul className="jc-roles" aria-label="Roles">
           {job.roles.map((r, i) => (
             <li key={i} className={r.open ? 'open' : r.working ? 'working' : 'filled'}>
+              <i className="jc-dot" style={{ background: seatColor({ name: r.name }) }} />
               <span className="jc-role-n">{r.name}</span>
               <b>
                 {money(r.cents)}

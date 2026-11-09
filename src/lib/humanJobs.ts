@@ -484,12 +484,13 @@ export const STATS = {
   expanding: ROLES.filter((r) => r.impact === 'Likely to expand').length,
 };
 
-// Titles for pickers elsewhere in the product: real, surviving work only (no reclassified or speculative).
+// Titles for pickers elsewhere in the product: real, surviving work that can be done remotely
+// (WhoIsMoth projects are online, so on-site and physical jobs are left out). "Add your own" still accepts anything.
 export function specializationTitles(): { title: string; industry: string; group: string }[] {
   const seen = new Set<string>();
   const out: { title: string; industry: string; group: string }[] = [];
   for (const r of ROLES) {
-    if (r.type === 'Reclassified' || r.survival === 'Speculative') continue;
+    if (r.type === 'Reclassified' || r.survival === 'Speculative' || !r.remote) continue;
     const key = r.title.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);

@@ -3,7 +3,7 @@ import { IconGoogle } from './ui.tsx';
 
 export function AuthCard({ title, sub, children }: { title: string; sub?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="wrap wrap-form section">
+    <div className="wrap section auth">
       <div style={{ display: 'grid', placeItems: 'center', marginBottom: 18 }}>
         <MothMark size={44} />
       </div>
@@ -15,7 +15,7 @@ export function AuthCard({ title, sub, children }: { title: string; sub?: React.
           {sub}
         </p>
       ) : null}
-      <div className="card" style={{ marginTop: 24, padding: 24 }}>
+      <div className="card auth-card">
         {children}
       </div>
     </div>

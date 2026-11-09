@@ -126,9 +126,9 @@ export function RoundTableSvg({
       <svg className="rt-svg" viewBox="-24 0 508 460" role="group" aria-label={label}>
         <defs>
           <radialGradient id="rt-top" cx="38%" cy="32%" r="75%">
-            <stop offset="0" stopColor="#f9f8f5" />
-            <stop offset=".5" stopColor="#f4f2ee" />
-            <stop offset="1" stopColor="#efece6" />
+            <stop offset="0" stopColor="#e0aa6f" />
+            <stop offset=".5" stopColor="#c98a50" />
+            <stop offset="1" stopColor="#9b6030" />
           </radialGradient>
           <linearGradient id="rt-glass" x1="0" x2="1">
             <stop offset="0" stopColor="#2f9e6a" />
@@ -136,11 +136,14 @@ export function RoundTableSvg({
             <stop offset="1" stopColor="#23845a" />
           </linearGradient>
         </defs>
-        {/* the table */}
-        
-        <circle cx={C} cy={C} r="110" fill="#e2ded6" />
+        {/* wooden table */}
+        <circle cx={C} cy={C + 8} r="116" fill="rgba(60,28,6,.22)" />
+        <circle cx={C} cy={C} r="114" fill="#6b3f1c" />
         <circle cx={C} cy={C} r="107" fill="url(#rt-top)" />
-
+        {[20, 34, 48, 62, 76, 90, 102].map((r, k) => (
+          <circle key={r} cx={C + (k % 2 ? 3 : -3)} cy={C + (k % 3 ? 2 : -2)} r={r} fill="none" stroke="#5a3010" strokeOpacity={0.1 + (k % 3) * 0.04} strokeWidth="1.2" />
+        ))}
+        <circle cx={C} cy={C} r="96" fill="none" stroke="rgba(70,34,8,.28)" strokeWidth="2" />
         {/* the bottle */}
         {bottle ? <g className="rt-bottle" style={{ transform: `rotate(${rotation}deg)`, transition: `transform ${SPIN_MS}ms cubic-bezier(.12,.72,.18,1)` }}>
           <ellipse cx={C} cy={C + 6} rx="17" ry="54" fill="rgba(27,26,33,.08)" />
@@ -154,9 +157,9 @@ export function RoundTableSvg({
         </g> : null}
         {centerTitle ? (
           <g aria-hidden="true">
-            <circle cx={C} cy={C} r="47" fill="#fff" stroke="#e2ded6" strokeWidth="2" />
+            <circle cx={C} cy={C} r="47" fill="#fffaf2" stroke="#6b3f1c" strokeWidth="3" />
             {plaqueLines(centerTitle).map((ln, k, a) => (
-              <text key={k} x={C} y={C + (centerSub ? -8 : 4) + (k - (a.length - 1) / 2) * 13} textAnchor="middle" fill="#1b1a21" style={{ fontFamily: 'var(--display)', fontWeight: 600, fontSize: 12 }}>
+              <text key={k} x={C} y={C + (centerSub ? -8 : 4) + (k - (a.length - 1) / 2) * 13} textAnchor="middle" fill="#1b1a21" style={{ fontFamily: 'var(--display)', fontWeight: 800, fontSize: 12 }}>
                 {ln}
               </text>
             ))}
@@ -218,7 +221,7 @@ export function RoundTableSvg({
               )}
               <g transform={`translate(${x + (portraits && s.person ? CARD_W / 2 - 2 : 24)} ${y - (portraits && s.person ? CARD_H / 2 - 2 : 24)})`} aria-hidden="true">
                 <circle r="10.5" fill={role.color} stroke="#fff" strokeWidth="2" />
-                <text y="4" textAnchor="middle" fill="#fff" style={{ fontWeight: 600, fontSize: 12 }}>
+                <text y="4" textAnchor="middle" fill="#fff" style={{ fontWeight: 800, fontSize: 12 }}>
                   {i + 1}
                 </text>
               </g>

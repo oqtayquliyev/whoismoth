@@ -148,13 +148,15 @@ export function HeroStory({ scenarios }: { scenarios: ScenarioWithPhotos[]; boxe
               className={`hs-seat${seated ? ' in' : ''}${lit ? ' lit' : ''}`}
               style={{ left: `${50 + 40 * Math.cos(a)}%`, top: `${50 + 41 * Math.sin(a)}%`, transitionDelay: phase === 2 ? `${i * 120}ms` : '0ms' }}
             >
-              <span className="hs-step" aria-hidden="true">
+              <span className="hs-step" style={{ background: r.color }} aria-hidden="true">
                 {i + 1}
               </span>
-              <span className="hs-ava">
+              <span className="hs-ava" style={{ boxShadow: `0 0 0 3px ${r.color}` }}>
                 <Portrait name={p.name} size={44} photo={sc.photos[i]} flag={p.country} />
               </span>
-              <span className="hs-role">{r.name}</span>
+              <span className="hs-role" style={{ color: r.color }}>
+                {r.name}
+              </span>
               <span className="hs-price">{money(p.cents)}</span>
               <span className={`hs-stat s-${st.replace(' ', '-').toLowerCase()}`}>{seated ? st : 'Open'}</span>
               <span className={`hs-plus${paidOut ? ' on' : ''}`} style={{ transitionDelay: paidOut ? `${i * 140}ms` : '0ms' }} aria-hidden="true">

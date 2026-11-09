@@ -29,12 +29,27 @@ export interface FeeTier {
   proPct: number;
 }
 
-/** Bigger budgets pay less, the same for clients and professionals. */
-export const DEFAULT_FEE_TIERS: FeeTier[] = [
-  { fromCents: 0, clientPct: 10, proPct: 10 },
-  { fromCents: 50_000, clientPct: 5, proPct: 5 },
-  { fromCents: 500_000, clientPct: 3, proPct: 3 },
-];
+/** One rate for every budget: 10% from the client on top, 10% from each professional's seat.
+ * Lower tiers for big budgets lost money once Gumroad's own cut was paid (see platformNet), so the default is flat.
+ * Admins can still set tiers in Admin → Pricing; that page shows what each tier leaves after Gumroad. */
+export const DEFAULT_FEE_TIERS: FeeTier[] = [{ fromCents: 0, clientPct: 10, proPct: 10 }];
+
+/** What Gumroad keeps from one sale: 10% + $0.50, plus card processing (about 2.9% + $0.30; +1.5% on international cards). */
+export const GUMROAD = { pct: 10, fixedCents: 50, processingPct: 2.9, processingFixedCents: 30, internationalPct: 1.5 };
+
+export function gumroadCost(saleCents: number, international = false): number {
+  const pct = GUMROAD.pct + GUMROAD.processingPct + (international ? GUMROAD.internationalPct : 0);
+  return Math.round((saleCents * pct) / 100) + GUMROAD.fixedCents + GUMROAD.processingFixedCents;
+}
+
+/** What WhoIsMoth keeps on one fully paid table after Gumroad, before payout costs. */
+export function platformNet(budgetCents: number, tiers: FeeTier[], international = false): { clientFeeCents: number; proFeeCents: number; gumroadCents: number; netCents: number } {
+  const f = feesFor(budgetCents, tiers);
+  const clientFeeCents = Math.round((budgetCents * f.clientPct) / 100);
+  const proFeeCents = Math.round((budgetCents * f.proPct) / 100);
+  const gumroadCents = gumroadCost(budgetCents + clientFeeCents, international);
+  return { clientFeeCents, proFeeCents, gumroadCents, netCents: clientFeeCents + proFeeCents - gumroadCents };
+}
 
 /** The fees for a team budget. */
 export function feesFor(budgetCents: number, tiers: FeeTier[]): { clientPct: number; proPct: number } {

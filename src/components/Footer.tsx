@@ -14,6 +14,8 @@ export function Footer() {
           <Link href="/tables">Find work</Link>
           <Link href="/pros">Find talent</Link>
           <Link href="/human-jobs">Role market</Link>
+          <Link href="/how-it-works">How it works</Link>
+          <Link href="/pricing">Pricing</Link>
           <Link href="/terms">Terms</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/refunds">Refunds</Link>

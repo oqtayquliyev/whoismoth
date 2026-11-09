@@ -18,7 +18,7 @@ export default async function Signup({ searchParams }: { searchParams: Promise<{
   const next = nextForSide(as, safeNext(sp.next));
   if (await currentUser()) redirect(next);
   return (
-    <AuthCard title="Pull up a chair" sub="One account to put products on the table and to sit at other people’s.">
+    <AuthCard title="Create your account" sub="One account to hire a team or join one.">
       <IntentChoice base="/signup" as={as} next={next} />
       <GoogleButton next={next} label="Sign up with Google" />
       <div className="divider">or with email</div>

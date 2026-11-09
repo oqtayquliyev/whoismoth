@@ -10,9 +10,11 @@ import { shrinkImage } from './ImagePicker.tsx';
 import { floorFor } from '@/lib/pricing.ts';
 import { MIN_BUDGET_CENTS, MIN_SEATS, depositFor, feesFor, splitBudget, type FeeTier, type Tier } from '@/lib/budget.ts';
 import { COUNTRIES } from '@/lib/countries.ts';
-import { HR_ROLE, TEAM_TEMPLATES } from '@/lib/teamTemplates.ts';
+import { LEAD_ROLE, POPULAR_TEMPLATES, TEAM_TEMPLATES, type TeamTemplate } from '@/lib/teamTemplates.ts';
+import { RoundTableSvg } from './RoundTable.tsx';
+import { MiniTable } from './MiniTable.tsx';
 import { RoleSearch } from './RoleSearch.tsx';
-import { IChevronDown, IHr } from './Icons.tsx';
+import { IChevronDown, IHr, IPlus, ISearch } from './Icons.tsx';
 
 const STEP_NAMES = ['Team', 'Project', 'Review'];
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -113,7 +115,9 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
     if (preRole) out.push(makeRole(preRole));
     return out;
   });
-  const [template, setTemplate] = useState<string | null>(null);
+  const [template, setTemplate] = useState<string>('own');
+  const [tplQ, setTplQ] = useState('');
+  const [leadNote, setLeadNote] = useState(false);
   const [sequential, setSequential] = useState<boolean>(initial?.workOrder === 'sequential');
   const [step, setStep] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
@@ -148,13 +152,33 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
     setTeam((t) => [...t, makeRole(title, c, resp)]);
   };
   const applyTemplate = (key: string) => {
-    const tp = TEAM_TEMPLATES.find((x) => x.key === key)!;
     setTemplate(key);
+    if (key === 'own') return setTeam((t) => t.filter((r) => r.hr));
+    const tp = TEAM_TEMPLATES.find((x) => x.key === key)!;
     setSequential(tp.sequential);
-    setTeam((t) => [...t.filter((r) => r.hr), ...tp.roles.map((r) => makeRole(r.title, r.cents, r.responsibilities))]);
+    setTeam((t) => {
+      const lead = t.filter((r) => r.hr);
+      return [...lead, ...tp.roles.filter((r) => !lead.some((l) => l.title === r.title)).map((r) => makeRole(r.title, r.cents, r.responsibilities))];
+    });
   };
-  const toggleHr = () =>
-    setTeam((t) => (t.some((r) => r.hr) ? t.filter((r) => !r.hr) : [makeRole(HR_ROLE.title, HR_ROLE.cents, HR_ROLE.responsibilities, true), ...t]));
+  const toggleHr = () => {
+    const on = team.some((r) => r.hr);
+    setTeam((t) => (on ? t.filter((r) => !r.hr) : [makeRole(LEAD_ROLE.title, LEAD_ROLE.cents, LEAD_ROLE.responsibilities, true), ...t.filter((r) => r.title !== LEAD_ROLE.title)]));
+    if (!on) setLeadNote(true);
+  };
+  const tplMatches = TEAM_TEMPLATES.filter((t) => !tplQ.trim() || `${t.name} ${t.roles.map((r) => r.title).join(' ')}`.toLowerCase().includes(tplQ.trim().toLowerCase()));
+  const tplCard = (t: TeamTemplate, big = false) => (
+    <button key={t.key} type="button" role="radio" aria-checked={template === t.key} className={`tb-tpl${big ? ' tb-tpl-big' : ''}${template === t.key ? ' on' : ''}`} onClick={() => applyTemplate(t.key)}>
+      <MiniTable seats={t.roles.map((r) => ({ name: r.title, open: true }))} size={big ? 84 : 64} prices={false} />
+      <span className="tb-tpl-t">
+        <b>{t.name}</b>
+        <span>{t.roles.map((r) => r.title).join(' · ')}</span>
+        <i>
+          {t.roles.length} roles · {t.sequential ? 'In order' : 'Flexible'}
+        </i>
+      </span>
+    </button>
+  );
   const move = (i: number, dir: -1 | 1) =>
     setTeam((t) => {
       const j = i + dir;
@@ -272,21 +296,34 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
       </ol>
 
       {step === 0 ? (
+        <div className="tb-cols">
         <div className="tb-body">
           <h1 className="tb-h">Build your team</h1>
 
           <section className="tb-block">
-            <h2 className="tb-label">Start from a template</h2>
-            <div className="tb-templates" role="radiogroup" aria-label="Templates">
-              {TEAM_TEMPLATES.map((t) => (
-                <button key={t.key} type="button" role="radio" aria-checked={template === t.key} className={`tb-tpl${template === t.key ? ' on' : ''}`} onClick={() => applyTemplate(t.key)}>
-                  <b>{t.name}</b>
-                  <span>{t.roles.map((r) => r.title).join(' · ')}</span>
-                  <i>
-                    {t.roles.length} roles · {t.sequential ? 'In order' : 'Flexible'} · {money(t.roles.reduce((a, r) => a + r.cents, 0))}
-                  </i>
-                </button>
-              ))}
+            <h2 className="tb-label">Popular templates</h2>
+            <div className="tb-popular" role="radiogroup" aria-label="Popular templates">
+              {POPULAR_TEMPLATES.map((t) => tplCard(t, true))}
+            </div>
+            <div className="tb-tpl-bar">
+              <h2 className="tb-label">All templates</h2>
+              <label className="tb-tpl-search">
+                <ISearch size={16} />
+                <input value={tplQ} onChange={(e) => setTplQ(e.target.value)} placeholder="Search templates" aria-label="Search templates" />
+              </label>
+            </div>
+            <div className="tb-slider" role="radiogroup" aria-label="Templates">
+              <button type="button" role="radio" aria-checked={template === 'own'} className={`tb-tpl tb-own${template === 'own' ? ' on' : ''}`} onClick={() => applyTemplate('own')}>
+                <span className="tb-own-ico">
+                  <IPlus size={22} />
+                </span>
+                <span className="tb-tpl-t">
+                  <b>Create your own table</b>
+                  <span>Pick every role yourself</span>
+                </span>
+              </button>
+              {tplMatches.map((t) => tplCard(t))}
+              {!tplMatches.length ? <p className="tb-hint" style={{ alignSelf: 'center' }}>No template matches. Create your own table.</p> : null}
             </div>
           </section>
 
@@ -384,14 +421,59 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
           <button type="button" className={`tb-hr${hasHr ? ' on' : ''}`} onClick={toggleHr} aria-pressed={hasHr}>
             <IHr size={22} />
             <span>
-              <b>Hire an HR professional</b>
-              <i>They choose the roles and organise the team for you · from {money(HR_ROLE.cents)}</i>
+              <b>Let a Project Manager build the team</b>
+              <i>They plan the work, pick the right roles and organise everyone for you</i>
             </span>
             <em>{hasHr ? 'Added' : 'Add'}</em>
           </button>
+          {leadNote ? (
+            <div className="tb-modal" role="dialog" aria-modal="true" aria-labelledby="lead-t" onClick={() => setLeadNote(false)}>
+              <div className="tb-modal-box" onClick={(e) => e.stopPropagation()}>
+                <span className="tb-modal-ico">
+                  <IHr size={26} />
+                </span>
+                <h3 id="lead-t">Project Manager added first</h3>
+                <p>The Project Manager starts before everyone else. They read your brief, choose and adjust the other roles, invite professionals, set the order and keep the team on schedule.</p>
+                <p className="muted">You can still add or remove roles yourself at any time.</p>
+                <button type="button" className="btn btn-ink" onClick={() => setLeadNote(false)} autoFocus>
+                  Got it
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           {summary}
           {deposit ? <p className="tb-hint">Large budget: a {money(deposit)} deposit opens the project, the rest is due when the work is done.</p> : null}
+        </div>
+        <aside className="tb-live" aria-label="Your table">
+          <div className="tb-live-in">
+            <p className="tb-live-k">Your table</p>
+            {team.length ? (
+              <RoundTableSvg
+                seats={team.map((r, i) => ({ id: r.uid, role: r.role, name: r.title, open: true, judgeName: null, rewardCents: cents[i] }))}
+                rotation={0}
+                lit={null}
+                label="Preview of your table"
+                centerTitle={d.name || 'Your project'}
+                centerSub={money(budget)}
+                moth={false}
+              />
+            ) : (
+              <div className="tb-live-empty">
+                <MiniTable seats={[]} size={180} />
+                <p>Seats appear here as you add roles.</p>
+              </div>
+            )}
+            <div className="tb-live-sum">
+              <span>
+                <b>{team.length}</b> seats
+              </span>
+              <span>
+                Team <b className="hl">{money(budget)}</b>
+              </span>
+            </div>
+          </div>
+        </aside>
         </div>
       ) : null}
 

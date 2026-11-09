@@ -25,7 +25,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   const next = nextForSide(as, safeNext(sp.next));
   if (await currentUser()) redirect(next);
   return (
-    <AuthCard title="Welcome back" sub="Sign in to take a seat or check your tables.">
+    <AuthCard title="Welcome back" sub="Sign in to your projects and seats.">
       <IntentChoice base="/login" as={as} next={next} />
       {sp.error && ERRORS[sp.error] ? (
         <p className="notice notice-bad small" style={{ marginBottom: 16 }}>

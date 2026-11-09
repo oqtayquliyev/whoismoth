@@ -28,7 +28,7 @@ export default async function Earnings() {
   return (
     <AppShell active="payments">
     <div className="wrap section stack" style={{ ['--gap' as string]: '28px' }}>
-      <h1 className="h2">Earnings</h1>
+      <h1 className="h2" id="overview">Payments overview</h1>
       <div className="stats">
         <div className="stat">
           <b>{money(b.availableCents)}</b>
@@ -83,9 +83,9 @@ export default async function Earnings() {
           <Link className="link small" href="/refunds">Refund rules</Link>
         </section>
       ) : null}
-      <section>
+      <section id="transactions">
         <h2 className="h3" style={{ marginBottom: 12 }}>
-          Ledger
+          Transactions
         </h2>
         {ledger.length ? (
           <div className="dt-wrap">
@@ -126,7 +126,7 @@ export default async function Earnings() {
         )}
       </section>
       {payouts.length ? (
-        <section>
+        <section id="payouts">
           <h2 className="h3" style={{ marginBottom: 12 }}>
             Payouts
           </h2>

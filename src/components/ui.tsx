@@ -34,7 +34,7 @@ export function Tile({ name, seed, large = false }: { name: string; seed: string
 export function RoleBadge({ role, size = 34 }: { role: RoleKey; size?: number }) {
   const r = ROLES[role];
   return (
-    <span className="seat-badge" data-role={r.key} style={{ width: size, height: size }} aria-hidden="true">
+    <span className="seat-badge" data-role={r.key} style={{ background: r.color, width: size, height: size }} aria-hidden="true">
       <RoleIcon role={role} size={Math.round(size * 0.55)} />
     </span>
   );
@@ -43,7 +43,7 @@ export function RoleBadge({ role, size = 34 }: { role: RoleKey; size?: number })
 export function RoleTag({ role }: { role: RoleKey }) {
   return (
     <span className="row" style={{ ['--gap' as string]: '6px', display: 'inline-flex' }}>
-      <span className="role-dot" />
+      <span className="role-dot" style={{ background: ROLES[role].color }} />
       {ROLES[role].name}
     </span>
   );
@@ -55,7 +55,7 @@ export function SeatBar({ seats }: { seats: Pick<SeatView, 'role' | 'status'>[] 
   return (
     <span className="seatbar" title={`${filled} of ${seats.length} seats taken`}>
       {seats.map((s, i) => (
-        <span key={i} className={`s${s.status !== 'open' ? ' full' : ''}`} data-role={s.role} />
+        <span key={i} className={`s${s.status !== 'open' ? ' full' : ''}`} data-role={s.role} style={{ color: ROLES[s.role].color }} />
       ))}
       <span className="sr-only">{`${filled} of ${seats.length} seats taken`}</span>
     </span>

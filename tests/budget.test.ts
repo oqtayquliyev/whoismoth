@@ -6,7 +6,7 @@ import { saveTake, decideTake, balances } from '../src/lib/takes.ts';
 import { startFunding, handleGumroadPing, simulatePayment, REF_PARAM } from '../src/lib/payments.ts';
 import { savePricing, getPricing } from '../src/lib/settings.ts';
 import { adjustSplit, cancelAndRefund, creditBalance } from '../src/lib/settlement.ts';
-import { depositFor, evenSplit, splitBudget, checkoutFor, coveredRewards, feesFor, DEFAULT_RULES, DEFAULT_FEE_TIERS } from '../src/lib/budget.ts';
+import { depositFor, evenSplit, splitBudget, checkoutFor, coveredRewards, feesFor, platformNet, DEFAULT_RULES, DEFAULT_FEE_TIERS } from '../src/lib/budget.ts';
 import { getDb } from '../src/lib/db.ts';
 
 const TOKEN = 'webhook-token-0123456789abcdef';
@@ -30,9 +30,11 @@ test('budget maths: fee on top of the budget, even split, deposit, coverage, che
   assert.deepEqual(splitBudget(5000, 10), { feeCents: 500, poolCents: 5000, totalCents: 5500, feePercent: 10 });
   // Bigger budgets pay less, for clients and professionals alike.
   assert.deepEqual(feesFor(49900, DEFAULT_FEE_TIERS), { clientPct: 10, proPct: 10 });
-  assert.deepEqual(feesFor(50000, DEFAULT_FEE_TIERS), { clientPct: 5, proPct: 5 });
-  assert.deepEqual(feesFor(600000, DEFAULT_FEE_TIERS), { clientPct: 3, proPct: 3 });
-  assert.equal(splitBudget(60000, DEFAULT_FEE_TIERS).totalCents, 63000, '$600 budget: client pays $630');
+  assert.deepEqual(feesFor(50000, DEFAULT_FEE_TIERS), { clientPct: 10, proPct: 10 });
+  assert.deepEqual(feesFor(600000, DEFAULT_FEE_TIERS), { clientPct: 10, proPct: 10 });
+  assert.equal(splitBudget(60000, DEFAULT_FEE_TIERS).totalCents, 66000, '$600 budget: client pays $660');
+  // The platform keeps money after Gumroad at every budget, even on international cards.
+  for (const b of [2500, 10000, 50000, 600000, 5_000_000]) assert.ok(platformNet(b, DEFAULT_FEE_TIERS, true).netCents > 0, `net positive at ${b}`);
   assert.deepEqual(evenSplit(4500, 3), [1500, 1500, 1500]);
   assert.deepEqual(evenSplit(4500, 4), [1200, 1100, 1100, 1100]);
   assert.equal(evenSplit(4550, 3).reduce((a, b) => a + b, 0), 4550);

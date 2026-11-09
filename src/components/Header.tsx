@@ -9,7 +9,7 @@ import { MothMark, Wordmark } from './Brand.tsx';
 import { MenuCloser } from './MenuCloser.tsx';
 import { HeaderSearch } from './HeaderSearch.tsx';
 import { Avatar } from './ui.tsx';
-import { IBell, IBolt, IBriefcase, IFlask, IGrid, ILogout, IMenu, IMessage, IPlus, ISearch, ISettings, IShield, IUser, IUsers, IWallet } from './Icons.tsx';
+import { IArrowUpRight, IBell, IBolt, IBriefcase, IChevronDown, IChevronRight, IFlask, IGrid, ILogout, IMenu, IMessage, IPlus, ISearch, ISettings, IShield, ISwap, ITable, IUser, IUsers, IWallet } from './Icons.tsx';
 
 // Header and account menu. Navigation follows the mode the person is using:
 // Client → find talent, my projects, post a project. Professional → find work, my seats, connects.
@@ -19,20 +19,76 @@ export async function Header() {
   const client = mode === 'creator';
   const [unread, admin, connects] = user ? await Promise.all([unreadCount(user.id), isAdmin(user), connectsFor(user.id)]) : [0, false, null];
 
-  const nav = !user
+  type Item = { href: string; label: string; icon: React.ReactNode; hint?: string; section?: string };
+  type Group = { label: string; href?: string; items?: Item[] };
+  const payments: Item[] = [
+    { href: '/earnings#overview', label: client ? 'Payments overview' : 'Earnings overview', icon: <IGrid />, hint: client ? 'Spent, held and refunds' : 'Earned, clearing and payable' },
+    { href: '/earnings#transactions', label: 'Transactions', icon: <IWallet /> },
+    ...(client ? [{ href: '/refunds', label: 'Refunds', icon: <ISwap /> }] : [{ href: '/earnings#payouts', label: 'Withdraw earnings', icon: <IArrowUpRight /> }, { href: '/settings#payout', label: 'Payout method', icon: <ISettings /> }]),
+    { href: '/settings#tax', label: 'Tax information', icon: <IShield />, section: 'Taxes' },
+    { href: '/pricing', label: 'Fees and pricing', icon: <IBolt /> },
+  ];
+  const groups: Group[] = !user
     ? [
-        { href: '/tables', label: 'Find work', icon: <IBriefcase /> },
-        { href: '/pros', label: 'Find talent', icon: <IUsers /> },
+        {
+          label: 'Hire talent',
+          items: [
+            { href: '/signup?as=client', label: 'Post a project', icon: <IPlus />, hint: 'Add roles and a budget for each' },
+            { href: '/pros', label: 'Find talent', icon: <IUsers /> },
+            { href: '/human-jobs', label: 'Role market', icon: <IGrid />, hint: 'Roles by industry' },
+          ],
+        },
+        {
+          label: 'Find work',
+          items: [
+            { href: '/tables', label: 'Browse projects', icon: <ISearch />, hint: 'Open roles with their pay' },
+            { href: '/signup?as=pro', label: 'Join as a professional', icon: <IUser /> },
+          ],
+        },
+        {
+          label: 'Why WhoIsMoth',
+          items: [
+            { href: '/how-it-works', label: 'How it works', icon: <ITable />, hint: 'One project, many roles' },
+            { href: '/pricing', label: 'Pricing and fees', icon: <IWallet /> },
+          ],
+        },
+        { label: 'Pricing', href: '/pricing' },
       ]
     : client
       ? [
-          { href: '/pros', label: 'Find talent', icon: <IUsers /> },
-          { href: '/dashboard?tab=tables', label: 'My projects', icon: <IBriefcase /> },
+          {
+            label: 'Hire',
+            items: [
+              { href: '/submit', label: 'Post a project', icon: <IPlus />, hint: 'Templates or your own team' },
+              { href: '/dashboard?tab=tables', label: 'My projects', icon: <IBriefcase /> },
+              { href: '/pros', label: 'Find talent', icon: <IUsers /> },
+              { href: '/how-it-works', label: 'How it works', icon: <ITable /> },
+            ],
+          },
+          { label: 'Find talent', href: '/pros' },
+          { label: 'Role market', href: '/human-jobs' },
+          { label: 'Payments', items: payments },
+          { label: 'Messages', href: '/inbox' },
         ]
       : [
-          { href: '/tables', label: 'Find work', icon: <ISearch /> },
-          { href: '/dashboard?tab=seats', label: 'My seats', icon: <IBriefcase /> },
+          {
+            label: 'Find work',
+            items: [
+              { href: '/tables', label: 'Find work', icon: <ISearch />, hint: 'All open projects' },
+              { href: '/tables?mine=1', label: 'Projects for my roles', icon: <IBolt /> },
+              { href: '/dashboard?tab=seats', label: 'My seats', icon: <IBriefcase /> },
+              { href: '/dashboard#connects', label: `Connects${connects ? ` · ${connects.left} left` : ''}`, icon: <IBolt /> },
+              { href: '/how-it-works', label: 'How it works', icon: <ITable /> },
+            ],
+          },
+          { label: 'Find talent', href: '/pros' },
+          { label: 'Role market', href: '/human-jobs' },
+          { label: 'Payments', items: payments },
+          { label: 'Messages', href: '/inbox' },
         ];
+  const navAll = groups.flatMap((g) => (g.items ? g.items.filter((i) => !i.section) : [{ href: g.href!, label: g.label, icon: <IChevronRight /> }])).filter((x, i, a) => a.findIndex((y) => y.href === x.href) === i);
+  // Phones: the account menu lists the main links once; money and settings links are already in its own group.
+  const nav = navAll.filter((x) => !/^\/(earnings|settings|inbox|refunds)/.test(x.href));
 
   return (
     <header className="header">
@@ -43,11 +99,34 @@ export async function Header() {
           <Wordmark />
         </Link>
         <nav className="hnav" aria-label="Main">
-          {nav.map((n) => (
-            <Link key={n.href} className="hnav-link" href={n.href}>
-              {n.label}
-            </Link>
-          ))}
+          {groups.map((g) =>
+            g.items ? (
+              <div key={g.label} className="hdd">
+                <button type="button" className="hnav-link hdd-btn" aria-haspopup="true">
+                  {g.label}
+                  <IChevronDown size={15} />
+                </button>
+                <div className="hdd-panel">
+                  {g.items.map((it) => (
+                    <div key={it.href + it.label}>
+                      {it.section ? <p className="hdd-sec">{it.section}</p> : null}
+                      <Link href={it.href} className="hdd-item">
+                        {it.icon}
+                        <span>
+                          <b>{it.label}</b>
+                          {it.hint ? <i>{it.hint}</i> : null}
+                        </span>
+                      </Link>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <Link key={g.label} className="hnav-link" href={g.href!}>
+                {g.label}
+              </Link>
+            ),
+          )}
         </nav>
         <div className="hright">
           <HeaderSearch defaultScope={user && client ? 'pros' : 'projects'} />
@@ -171,10 +250,6 @@ export async function Header() {
                         {n.label}
                       </Link>
                     ))}
-                    <Link href="/human-jobs">
-                      <IGrid />
-                      Role market
-                    </Link>
                   </div>
                 </div>
               </details>

@@ -6,7 +6,7 @@ import { hasPhoto } from '@/lib/photos.ts';
 import { listTables } from '@/lib/tables.ts';
 import { clientFacts, jobFromTable, type JobView } from '@/lib/jobView.ts';
 import { DEMO_PROJECTS } from '@/lib/demoProjects.ts';
-import { JobCard } from '@/components/JobCard.tsx';
+import { ProjectBox } from '@/components/ProjectBox.tsx';
 import { IArrowUpRight, IBriefcase, ISearch } from '@/components/Icons.tsx';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +25,9 @@ export default async function Home() {
       <section className="lp-hero">
         <div className="wrap lp-hero-in">
           <div className="lp-text">
-            <h1 className="lp-title">Build the team your project needs.</h1>
+            <h1 className="lp-title">
+              Build the <em>team</em> your project needs.
+            </h1>
             <p className="lp-lead">Publish a project, add every role it needs and set a budget for each. Professionals take a seat and are paid when you approve their part.</p>
             <div className="lp-paths">
               <Link href={clientHref} className="lp-path lp-path-main">
@@ -75,9 +77,9 @@ export default async function Home() {
             See all projects
           </Link>
         </div>
-        <div className="jc-list">
+        <div className="pb-grid">
           {jobs.map((j) => (
-            <JobCard key={j.id} job={j} applyHref={j.example ? proHref : undefined} />
+            <ProjectBox key={j.id} job={j} applyHref={j.example ? proHref : undefined} />
           ))}
         </div>
       </section>

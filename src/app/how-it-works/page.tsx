@@ -1,6 +1,150 @@
-import { redirect } from 'next/navigation';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { HeroStory } from '@/components/HeroStory.tsx';
+import { HERO_SCENARIOS } from '@/lib/people.ts';
+import { hasPhoto } from '@/lib/photos.ts';
+import { MiniTable } from '@/components/MiniTable.tsx';
+import { POPULAR_TEMPLATES } from '@/lib/teamTemplates.ts';
+import { IBolt, IBriefcase, ICheck, IClock, IGrid, IHr, IMessage, ISearch, ITable, IUsers, IWallet } from '@/components/Icons.tsx';
 
-// Retired page: kept as a redirect so old links keep working.
-export default function Retired() {
-  redirect('/');
+export const metadata: Metadata = { title: 'How it works', description: 'Hire and manage a whole team around one project: roles, a budget per role, one table, paid on approval.' };
+
+const CLIENT_STEPS = [
+  { t: 'Publish a project', d: 'Start from a template or build your own table of roles.', icon: <IBriefcase size={22} /> },
+  { t: 'Set a budget per role', d: 'Fixed or hourly, with its own requirements and instructions.', icon: <IWallet size={22} /> },
+  { t: 'Professionals take the seats', d: 'In order or in any order. You see who is working now.', icon: <IUsers size={22} /> },
+  { t: 'Approve and pay per role', d: 'Each person is paid when you approve their part.', icon: <ICheck size={22} /> },
+];
+const PRO_STEPS = [
+  { t: 'Build your profile', d: 'Pick the roles you work as, your rate and languages.', icon: <IUsers size={22} /> },
+  { t: 'Find a project', d: 'Search open seats by role, budget and category.', icon: <ISearch size={22} /> },
+  { t: 'Apply with a Connect', d: '60 free Connects a month. One per application.', icon: <IBolt size={22} /> },
+  { t: 'Deliver and get paid', d: 'The price is fixed up front and paid on approval.', icon: <IWallet size={22} /> },
+];
+const FEATURES = [
+  { t: 'Many roles, one project', d: 'Designer, developer, writer, tester… all at one table.', icon: <ITable size={20} />, c: '#D6408B' },
+  { t: 'A budget per role', d: 'Every seat has its own price, fixed or hourly.', icon: <IWallet size={20} />, c: '#1F9D63' },
+  { t: 'Order or flexible', d: 'Run roles one after another, or all at once.', icon: <IClock size={20} />, c: '#3B5BDB' },
+  { t: 'Project Manager option', d: 'Let a PM pick the roles and run the team.', icon: <IHr size={20} />, c: '#E8590C' },
+  { t: 'Team chat and workspace', d: 'Messages, tasks, time logs and milestones in one place.', icon: <IMessage size={20} />, c: '#0B7285' },
+  { t: 'Role market', d: 'Remote roles by industry with their outlook.', icon: <IGrid size={20} />, c: '#7048E8' },
+];
+
+export default async function HowItWorks({ searchParams }: { searchParams: Promise<{ as?: string }> }) {
+  const as = (await searchParams).as === 'pro' ? 'pro' : 'client';
+  const steps = as === 'pro' ? PRO_STEPS : CLIENT_STEPS;
+  return (
+    <div className="hiw2">
+      <section className="wrap hiw2-hero">
+        <div>
+          <p className="hiw2-kicker">How it works</p>
+          <h1>
+            Hire and manage a whole <em>team</em> in one place.
+          </h1>
+          <p className="hiw2-lead">One project, the roles it needs, a budget for each, paid on approval.</p>
+          <div className="seg hiw2-seg" role="tablist">
+            <Link href="/how-it-works" role="tab" className="seg-link" aria-checked={as === 'client'}>
+              For clients
+            </Link>
+            <Link href="/how-it-works?as=pro" role="tab" className="seg-link" aria-checked={as === 'pro'}>
+              For professionals
+            </Link>
+          </div>
+        </div>
+        <div className="lp-art">
+          <HeroStory scenarios={HERO_SCENARIOS.map((s) => ({ ...s, photos: s.seats.map((x) => hasPhoto(x.name)) }))} />
+        </div>
+      </section>
+
+      <section className="wrap hiw2-steps">
+        {steps.map((s, i) => (
+          <div key={s.t} className="hiw2-step">
+            <span className="hiw2-n">{i + 1}</span>
+            <span className="hiw2-ico">{s.icon}</span>
+            <b>{s.t}</b>
+            <p>{s.d}</p>
+          </div>
+        ))}
+      </section>
+
+      <section className="wrap hiw2-sec">
+        <h2>Everything a team needs</h2>
+        <div className="hiw2-feats">
+          {FEATURES.map((f) => (
+            <div key={f.t} className="hiw2-feat" style={{ ['--c' as string]: f.c }}>
+              <span>{f.icon}</span>
+              <b>{f.t}</b>
+              <p>{f.d}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="wrap hiw2-sec">
+        <h2>Popular tables</h2>
+        <div className="hiw2-tables">
+          {POPULAR_TEMPLATES.map((t) => (
+            <Link key={t.key} href="/submit" className="hiw2-table">
+              <MiniTable seats={t.roles.map((r) => ({ name: r.title, open: true }))} size={180} prices={false} />
+              <b>{t.name}</b>
+              <span>{t.roles.map((r) => r.title).join(' · ')}</span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="wrap hiw2-sec">
+        <h2>Why a table, not one freelancer</h2>
+        <div className="dt-wrap">
+          <table className="dt hiw2-cmp">
+            <thead>
+              <tr>
+                <th />
+                <th>One freelancer</th>
+                <th>Agency</th>
+                <th className="hiw2-us">WhoIsMoth</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ['Several specialists on one project', 'No', 'Yes', 'Yes'],
+                ['You choose each person', 'Yes', 'No', 'Yes'],
+                ['Price per role, set by you', 'One price', 'Bundled', 'Yes'],
+                ['Pay each part on approval', 'Partly', 'Rarely', 'Yes'],
+                ['One chat and workspace for the team', 'No', 'Their tools', 'Yes'],
+              ].map((r) => (
+                <tr key={r[0]}>
+                  <td>{r[0]}</td>
+                  <td className="muted">{r[1]}</td>
+                  <td className="muted">{r[2]}</td>
+                  <td className="hiw2-us">
+                    <ICheck size={16} /> {r[3]}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="wrap hiw2-sec">
+        <div className="lp-seat">
+          <div>
+            <h2 className="lp-h2">Ready to set the table?</h2>
+            <p>
+              See the <Link href="/pricing" className="link">fees</Link> or start now.
+            </p>
+          </div>
+          <div className="lp-seat-cta">
+            <Link href="/submit" className="btn btn-ink btn-lg">
+              Publish a project
+            </Link>
+            <Link href="/tables" className="btn btn-lg">
+              Find a project
+            </Link>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
 }

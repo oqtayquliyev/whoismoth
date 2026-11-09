@@ -2,7 +2,7 @@ import { getPricing, paymentsReady } from '@/lib/settings.ts';
 import { env } from '@/lib/env.ts';
 import { savePricingAction } from '@/app/actions/market.ts';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
-import { DEFAULT_PRESETS, HARD_MAX_SEATS, MIN_BUDGET_CENTS, MIN_SEATS, feesFor } from '@/lib/budget.ts';
+import { DEFAULT_PRESETS, HARD_MAX_SEATS, MIN_BUDGET_CENTS, MIN_SEATS, feesFor, platformNet } from '@/lib/budget.ts';
 
 const usdc = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
@@ -135,6 +135,8 @@ export default async function AdminPricing() {
                 <th className="r">Client pays</th>
                 <th className="r">Professionals get</th>
                 <th className="r">WhoIsMoth (before payment fees)</th>
+                <th className="r">Gumroad keeps (intl card)</th>
+                <th className="r">WhoIsMoth net</th>
               </tr>
             </thead>
             <tbody>
@@ -152,12 +154,17 @@ export default async function AdminPricing() {
                       {usdc(b - pro)} <span className="tiny muted">(−{f.proPct}%)</span>
                     </td>
                     <td className="r num">{usdc(fee + pro)}</td>
+                    <td className="r num">{usdc(platformNet(b, r.feeTiers, true).gumroadCents)}</td>
+                    <td className="r num" style={{ color: platformNet(b, r.feeTiers, true).netCents <= 0 ? 'var(--bad)' : 'var(--ok)', fontWeight: 600 }}>
+                      {usdc(platformNet(b, r.feeTiers, true).netCents)}
+                    </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
+        <p className="small muted">Gumroad estimate: 10% + $0.50 per sale plus card processing (2.9% + $0.30, +1.5% international). A red net means that tier loses money.</p>
         <p className="small muted">
           Gumroad tier prices are what the client pays, so for budgets $25 / $50 / $100 / $150 / $250 / $500 make products at{' '}
           {[2500, 5000, 10000, 15000, 25000, 50000].map((b) => usdc(b + Math.round((b * feesFor(b, r.feeTiers).clientPct) / 100))).join(' / ')}.

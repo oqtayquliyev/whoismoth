@@ -220,7 +220,8 @@ test('role market forecast keeps real titles and challenges weak new roles', () 
   assert.equal(radiologist.impact, 'Likely to expand', 'task exposure is not job loss');
   for (const v of views()) assert.ok(v.roles.length > 0, v.name);
   const specs = specializationTitles();
-  assert.ok(specs.length > 300);
+  assert.ok(specs.length > 150, 'remote-friendly roles only');
+  assert.ok(!specs.some((x) => x.title === 'Bus Driver'), 'no on-site jobs in pickers');
   assert.ok(!specs.some((x) => MARKET.find((r) => r.title === x.title && r.type === 'Reclassified' && !MARKET.some((o) => o.title === x.title && o.type !== 'Reclassified'))), 'pickers offer only surviving roles');
 });
 
