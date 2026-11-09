@@ -18,6 +18,8 @@ export type WorkspaceProps = {
   me: { id: string; name: string; handle: string };
   isOwner: boolean;
   canEditRoles: boolean;
+  canAddRoles?: boolean;
+  paidProject?: boolean;
   member: boolean;
   board: Board;
   mySeat: { id: string; name: string; pricing: 'fixed' | 'hourly'; rateCents: number | null; capCents: number; status: string } | null;
@@ -173,8 +175,8 @@ function BoardView({ p }: { p: WorkspaceProps }) {
           </li>
         ))}
       </ol>
-      {p.isOwner && p.canEditRoles && <AddRole p={p} />}
-      {p.isOwner && !p.canEditRoles && <p className={s.hint}>The table is paid, so its roles are fixed. To add more roles, duplicate the table as a follow-up.</p>}
+      {p.isOwner && (p.canAddRoles ?? p.canEditRoles) && <AddRole p={p} />}
+      {p.isOwner && !(p.canAddRoles ?? p.canEditRoles) && <p className={s.hint}>This project is closed, so its roles are fixed. Duplicate it to start a follow-up.</p>}
     </div>
   );
 }
@@ -203,7 +205,11 @@ function AddRole({ p }: { p: WorkspaceProps }) {
   return (
     <div className={s.addRole}>
       <h4>Add a role</h4>
-      <p className={s.hint}>Any number of roles. Pick a specialisation from the role market, or type a role that is unique to your project.</p>
+      <p className={s.hint}>
+        {p.paidProject
+          ? 'A new role is not free: its price (plus the service fee) is added to your balance. Pay it from the project page so the professional’s pay is held.'
+          : 'Any number of roles. Pick one from the role market, or type a role unique to your project.'}
+      </p>
       <div className={s.formRow}>
         <label className={s.grow}>
           Role

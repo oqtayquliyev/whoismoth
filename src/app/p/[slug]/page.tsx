@@ -11,6 +11,7 @@ import { boardFor, companySlug, isMember, listMilestones } from '@/lib/workspace
 import { TableChat } from '@/components/TableChat.tsx';
 import { TaskFlow } from '@/components/TaskFlow.tsx';
 import { TrustStrip } from '@/components/TrustStrip.tsx';
+import { TeamPayments } from '@/components/TeamPayments.tsx';
 import { Portrait } from '@/components/Portrait.tsx';
 import { CompanyLogo } from '@/components/CompanyLogo.tsx';
 import { CompanyNameForm } from '@/components/CompanyNameForm.tsx';
@@ -189,12 +190,14 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
       {sequential ? <p className="notice small" style={{ marginBottom: 20 }}>This table works in order: each role starts after the one before it is approved, and reads their summary first.</p> : null}
 
       <header className="row row-wrap pg-head" style={{ ['--gap' as string]: '20px', alignItems: 'flex-start', marginBottom: 36 }}>
-        {p.logo_id || company ? <CompanyLogo logoId={p.logo_id} name={company || p.name} color={p.brand_color} size={72} /> : <Tile name={p.name} seed={p.id} large />}
+        {(isOwner || admin) && (p.logo_id || company) ? <CompanyLogo logoId={p.logo_id} name={company || p.name} color={p.brand_color} size={72} /> : <Tile name={p.name} seed={p.id} large />}
         <div className="grow" style={{ minWidth: 240 }}>
-          {company ? (
+          {(isOwner || admin) && company ? (
             <Link className="label small link" href={`/c/${companySlug(company)}`}>
               {company}
             </Link>
+          ) : client ? (
+            <p className="label small">Client: {client.shortName}</p>
           ) : null}
           <h1 className="h2 pg-title">
             {p.name}
@@ -253,6 +256,11 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
       <div style={{ marginBottom: 28 }}>
         <TrustStrip compact />
       </div>
+      {(isOwner || mySeat || admin) && p.status !== 'awaiting_funding' ? (
+        <div style={{ marginBottom: 32 }}>
+          <TeamPayments m={{ productId: p.id, back, budget: Number(p.budget_cents), pool: Number(p.reward_pool_cents), paid: Number(p.paid_cents), seats, isOwner, isPro: Boolean(mySeat) && !isOwner }} />
+        </div>
+      ) : null}
       <div className="grid-main">
         <div className="stack" style={{ ['--gap' as string]: '44px' }}>
           <section id="table" aria-labelledby="table-title" style={{ scrollMarginTop: 80 }}>

@@ -79,6 +79,8 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
         me={{ id: user?.id ?? '', name: user?.name ?? '', handle: user?.handle ?? '' }}
         isOwner={isOwner}
         canEditRoles={isOwner && p.status === 'awaiting_funding' && !p.paid_cents}
+        canAddRoles={isOwner && (p.status === 'awaiting_funding' || p.status === 'open')}
+        paidProject={Number(p.paid_cents) > 0}
         member={member}
         board={board}
         mySeat={mySeat}

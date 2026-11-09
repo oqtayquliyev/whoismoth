@@ -28,7 +28,7 @@ export const DEMO_PROJECTS: JobView[] = [
     href: '/tables',
     title: 'Onboarding redesign for a team budgeting app',
     description: 'Half of new teams stop before inviting a second member. We want the first five minutes rethought: research the drop-off, redesign the flow in Figma, rewrite the copy and test it on iOS and Android.',
-    category: 'Design',
+    category: 'Design and creative',
     tags: ['Figma', 'Onboarding', 'Mobile app', 'UX writing', 'Usability testing'],
     posted: '5 hours ago',
     sequential: true,

@@ -53,7 +53,7 @@ test('table validation', async () => {
   assert.equal(await ok({}, [0, 1000, 1000, 1000, 1000]), false, 'no free seats');
   assert.equal(await ok({}, [100, 1000, 1000, 1000, 1000]), false, 'below minimum reward');
   assert.equal(await ok({ seats: Array(3).fill({ role: 'human', rewardCents: 500 }) }), false, 'below the $25 minimum budget');
-  assert.equal(await ok({ testScope: '' }), false, 'breaker seat needs a test scope');
+  assert.equal(await ok({ testScope: '' }), true, 'a breaker seat without a scope gets the safe default (only the project link)');
   assert.equal(await ok({ seats: Array(5).fill({ role: 'human', rewardCents: 1000 }) }), true, 'duplicate roles allowed');
   // An explicit budget includes the fee, and the seats must add up to the team's share.
   assert.equal(await ok({ budgetCents: 4500, seats: Array(3).fill({ role: 'human', rewardCents: 1500 }) }), true, 'the seats add up to the budget');

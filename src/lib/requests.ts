@@ -112,7 +112,7 @@ export async function requestSeat(userId: string, seatId: string, proposal?: Pro
   if (Number(mine?.n ?? 0) >= MAX_PENDING_PER_USER) return { ok: false, error: 'You have several requests waiting already. Wait for answers first.' };
   const theirs = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM seat_requests WHERE product_id = ? AND status = 'pending'", [p.id]);
   if (Number(theirs?.n ?? 0) >= MAX_PENDING_PER_PRODUCT) return { ok: false, error: 'This client has a lot of requests waiting. Try again later.' };
-  if (!existing && !(await hasConnects(userId, now, db))) return { ok: false, error: 'You have used all 60 Connects this month. They refill on the 1st.' };
+  if (!existing && !(await hasConnects(userId, now, db))) return { ok: false, error: 'You have used all 60 Connects in this cycle. They top back up to 60 on your monthly renewal day.' };
   const id = existing?.id ?? randomId();
   if (existing) await db.run("UPDATE seat_requests SET status = 'pending', created_at = ?, decided_at = NULL, note = ?, link = ?, upload_id = ? WHERE id = ?", [nowIso(now), note || existing.note, link || existing.link, uploadId ?? existing.upload_id, id]);
   else await db.run("INSERT INTO seat_requests (id, seat_id, product_id, user_id, status, note, link, upload_id, created_at) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?)", [id, seat.id, p.id, userId, note, link, uploadId, nowIso(now)]);
@@ -142,7 +142,7 @@ export async function decideRequest(userId: string, admin: boolean, requestId: s
     }
     await db.run('UPDATE seat_requests SET status = ?, decided_at = ? WHERE id = ?', [approve ? 'approved' : 'declined', nowIso(now), r.id]);
     const role = ROLES[seat?.role as RoleKey]?.name ?? 'open';
-    await notify(r.user_id, approve ? `Good news: the client approved your request for the ${role} seat at ${p.name}. Take it before someone else does.` : `The client could not seat you as ${role} at ${p.name} this time.`, `/p/${p.slug}`, db);
+    await notify(r.user_id, approve ? `Good news: the client approved your request for the ${role} seat at ${p.name}. Take it before someone else does.` : `The client could not seat you as ${role} at ${p.name} this time.`, `/p/${p.slug}`, db, { email: approve ? 'your application was accepted' : 'about your application' });
     await audit(approve ? 'seat.request.approved' : 'seat.request.declined', userId, { productId: r.product_id, seatId: r.seat_id, requestId: r.id }, db);
     return { ok: true as const, status: approve ? ('approved' as const) : ('declined' as const) };
   });

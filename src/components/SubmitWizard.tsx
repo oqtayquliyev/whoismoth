@@ -2,7 +2,7 @@
 // Publish a project in three steps: 1 the team (templates, any number of roles, each with its own pay, requirements and
 // instructions, the working order, optional HR organiser) → 2 the project → 3 review and publish.
 // The team budget is the sum of the roles. Every role is paid; big budgets start with a deposit.
-import { useActionState, useMemo, useRef, useState } from 'react';
+import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { lensFor, CATEGORIES, DEFAULT_MODE, ROLES, STAGES, defaultEvidence, money, type RoleKey } from '@/lib/roles.ts';
 import { createTableAction } from '@/app/actions/tables.ts';
@@ -119,11 +119,38 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
   const [tplQ, setTplQ] = useState('');
   const [leadNote, setLeadNote] = useState(false);
   const [sequential, setSequential] = useState<boolean>(initial?.workOrder === 'sequential');
-  const [step, setStep] = useState(0);
+  const STEP_KEYS = ['team', 'project', 'review'];
+  const [step, setStepRaw] = useState(0);
+  const setStep = (v: number | ((s: number) => number)) => {
+    const n = typeof v === 'function' ? v(step) : v;
+    if (n === step) return;
+    const u = new URL(window.location.href);
+    u.searchParams.set('step', STEP_KEYS[n]);
+    window.history.pushState({ step: n }, '', u.toString());
+    window.scrollTo({ top: 0 });
+    setStepRaw(n);
+  };
+  // Each step has its own address (?step=team|project|review); Back/Forward move between steps.
+  useEffect(() => {
+    const u = new URL(window.location.href);
+    if (!u.searchParams.get('step')) {
+      u.searchParams.set('step', 'team');
+      window.history.replaceState({ step: 0 }, '', u.toString());
+    }
+    const onPop = () => {
+      const k = new URL(window.location.href).searchParams.get('step');
+      setStepRaw(Math.max(0, STEP_KEYS.indexOf(k ?? 'team')));
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [payFull, setPayFull] = useState(false);
+  const [totalDraft, setTotalDraft] = useState('');
+  const [spin, setSpin] = useState({ rot: 0, lit: null as number | null });
   const [problem, setProblem] = useState<string | null>(null);
   const [openBrief, setOpenBrief] = useState<string | null>(null);
   const [idem] = useState(() => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().replace(/-/g, '') : String(Math.random()).slice(2) + Date.now()));
-  const [how, setHow] = useState<'link' | 'shot'>('link');
   const [shot, setShot] = useState<{ url: string; name: string } | null>(null);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -143,6 +170,38 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
   const proFeePercent = feesFor(budget, feeTiers).proPct;
   const deposit = depositFor(total, { depositAboveCents: rules.depositAboveCents, depositPercent: rules.depositPercent, tiers: rules.tiers, custom: rules.hasCustom ? { url: 'x', productId: 'x' } : null });
   const hasHr = team.some((r) => r.hr);
+  // Budget first: share a total across the roles, in proportion to what each role has now (evenly if nothing is set).
+  const spread = (raw = totalDraft) => {
+    const want = Math.round((Number(raw.replace(/[^0-9.]/g, '')) || 0) * 100);
+    if (!want || !team.length) return;
+    const weights = team.map((r) => centsOf(r) || 1);
+    const sum = weights.reduce((a, b) => a + b, 0);
+    let left = Math.floor(want / 100);
+    const parts = weights.map((w, i) => {
+      if (i === weights.length - 1) return left;
+      const v = Math.max(1, Math.floor(((want / 100) * w) / sum));
+      left -= v;
+      return v;
+    });
+    setTeam((t) => t.map((r, i) => (r.pricing === 'hourly' ? { ...r, hours: String(Math.max(1, Math.round(parts[i] / (Number(r.rate) || 40)))) } : { ...r, price: String(parts[i]) })));
+  };
+  // The bottle on the preview: flexible order spins to a random seat; in order it steps round the table clockwise.
+  useEffect(() => {
+    if (step !== 0 || team.length < 1) return;
+    const n = team.length;
+    const t = setInterval(() => {
+      setSpin((cur) => {
+        const from = cur.lit ?? -1;
+        const to = sequential ? (from + 1) % n : Math.floor(Math.random() * n);
+        const base = cur.rot - (((cur.rot % 360) + 360) % 360);
+        let rot = base + (360 / n) * to;
+        if (rot <= cur.rot) rot += 360;
+        if (!sequential) rot += 720;
+        return { rot, lit: to };
+      });
+    }, sequential ? 2600 : 4200);
+    return () => clearInterval(t);
+  }, [step, team.length, sequential]);
   const hasBreaker = team.some((r) => r.role === 'breaker');
 
   const addRole = (title: string, c = 0, resp = '') => {
@@ -228,16 +287,16 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
     }
     if (s === 1) {
       if (!d.name.trim()) return 'Add a project title.';
-      if (d.tagline.trim().length < 3) return 'Add a one-line summary.';
-      if (how === 'link' && !d.url.trim()) return 'Add a link.';
-      if (how === 'shot' && !d.imageId) return 'Upload an image, or switch to a link.';
-      if (d.description.trim().length < 20) return 'Describe the project (20 characters or more).';
-      if (!d.category) return 'Pick a category.';
-      if (!d.stage) return 'Pick a stage.';
-      if (d.audience.trim().length < 2) return 'Say who it is for.';
-      if (d.question.trim().length < 8) return 'Add the main goal.';
-      if (hasBreaker && how === 'shot') return 'Security testing needs a link to the product.';
-      if (hasBreaker && !d.testScope.trim()) return 'Say what may be tested (under More details).';
+      if (d.description.trim().length < 20) return 'Describe the project in a few sentences (20 characters or more).';
+      if (d.url.trim()) {
+        try {
+          const u = new URL(/^https?:\/\//i.test(d.url.trim()) ? d.url.trim() : `https://${d.url.trim()}`);
+          if (!u.hostname.includes('.')) return 'That link does not look right. Paste the full address, like https://example.com.';
+        } catch {
+          return 'That link does not look right. Paste the full address, like https://example.com.';
+        }
+      }
+      if (hasBreaker && !d.url.trim()) return 'Security testing needs a link to the product (it must be on your own domain).';
     }
     return null;
   };
@@ -251,8 +310,9 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
 
   const payload = JSON.stringify({
     ...d,
-    url: how === 'link' ? d.url : '',
-    imageId: how === 'shot' ? d.imageId : null,
+    url: d.url.trim(),
+    imageId: d.imageId,
+    payFull,
     workOrder: sequential ? 'sequential' : 'parallel',
     keepOrder: true,
     budgetCents: budget,
@@ -340,6 +400,31 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
               </div>
             </div>
             <p className="tb-hint">{sequential ? 'Each role starts after the one above it is approved.' : 'Professionals join and start in any order.'}</p>
+            <div className="tb-total">
+              <label>
+                <span>Total budget</span>
+                <span className="tb-money tb-money-lg">
+                  <span aria-hidden="true">$</span>
+                  <input
+                    inputMode="decimal"
+                    value={totalDraft}
+                    placeholder={budget ? String(budget / 100) : '1000'}
+                    onChange={(e) => setTotalDraft(e.target.value.replace(/[^0-9.]/g, '').slice(0, 9))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        spread();
+                      }
+                    }}
+                    aria-label="Total budget in dollars"
+                  />
+                </span>
+              </label>
+              <button type="button" className="btn btn-sm" onClick={() => spread()} disabled={!team.length || !totalDraft}>
+                Spread across roles
+              </button>
+              <i>Then adjust any role. Now: {money(budget)}</i>
+            </div>
             <RoleSearch titles={titles} onAdd={(t) => addRole(t)} exclude={team.map((r) => r.title)} disabled={team.length >= MAX} />
 
             {team.length ? (
@@ -443,7 +528,11 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
           ) : null}
 
           {summary}
-          {deposit ? <p className="tb-hint">Large budget: a {money(deposit)} deposit opens the project, the rest is due when the work is done.</p> : null}
+          {deposit ? (
+            <p className="tb-hint">
+              You pay <b className="hl">{money(deposit)}</b> today to open the project; it is held for the professionals. The rest is due when the work is done, or pay in full at the last step.
+            </p>
+          ) : null}
         </div>
         <aside className="tb-live" aria-label="Your table">
           <div className="tb-live-in">
@@ -451,13 +540,16 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
             {team.length ? (
               <RoundTableSvg
                 seats={team.map((r, i) => ({ id: r.uid, role: r.role, name: r.title, open: true, judgeName: null, rewardCents: cents[i] }))}
-                rotation={0}
-                lit={null}
+                rotation={spin.rot}
+                lit={spin.lit !== null && spin.lit < team.length ? spin.lit : null}
                 label="Preview of your table"
-                centerTitle={d.name || 'Your project'}
                 centerSub={money(budget)}
                 moth={false}
+                bottle
               />
+            ) : null}
+            {team.length ? (
+              <p className="tb-live-cap">{sequential ? 'In order: the bottle moves seat by seat.' : 'Flexible: anyone can start, the bottle picks at random.'}</p>
             ) : (
               <div className="tb-live-empty">
                 <MiniTable seats={[]} size={180} />
@@ -478,63 +570,10 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
       ) : null}
 
       {step === 1 ? (
-        <fieldset className="tb-body" style={{ border: 0, padding: 0, margin: 0 }}>
+        <fieldset className="tb-body tb-narrow" style={{ border: 0, padding: 0, margin: 0 }}>
           <legend className="tb-h">About the project</legend>
           <Text label="Project title" value={d.name} onChange={(v) => set('name', v)} max={60} placeholder="Onboarding redesign for a budgeting app" />
-          <Text label="One-line summary" value={d.tagline} onChange={(v) => set('tagline', v)} max={80} placeholder="Fewer teams should drop off before inviting a colleague" />
-          <Area label="Description" value={d.description} onChange={(v) => set('description', v)} max={1500} />
-          <div className="field">
-            <span className="label">Link or image</span>
-            <div className="seg" role="radiogroup" aria-label="How to share the project">
-              <button type="button" role="radio" aria-checked={how === 'link'} onClick={() => setHow('link')}>
-                Link
-              </button>
-              <button type="button" role="radio" aria-checked={how === 'shot'} onClick={() => setHow('shot')}>
-                Image
-              </button>
-            </div>
-            {how === 'link' ? (
-              <input className="input" type="url" value={d.url} maxLength={300} placeholder="https://" onChange={(e) => set('url', e.target.value)} aria-label="Link" style={{ marginTop: 8 }} />
-            ) : (
-              <div style={{ marginTop: 8 }}>
-                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => upload(e.target.files?.[0])} disabled={uploading} aria-label="Image" />
-                {uploading ? <p className="small muted">Uploading…</p> : null}
-                {shot ? (
-                  <div className="up-prev">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={shot.url} alt="Uploaded image" />
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => (setShot(null), set('imageId', null))}>
-                      Remove
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            )}
-          </div>
-          <div className="tb-two">
-            <label className="field">
-              <span className="label">Category</span>
-              <select className="select" value={d.category} onChange={(e) => set('category', e.target.value)}>
-                <option value="">Choose…</option>
-                {CATEGORIES.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span className="label">Stage</span>
-              <select className="select" value={d.stage} onChange={(e) => set('stage', e.target.value)}>
-                <option value="">Choose…</option>
-                {STAGES.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <Text label="Who is it for?" value={d.audience} onChange={(v) => set('audience', v)} max={140} placeholder="Small teams that share a budget" />
-          <Area label="Main goal" value={d.question} onChange={(v) => set('question', v)} max={240} rows={2} />
+          <Area label="Description" value={d.description} onChange={(v) => set('description', v)} max={1500} rows={5} placeholder="What needs to be done, what you have already, and what good looks like." />
           <div className="field">
             <span className="label">Visibility</span>
             <div className="seg" role="radiogroup" aria-label="Visibility">
@@ -550,14 +589,64 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
               <span>Hide team names from others</span>
             </label>
           </div>
-          <details>
-            <summary className="small strong" style={{ cursor: 'pointer' }}>
-              More details
+          <details className="tb-more">
+            <summary>
+              <span className="tb-more-ico" aria-hidden="true">
+                <IPlus size={16} />
+              </span>
+              <span className="tb-more-t">
+                <b>More details</b>
+                <i>Link, image, category, stage, audience, goal, deadline and instructions. All optional, and they help the right people find you.</i>
+              </span>
+              <IChevronDown size={18} />
             </summary>
-            <div className="stack" style={{ ['--gap' as string]: '14px', marginTop: 12 }}>
-              <Area label="Instructions for the team" value={d.instructions} onChange={(v) => set('instructions', v)} max={1500} />
-              <Text label="Competitors or alternatives" value={d.competitors} onChange={(v) => set('competitors', v)} max={400} />
-              <Area label={`What may be tested${hasBreaker ? ' (required)' : ''}`} value={d.testScope} onChange={(v) => set('testScope', v)} max={800} rows={3} />
+            <div className="tb-more-body">
+              <div className="tb-two">
+                <label className="field">
+                  <span className="label">Link (optional)</span>
+                  <input className="input" inputMode="url" value={d.url} maxLength={300} placeholder="https://" onChange={(e) => set('url', e.target.value)} />
+                </label>
+                <div className="field">
+                  <span className="label">Image (optional)</span>
+                  {shot ? (
+                    <div className="up-prev">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={shot.url} alt="Uploaded image" />
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => (setShot(null), set('imageId', null))}>
+                        Remove
+                      </button>
+                    </div>
+                  ) : (
+                    <input ref={fileRef} className="input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => upload(e.target.files?.[0])} disabled={uploading} aria-label="Image" />
+                  )}
+                  {uploading ? <span className="hint">Uploading…</span> : null}
+                </div>
+              </div>
+              <div className="tb-two">
+                <label className="field">
+                  <span className="label">Category</span>
+                  <select className="select" value={d.category} onChange={(e) => set('category', e.target.value)}>
+                    <option value="">Choose…</option>
+                    {CATEGORIES.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="label">Stage</span>
+                  <select className="select" value={d.stage} onChange={(e) => set('stage', e.target.value)}>
+                    <option value="">Choose…</option>
+                    {STAGES.map((st) => (
+                      <option key={st.key} value={st.key}>
+                        {st.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <Text label="Who is it for?" value={d.audience} onChange={(v) => set('audience', v)} max={140} placeholder="Small teams that share a budget" />
+              <Area label="Main goal" value={d.question} onChange={(v) => set('question', v)} max={240} rows={2} />
+              <Area label="Instructions for the team" value={d.instructions} onChange={(v) => set('instructions', v)} max={1500} rows={3} />
               <label className="field">
                 <span className="label">Deadline</span>
                 <select className="select" value={d.deadlineDays} onChange={(e) => set('deadlineDays', Number(e.target.value))} style={{ maxWidth: 220 }}>
@@ -574,14 +663,13 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
       ) : null}
 
       {step === 2 ? (
-        <div className="tb-body">
+        <div className="tb-body tb-narrow">
           <h1 className="tb-h">Review and publish</h1>
           <div className="tb-review">
             <div>
               <b className="tb-review-title">{d.name}</b>
-              <p className="muted small">{d.tagline}</p>
               <p className="small" style={{ marginTop: 6 }}>
-                {d.category} · {sequential ? 'In order' : 'Flexible order'} · {d.visibility === 'private' ? 'Invite only' : 'Public'}
+                {d.category || 'Other'} · {sequential ? 'In order' : 'Flexible order'} · {d.visibility === 'private' ? 'Invite only' : 'Public'}
               </p>
             </div>
             <ol className="tb-review-roles">
@@ -607,17 +695,27 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
               <span>Service fee ({feePercent}%)</span>
               <b>{money(fee)}</b>
             </div>
-            {deposit ? (
-              <div>
-                <span>Deposit now</span>
-                <b>{money(deposit)}</b>
-              </div>
-            ) : null}
             <div className="tb-totals-main">
-              <span>You pay</span>
+              <span>Total</span>
               <b>{money(total)}</b>
             </div>
           </div>
+          {deposit ? (
+            <div className="tb-pay">
+              <div className={`tb-pay-opt${!payFull ? ' on' : ''}`} role="radio" aria-checked={!payFull} tabIndex={0} onClick={() => setPayFull(false)} onKeyDown={(e) => e.key === 'Enter' && setPayFull(false)}>
+                <span className="tb-pay-k">Pay today</span>
+                <b>{money(deposit)}</b>
+                <i>The rest, {money(total - deposit)}, is due when the work is done. Today’s payment is already held for the professionals.</i>
+              </div>
+              <div className={`tb-pay-opt${payFull ? ' on' : ''}`} role="radio" aria-checked={payFull} tabIndex={0} onClick={() => setPayFull(true)} onKeyDown={(e) => e.key === 'Enter' && setPayFull(true)}>
+                <span className="tb-pay-k">I want to pay in full now</span>
+                <b>{money(total)}</b>
+                <i>Everything is held for the team. Nothing left to pay later.</i>
+              </div>
+            </div>
+          ) : (
+            <p className="tb-hint">You pay {money(total)} today. It is held for the professionals.</p>
+          )}
           <p className="tb-hint">
             Held until you approve each role. Professionals keep {100 - proFeePercent}%. Unfilled roles are refunded. You can add roles later.
           </p>
@@ -679,11 +777,11 @@ function Text({ label, value, onChange, max, placeholder }: { label: string; val
   );
 }
 
-function Area({ label, value, onChange, max, rows = 4 }: { label: string; value: string; onChange: (v: string) => void; max: number; rows?: number }) {
+function Area({ label, value, onChange, max, rows = 4, placeholder }: { label: string; value: string; onChange: (v: string) => void; max: number; rows?: number; placeholder?: string }) {
   return (
     <label className="field">
       <span className="label">{label}</span>
-      <textarea className="textarea" rows={rows} value={value} maxLength={max} onChange={(e) => onChange(e.target.value)} style={{ minHeight: rows * 26 }} />
+      <textarea className="textarea" rows={rows} value={value} maxLength={max} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} style={{ minHeight: rows * 26 }} />
     </label>
   );
 }

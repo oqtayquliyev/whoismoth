@@ -59,7 +59,13 @@ test('roles can be added before payment, the board tracks the moth, order, histo
   assert.equal((await addSeat(a, r.id, { label: 'Sneaky', rewardCents: 1500 })).ok, false, 'only the client adds roles');
   assert.equal((await seats(r.id)).length, 5);
   await fundForTests(r.id);
-  assert.equal((await addSeat(owner, r.id, { label: 'Too late', rewardCents: 1500 })).ok, false, 'roles are fixed after payment');
+  {
+    // After payment a new role is not free: its price and fee are added to what the client still owes.
+    const before = await (await getDb()).get<{ budget_cents: number; paid_cents: number }>('SELECT budget_cents, paid_cents FROM products WHERE id = ?', [r.id]);
+    assert.ok((await addSeat(owner, r.id, { label: 'Late Reviewer', rewardCents: 1500 })).ok, 'roles can be added to a paid project');
+    const after = await (await getDb()).get<{ budget_cents: number; paid_cents: number }>('SELECT budget_cents, paid_cents FROM products WHERE id = ?', [r.id]);
+    assert.ok(Number(after!.budget_cents) > Number(before!.budget_cents) && Number(after!.paid_cents) < Number(after!.budget_cents), 'the new role is owed, not free');
+  }
 
   const ids = (await seats(r.id)).map((x) => x.id);
   // sequential: only the first seat can be taken, until the client chooses a moth out of order

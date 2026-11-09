@@ -17,7 +17,7 @@ export default async function Home() {
   const real = await listTables({ sort: 'top', limit: 3 });
   const facts = await clientFacts(real.map((t) => t.product.owner_id));
   const jobs: JobView[] = [...real.map((t) => jobFromTable(t, facts.get(t.product.owner_id))), ...DEMO_PROJECTS].slice(0, 3);
-  const clientHref = user ? '/tables?start=1&as=client' : '/signup?as=client';
+  const clientHref = user ? '/submit' : '/signup?as=client&next=%2Fsubmit';
   const proHref = user ? '/tables?start=1&as=pro' : '/signup?as=pro';
 
   return (

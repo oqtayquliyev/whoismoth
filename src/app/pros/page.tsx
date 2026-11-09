@@ -4,7 +4,7 @@ import { listPros, countryName, type ProSort } from '@/lib/pros.ts';
 import { COUNTRIES } from '@/lib/countries.ts';
 import { specializationTitles } from '@/lib/humanJobs.ts';
 import { money } from '@/lib/roles.ts';
-import { Portrait } from '@/components/Portrait.tsx';
+import { Avatar } from '@/components/ui.tsx';
 import { TrustStrip } from '@/components/TrustStrip.tsx';
 
 export const metadata: Metadata = { title: 'Find talent' };
@@ -102,33 +102,36 @@ export default async function ProsPage({ searchParams }: { searchParams: Promise
             const rating = c.avgQuality !== null ? Math.min(5, Math.max(1, (c.avgQuality / 4) * 5)) : null;
             const tags = [...c.specializations].slice(0, 3);
             return (
-              <article key={c.id} className="tl-card">
+              <Link key={c.id} href={`/u/${c.handle}`} className="tl-card tl-card-link">
                 <div className="tl-top">
-                  <Portrait name={c.name} size={64} src={c.avatar_id ? `/api/uploads/${c.avatar_id}` : null} />
+                  <Avatar name={c.name} seed={c.handle} size={64} src={c.avatar_id ? `/api/uploads/${c.avatar_id}` : null} />
                   <div className="tl-id">
                     <b>{c.name}</b>
                     <span>{c.country ? countryName(c.country) : 'Remote'}</span>
                     <span className="tl-stats">
                       <b>{c.hourly_rate_cents ? `${money(c.hourly_rate_cents)}/hr` : c.rate_cents ? `from ${money(c.rate_cents)}` : 'Rate on request'}</b>
                       {rating !== null ? <span>★ {rating.toFixed(1)}</span> : <span className="tl-new">New</span>}
-                      <span>{c.approved} job{c.approved === 1 ? '' : 's'}</span>
                     </span>
                   </div>
                 </div>
+                <span className="tl-kpis">
+                  <span>
+                    <b>{money(c.earnedCents)}</b> earned
+                  </span>
+                  <span>
+                    <b>{c.successRate === null ? '–' : `${Math.round(c.successRate * 100)}%`}</b> Job Success
+                  </span>
+                </span>
                 <p className="tl-bio">{c.headline ? `${c.headline}. ` : ''}{c.bio}</p>
                 {tags.length ? (
                   <div className="tl-tags">
                     {tags.map((t) => (
-                      <Link key={t} href={`/pros?spec=${encodeURIComponent(t)}`}>
-                        {t}
-                      </Link>
+                      <span key={t}>{t}</span>
                     ))}
                   </div>
                 ) : null}
-                <Link className="tl-btn" href={`/u/${c.handle}`}>
-                  See profile
-                </Link>
-              </article>
+                <span className="tl-btn">See profile</span>
+              </Link>
             );
           })}
         </div>

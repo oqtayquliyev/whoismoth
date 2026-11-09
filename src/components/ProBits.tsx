@@ -111,6 +111,15 @@ export function ClientCardView({ c, warning }: { c: ClientCard; warning?: string
       <p className="label small" style={{ margin: 0 }}>
         About the client
       </p>
+      <p className="strong">{c.shortName}</p>
+      <div className="trust-score">
+        <span className={c.hireRate === null ? '' : c.hireRate >= 0.6 ? 'good' : 'bad'}>
+          <b>{c.hireRate === null ? '–' : `${Math.round(c.hireRate * 100)}%`}</b> hire rate
+        </span>
+        <span className={c.cancelled ? 'bad' : 'good'}>
+          <b>{c.cancelled}</b> cancelled
+        </span>
+      </div>
       <p className="row" style={{ ['--gap' as string]: '8px' }}>
         {c.paymentVerified ? <span className="pill pill-ok">✓ Payment verified</span> : <span className="pill pill-warn">Payment not verified yet</span>}
       </p>

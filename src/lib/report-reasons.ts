@@ -6,5 +6,8 @@ export const REPORT_REASONS = {
   unsafe: 'Unsafe or illegal',
   off_platform: 'Trying to take the deal off WhoIsMoth',
   fake: 'Fake, copied or AI-generated work',
+  payment_balance: 'Payment: the client has not paid the balance',
+  payment_approved: 'Payment: approved work was not paid',
+  payment_other: 'Payment: something else is wrong',
   other: 'Something else',
 } as const;

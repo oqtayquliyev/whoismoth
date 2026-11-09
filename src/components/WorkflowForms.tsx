@@ -134,7 +134,7 @@ export function RateCreatorForm({ seatId }: { seatId: string }) {
   );
 }
 
-export function ReportForm({ kind, targetId, back, label = 'Report a problem' }: { kind: 'table' | 'take' | 'user' | 'message'; targetId: string; back: string; label?: string }) {
+export function ReportForm({ kind, targetId, back, label = 'Report a problem', only }: { kind: 'table' | 'take' | 'user' | 'message'; targetId: string; back: string; label?: string; only?: (keyof typeof REPORT_REASONS)[] }) {
   const [open, setOpen] = useState(false);
   if (!open)
     return (
@@ -149,8 +149,8 @@ export function ReportForm({ kind, targetId, back, label = 'Report a problem' }:
       <input type="hidden" name="back" value={back} />
       <label className="field" style={{ marginTop: 0 }}>
         <span className="label small">What is wrong?</span>
-        <select className="select" name="reason" defaultValue="other">
-          {Object.entries(REPORT_REASONS).map(([k, v]) => (
+        <select className="select" name="reason" defaultValue={only?.[0] ?? 'other'}>
+          {Object.entries(REPORT_REASONS).filter(([k]) => !only || (only as string[]).includes(k)).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
             </option>

@@ -26,7 +26,7 @@ function objectUrl(e: AppEnv, id: string): string {
   return `${e.storage!.url}/storage/v1/object/${e.storage!.bucket}/${id}`;
 }
 
-export type UploadPurpose = 'table' | 'evidence' | 'message' | 'logo' | 'proposal' | 'chat' | 'avatar';
+export type UploadPurpose = 'table' | 'evidence' | 'message' | 'logo' | 'proposal' | 'chat' | 'avatar' | 'portfolio';
 
 export async function saveUpload(ownerId: string, bytes: Uint8Array, now = new Date(), purpose: UploadPurpose = 'table'): Promise<{ ok: true; id: string } | { ok: false; error: string; status: number }> {
   if (!bytes.length) return { ok: false, error: 'That file is empty.', status: 400 };
@@ -109,6 +109,8 @@ export async function mayOpenUpload(id: string, user: { id: string } | null, adm
     if (product.status === 'hidden') return { allowed: false, isPublic: false };
     return { allowed: await canViewProduct(product, user, admin), isPublic: product.visibility === 'public' };
   }
+  // Portfolio images on a profile are public.
+  if (await db.get("SELECT 1 AS x FROM uploads WHERE id = ? AND purpose = 'portfolio' AND attached = 1", [id])) return { allowed: true, isPublic: true };
   // Profile photos are public, like the illustrated portraits they replace.
   if (await db.get('SELECT 1 AS x FROM users WHERE avatar_id = ? AND deleted_at IS NULL', [id])) return { allowed: true, isPublic: true };
   if (!user) return { allowed: false, isPublic: false };

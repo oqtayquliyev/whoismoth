@@ -13,6 +13,7 @@ import { Avatar, shortDate } from '@/components/ui.tsx';
 import { IImage, ILink, IPin } from '@/components/Icons.tsx';
 import { Stars } from '@/components/ProBits.tsx';
 import { AppShell } from '@/components/AppShell.tsx';
+import { portfolioImages } from '@/lib/portfolio.ts';
 import { SaveReviewerButton } from '@/components/WorkflowForms.tsx';
 
 export const dynamic = 'force-dynamic';
@@ -71,6 +72,7 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
   const langs = p.languages ? p.languages.split(',') : [];
   const back = `/u/${p.handle}`;
   const featured = history.find((h) => h.image_id && h.visibility !== 'private' && !h.anonymous);
+  const portfolio = await portfolioImages(p.id);
   const reviews = history.filter((h) => h.q !== null && h.q !== undefined);
   const TABS = [
     { k: 'work', label: 'Work' },
@@ -85,7 +87,7 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
         <div className="pf-id">
           <div className="pf-top">
             <span className="pf-av">
-              <Avatar name={p.name} seed={p.handle} size={84} />
+              <Avatar name={p.name} seed={p.handle} size={84} src={p.avatar_id ? `/api/uploads/${p.avatar_id}` : null} />
               <i className={p.available ? 'on' : ''} aria-hidden="true" />
             </span>
             <div className="pf-badges">
@@ -139,7 +141,12 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
           </dl>
         </div>
         <div className="pf-feature">
-          {featured ? (
+          {portfolio.length ? (
+            <a href={p.portfolio_url || `/api/uploads/${portfolio[0]}`} className="pf-feature-media" target="_blank" rel="noopener noreferrer nofollow ugc">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/api/uploads/${portfolio[0]}`} alt={`${p.name} portfolio`} />
+            </a>
+          ) : featured ? (
             <Link href={`/p/${featured.slug}`} className="pf-feature-media">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/api/uploads/${featured.image_id}`} alt={featured.name} />
@@ -175,6 +182,20 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
         ) : null}
       </nav>
 
+      {tab === 'work' && portfolio.length ? (
+        <ul className="pf-grid" style={{ marginBottom: 24 }}>
+          {portfolio.map((id) => (
+            <li key={id}>
+              <a className="pf-work" href={`/api/uploads/${id}`} target="_blank" rel="noopener noreferrer">
+                <span className="pf-thumb">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/api/uploads/${id}`} alt="Portfolio" />
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {tab === 'work' ? (
         history.length ? (
           <ul className="pf-grid">
@@ -199,7 +220,7 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
               return <li key={i}>{hidden ? <div className="pf-work">{inner}</div> : <Link className="pf-work" href={`/p/${h.slug}`}>{inner}</Link>}</li>;
             })}
           </ul>
-        ) : (
+        ) : portfolio.length ? null : (
           <div className="pf-empty">
             <b>No work yet</b>
             <span>{own ? 'Approved projects appear here.' : 'Nothing to show yet.'}</span>

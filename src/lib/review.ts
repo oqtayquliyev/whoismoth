@@ -29,7 +29,7 @@ export async function reviewTable(adminId: string, productId: string, approve: b
   const p = await db.get<{ owner_id: string; name: string; slug: string }>('SELECT owner_id, name, slug FROM products WHERE id = ?', [productId]);
   if (!p) return { ok: false, error: 'Not found.' };
   await db.run('UPDATE products SET review_status = ?, review_note = ?, updated_at = ? WHERE id = ?', [approve ? 'approved' : 'rejected', note.trim().slice(0, 500), nowIso(), productId]);
-  await notify(p.owner_id, approve ? `${p.name} was approved and is now public.` : `${p.name} was not approved: ${note.trim().slice(0, 200)}`, `/p/${p.slug}`, db);
+  await notify(p.owner_id, approve ? `${p.name} was approved and is now public.` : `${p.name} was not approved: ${note.trim().slice(0, 200)}`, `/p/${p.slug}`, db, { email: approve ? 'your project is approved' : 'your project needs changes' });
   await audit(approve ? 'review.table_approved' : 'review.table_rejected', adminId, { productId }, db);
   return { ok: true };
 }
@@ -39,7 +39,7 @@ export async function reviewPro(adminId: string, userId: string, approve: boolea
   const db = await getDb();
   const n = await db.run('UPDATE users SET pro_review = ?, pro_review_note = ? WHERE id = ?', [approve ? 'approved' : 'rejected', note.trim().slice(0, 500), userId]);
   if (!n) return { ok: false, error: 'Not found.' };
-  await notify(userId, approve ? 'Your professional profile was approved. You can take seats now.' : `Your professional profile needs changes: ${note.trim().slice(0, 200)}`, '/pro/setup', db);
+  await notify(userId, approve ? 'Your professional profile was approved. You can take seats now.' : `Your professional profile needs changes: ${note.trim().slice(0, 200)}`, '/pro/setup', db, { email: approve ? 'your profile is approved' : 'your profile needs changes' });
   await audit(approve ? 'review.pro_approved' : 'review.pro_rejected', adminId, { userId }, db);
   return { ok: true };
 }

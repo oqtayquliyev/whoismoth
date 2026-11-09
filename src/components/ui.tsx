@@ -15,7 +15,12 @@ export function initials(name: string): string {
   return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
 }
 
-export function Avatar({ name, seed, size = 32 }: { name: string; seed?: string; size?: number }) {
+export function Avatar({ name, seed, size = 32, src }: { name: string; seed?: string; size?: number; src?: string | null }) {
+  if (src)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img className="avatar avatar-img" src={src} alt={name} width={size} height={size} style={{ width: size, height: size }} />
+    );
   return (
     <span className="avatar" style={{ width: size, height: size }} role="img" aria-label={name}>
       <PersonIcon size={Math.round(size * 0.58)} />

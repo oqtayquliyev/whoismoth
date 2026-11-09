@@ -12,6 +12,24 @@ import { CLIENT_KINDS } from '@/lib/signupOptions.ts';
 
 type R = { ok: true } | { ok: false; error: string };
 
+export async function addPortfolioAction(uploadId: string): Promise<R> {
+  const u = await currentUser();
+  if (!u) return { ok: false, error: 'Sign in first.' };
+  const { addPortfolioImage } = await import('@/lib/portfolio.ts');
+  const r = await addPortfolioImage(u.id, String(uploadId));
+  if (r.ok) revalidatePath('/', 'layout');
+  return r;
+}
+
+export async function removePortfolioAction(uploadId: string): Promise<R> {
+  const u = await currentUser();
+  if (!u) return { ok: false, error: 'Sign in first.' };
+  const { removePortfolioImage } = await import('@/lib/portfolio.ts');
+  await removePortfolioImage(u.id, String(uploadId));
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
 export async function setAvatarAction(uploadId: string | null): Promise<R> {
   const u = await currentUser();
   if (!u) return { ok: false, error: 'Sign in first.' };

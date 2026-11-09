@@ -103,3 +103,14 @@ export const GROUP_COLOR: Record<string, string> = {
   Trades: '#495057',
   'AI-native': '#7048E8',
 };
+
+const STARTERS = ['UI Designer', 'Software Engineer', 'Copywriter', 'Data Analyst', 'Product Manager', 'Social Media Manager', 'Translator', 'SEO Specialist'];
+
+/** Roles to suggest next to the ones a person already has: other remote roles in the same industries. */
+export function suggestRoles(mine: string[], limit = 6): string[] {
+  const have = new Set(mine.map((x) => x.toLowerCase()));
+  const roles = remoteRoles();
+  const industries = new Set(roles.filter((r) => have.has(r.title.toLowerCase())).map((r) => r.industry));
+  const pool = industries.size ? roles.filter((r) => industries.has(r.industry)).sort((a, b) => change(outlook(b)) - change(outlook(a))).map((r) => r.title) : STARTERS;
+  return [...new Set(pool)].filter((t) => !have.has(t.toLowerCase())).slice(0, limit);
+}

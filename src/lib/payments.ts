@@ -173,7 +173,7 @@ export async function fulfilOrder(ref: string, sale: VerifiedSale, now = new Dat
       const text = opened
         ? `Payment of ${amount} USD confirmed. ${p.name} is open and its seats can be claimed.${due ? ` The balance of ${(due / 100).toFixed(2)} USD is due once the work is done.` : ''}`
         : `Payment of ${amount} USD confirmed for ${p.name}.${released ? ` ${released} approved reward${released === 1 ? ' was' : 's were'} released to the team.` : ''}${due ? ` ${(due / 100).toFixed(2)} USD is still due.` : ' The table is fully paid.'}`;
-      await notify(p.owner_id, text, `/p/${p.slug}`, db);
+      await notify(p.owner_id, text, `/p/${p.slug}`, db, { email: 'payment received' });
     }
     await audit('payment.funded', null, { productId: order.product_id, orderId: order.id, kind: order.kind, amountCents: sale.priceCents, test: sale.test, method }, db);
     return 'funded';

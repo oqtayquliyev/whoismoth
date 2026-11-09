@@ -33,7 +33,7 @@ export async function createTableAction(_: FormState, fd: FormData): Promise<For
     return { error: 'Something went wrong reading the form. Reload and try again.' };
   }
   // One request per form load: a double click or a retry returns the first answer instead of making a second table.
-  const r = await withIdempotency(user.id, str(fd, 'idem'), 'create_table', () => createTable(user.id, payload, env(), true));
+  const r = await withIdempotency(user.id, str(fd, 'idem'), 'create_table', async () => createTable(user.id, payload, env(), true, new Date(), { isAdmin: await isAdmin(user) }));
   if (!r.ok) return { error: r.error };
   // Posting a table makes you a client (privately). Their country shows on the client card professionals see.
   {

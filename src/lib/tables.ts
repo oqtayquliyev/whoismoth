@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { getDb, nowIso, type Db } from './db.ts';
 import { randomId } from './crypto.ts';
 import { env, type AppEnv } from './env.ts';
-import { cleanRoleLabel, lensFor, ROLES, CATEGORIES, DEFAULT_MODE, STAGES, defaultEvidence, inWorkingOrder, isEvidence, isMode, isRole, type EvidenceKey, type ModeKey, type RoleKey } from './roles.ts';
+import { cleanRoleLabel, lensFor, ROLES, CATEGORIES, LEGACY_CATEGORIES, DEFAULT_MODE, STAGES, defaultEvidence, inWorkingOrder, isEvidence, isMode, isRole, type EvidenceKey, type ModeKey, type RoleKey } from './roles.ts';
 import { notify } from './notify.ts';
 import { audit } from './audit.ts';
 import { logEvent, resetSeatRecord, termsSnapshot, termsSummary } from './protocol.ts';
@@ -146,6 +146,8 @@ export interface TableInput {
   workOrder?: unknown;
   /** true: keep the seats in the order given instead of the default working order. */
   keepOrder?: unknown;
+  /** true: the client pays the whole amount now instead of a deposit. */
+  payFull?: unknown;
   /** The team budget (must equal the sum of the seats). The client pays it plus the service fee. */
   budgetCents?: unknown;
   seats: SeatInput[];
@@ -186,27 +188,34 @@ export function validateTable(input: TableInput, e: AppEnv, _paidAllowed = true,
   | { ok: false; error: string; field?: string } {
   const name = text(input.name, 1, 60);
   if (!name) return { ok: false, field: 'name', error: 'Give the product a name (up to 60 characters).' };
-  const tagline = text(input.tagline, 3, 80);
-  if (!tagline) return { ok: false, field: 'tagline', error: 'Add a one-line tagline (3–80 characters).' };
+  // The short summary is optional now: it falls back to the start of the description.
+  const rawDesc = typeof input.description === 'string' ? input.description.replace(/\s+/g, ' ').trim() : '';
+  const tagline = text(input.tagline, 3, 80) || (rawDesc.length >= 3 ? (rawDesc.length > 80 ? `${rawDesc.slice(0, 77).trimEnd()}…` : rawDesc) : null);
+  if (!tagline) return { ok: false, field: 'description', error: 'Describe the project in a few sentences.' };
   const imageId = typeof input.imageId === 'string' && input.imageId ? input.imageId : null;
   const rawUrl = typeof input.url === 'string' ? input.url.trim() : '';
-  const url = rawUrl ? cleanUrl(rawUrl) : imageId ? '' : null;
-  if (url === null) return { ok: false, field: 'url', error: rawUrl ? 'That link does not look right. Paste the full web address.' : 'Add a link to the product, or upload a screenshot.' };
+  // A link and an image are both optional.
+  const url = rawUrl ? cleanUrl(rawUrl.replace(/\s+/g, '')) : '';
+  if (url === null) return { ok: false, field: 'url', error: 'That link does not look right. Paste the full address, like https://example.com.' };
   const visibility = input.visibility === 'private' ? 'private' : 'public';
   const anonymous = input.anonymous === true || input.anonymous === 1 || input.anonymous === 'on' ? 1 : 0;
   const description = text(input.description, 20, 1500);
   if (!description) return { ok: false, field: 'description', error: 'Describe the product in 20–1500 characters.' };
-  const category = typeof input.category === 'string' && (CATEGORIES as readonly string[]).includes(input.category) ? input.category : null;
+  // Category, audience, stage and goal are optional (More details); sensible defaults keep old screens working.
+  const known = [...CATEGORIES, ...LEGACY_CATEGORIES] as readonly string[];
+  const category = typeof input.category === 'string' && input.category ? (known.includes(input.category) ? input.category : null) : 'Other';
   if (!category) return { ok: false, field: 'category', error: 'Pick a category.' };
-  const audience = text(input.audience, 2, 140);
-  if (!audience) return { ok: false, field: 'audience', error: 'Say who it is for.' };
-  const stage = STAGES.find((s) => s.key === input.stage)?.key;
+  const audience = typeof input.audience === 'string' && input.audience.trim() ? text(input.audience, 2, 140) : 'Anyone';
+  if (!audience) return { ok: false, field: 'audience', error: 'Say who it is for (2–140 characters).' };
+  const stage = input.stage ? STAGES.find((s) => s.key === input.stage)?.key : 'idea';
   if (!stage) return { ok: false, field: 'stage', error: 'Pick a stage.' };
-  const question = text(input.question, 8, 240);
-  if (!question) return { ok: false, field: 'question', error: 'Ask the table one main question (8–240 characters).' };
+  const question = typeof input.question === 'string' && input.question.trim() ? text(input.question, 8, 240) : 'Deliver the work described in the project.';
+  if (!question) return { ok: false, field: 'question', error: 'The main goal is 8–240 characters.' };
   const instructions = text(input.instructions, 0, 1500);
   const competitors = text(input.competitors, 0, 400);
-  const testScope = text(input.testScope, 0, 800);
+  const testScopeIn = text(input.testScope, 0, 800);
+  // Security testers may only test the project's own link unless the client says otherwise.
+  const testScope = testScopeIn === '' && Array.isArray(input.seats) && input.seats.some((x) => x.role === 'breaker' || lensFor(String(x.label ?? '')) === 'breaker') ? 'Only the link given in this project, without load testing or access to other people’s data.' : testScopeIn;
   if (instructions === null || competitors === null || testScope === null) return { ok: false, error: 'One of the optional fields is too long.' };
   const deadlineDays = Number(input.deadlineDays ?? 7);
   if (!Number.isInteger(deadlineDays) || deadlineDays < 3 || deadlineDays > 30) return { ok: false, field: 'deadlineDays', error: 'Pick a deadline between 3 and 30 days.' };
@@ -295,10 +304,11 @@ function slugify(s: string): string {
 type Validated = Extract<ReturnType<typeof validateTable>, { ok: true }>['value'];
 
 /** Limits that depend on who is asking: trust level, fair-pay floor, link safety, security-testing requirements. */
-async function createGate(db: Db, ownerId: string, t: Validated, e: AppEnv, now: Date): Promise<{ ok: false; error: string; field?: string } | null> {
+async function createGate(db: Db, ownerId: string, t: Validated, e: AppEnv, now: Date, admin = false): Promise<{ ok: false; error: string; field?: string } | null> {
   const trust = await trustFor(ownerId, now, db);
   const day = await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM products WHERE owner_id = ? AND created_at >= ?', [ownerId, nowIso(new Date(now.getTime() - 86_400_000))]);
-  if (Number(day?.n ?? 0) >= trust.limits.tablesPerDay) {
+  // Admins test the whole flow end to end, so the daily limit for new accounts does not apply to them.
+  if (!admin && Number(day?.n ?? 0) >= trust.limits.tablesPerDay) {
     return { ok: false, error: `You have put up ${trust.limits.tablesPerDay} tables in the last day, which is the limit at the ${trust.label} level. Try again tomorrow.` };
   }
   if (t.url) {
@@ -324,14 +334,14 @@ async function createGate(db: Db, ownerId: string, t: Validated, e: AppEnv, now:
   return null;
 }
 
-export async function createTable(ownerId: string, input: TableInput, e: AppEnv, _paidAllowed = true, now = new Date(), opts: { isTest?: boolean; rules?: PricingRules } = {}): Promise<CreateResult> {
+export async function createTable(ownerId: string, input: TableInput, e: AppEnv, _paidAllowed = true, now = new Date(), opts: { isTest?: boolean; rules?: PricingRules; isAdmin?: boolean } = {}): Promise<CreateResult> {
   const rules = opts.rules ?? (await getPricing(e));
   const v = validateTable(input, e, true, rules.maxSeats, rules.feeTiers);
   if (!v.ok) return v;
   const t = v.value;
-  const deposit = depositFor(t.budget_cents, rules);
+  const deposit = input.payFull === true ? 0 : depositFor(t.budget_cents, rules);
   return (await getDb()).tx(async (db) => {
-    const gate = await createGate(db, ownerId, t, e, now);
+    const gate = await createGate(db, ownerId, t, e, now, Boolean(opts.isAdmin));
     if (gate) return gate;
     if (t.imageId) {
       const up = await db.get<{ id: string }>('SELECT id FROM uploads WHERE id = ? AND owner_id = ? AND attached = 0', [t.imageId, ownerId]);
@@ -567,7 +577,7 @@ export const CLAIM_MESSAGES: Record<ClaimError, string> = {
   approval_required: 'This client approves who sits at the table. Ask for the seat first, then take it once the client says yes.',
   pending_review: 'This table is waiting for a WhoIsMoth review before seats open. It usually takes less than a day.',
   profile_pending: 'Your professional profile is waiting for a WhoIsMoth review. You can take seats once it is approved.',
-  no_connects: 'You have used all 60 Connects this month. They refill on the 1st.',
+  no_connects: 'You have used all 60 Connects in this cycle. They top back up to 60 on your monthly renewal day.',
 };
 
 /** Hold length: 48 hours, shorter after repeated lapses, so a seat is not parked by someone who keeps not delivering. */
@@ -647,7 +657,7 @@ export async function claimSeat(userId: string, seatId: string, viaSpin: boolean
     await logEvent(db, seatId, 'terms_accepted', termsSummary(seat, p), userId, now);
     await settleRequests(seatId, userId, now, db);
     await historyStart(db, seatId, p.id, userId, now);
-    await notify(p.owner_id, `Someone pulled up a chair at ${p.name}.`, `/p/${p.slug}`, db);
+    await notify(p.owner_id, `A professional took a seat at ${p.name}.`, `/p/${p.slug}`, db, { email: 'someone took a seat' });
     return { ok: true as const, seatId };
   });
 }

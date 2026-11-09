@@ -236,20 +236,33 @@ export function isRole(v: unknown): v is RoleKey {
 }
 
 export const CATEGORIES = [
-  'AI',
-  'Developer tools',
-  'Design tools',
-  'Productivity',
+  'Software development',
+  'Web and mobile apps',
+  'AI and machine learning',
+  'Design and creative',
+  'Video and animation',
+  'Writing and content',
   'Marketing',
-  'Sales',
-  'Finance',
+  'Sales and business development',
+  'Data and analytics',
+  'Finance and accounting',
+  'Legal',
+  'HR and recruiting',
+  'Customer support',
+  'Education and training',
   'Health',
-  'Education',
-  'Consumer',
   'E-commerce',
   'Games',
+  'Research',
+  'Translation',
+  'Admin support',
+  'Engineering and architecture',
+  'Music and audio',
   'Other',
 ] as const;
+
+/** Categories used before the list above; old projects keep them and they still validate. */
+export const LEGACY_CATEGORIES = ['AI', 'Developer tools', 'Design tools', 'Productivity', 'Sales', 'Finance', 'Education', 'Consumer'] as const;
 
 export const STAGES = [
   { key: 'idea', label: 'Idea' },

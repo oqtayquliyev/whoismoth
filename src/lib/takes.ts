@@ -171,7 +171,7 @@ export async function saveTake(userId: string, seatId: string, input: TakeInput,
         await queueFollowup(db, seat, t.fixes, now);
       }
       await db.run("UPDATE seats SET status = 'submitted', submitted_at = ?, hold_expires_at = NULL WHERE id = ?", [nowIso(now), seatId]);
-      await notify(p.owner_id, `A ${seatName(seat).toLowerCase()} take on ${p.name} is ready for you.`, `/p/${p.slug}#seat-${seat.position}`, db);
+      await notify(p.owner_id, `A ${seatName(seat).toLowerCase()} take on ${p.name} is ready for you.`, `/p/${p.slug}#seat-${seat.position}`, db, { email: 'work delivered for review' });
     }
     return { ok: true as const, submitted: submit, flags };
   });
@@ -245,7 +245,7 @@ export async function creditPendingReward(db: Db, seatId: string, now = new Date
   const pay = Number(seat.reward_pending);
   const clearsOn = await creditReward(db, seat, p, pay, pay < seat.reward_cents ? Math.round((pay / seat.reward_cents) * 100) : 100, now);
   await db.run('UPDATE seats SET reward_pending = 0 WHERE id = ?', [seatId]);
-  await notify(seat.judge_id, `The client paid the balance at ${p.name}. ${(pay / 100).toFixed(2)} USD (before the WhoIsMoth fee) is in clearing and becomes payable on ${clearsOn.slice(0, 10)}.`, `/seat/${seatId}`, db);
+  await notify(seat.judge_id, `The client paid the balance at ${p.name}. ${(pay / 100).toFixed(2)} USD (before the WhoIsMoth fee) is in clearing and becomes payable on ${clearsOn.slice(0, 10)}.`, `/seat/${seatId}`, db, { email: 'the client paid the balance' });
 }
 
 /**
@@ -291,7 +291,7 @@ export async function approveSeat(db: Db, seat: SeatRow, actorId: string | null,
   const paid = pending
     ? ` ${(pay / 100).toFixed(2)} USD is reserved for you and is credited as soon as the client pays the balance.`
     : pay > 0 && p.funded_at ? ` ${(pay / 100).toFixed(2)} USD is in clearing and becomes payable on ${(clearsOn ?? '').slice(0, 10)}.` : '';
-  await notify(seat.judge_id, `Your take on ${p.name} was approved.${paid}`, `/seat/${seat.id}`, db);
+  await notify(seat.judge_id, `Your take on ${p.name} was approved.${paid}`, `/seat/${seat.id}`, db, { email: 'your work was approved' });
   if (earnedBadge) await notify(seat.judge_id, `You earned the ${seatName(seat)} badge. Seats above $${(5000 / 100).toFixed(0)} in this role are now open to you.`, '/earnings', db);
   await audit('take.approved', actorId, { seatId: seat.id, productId: p.id, rewardCents: pay }, db);
 }

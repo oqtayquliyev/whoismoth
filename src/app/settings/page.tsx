@@ -11,6 +11,11 @@ import { COUNTRIES } from '@/lib/countries.ts';
 import { AvatarForm, SideSwitch, TaxForm } from '@/components/SettingsExtras.tsx';
 import { taxInfo } from '@/lib/tax.ts';
 import { AppShell } from '@/components/AppShell.tsx';
+import { SpecializationsInput } from '@/components/SpecializationsInput.tsx';
+import { PortfolioPicker } from '@/components/PortfolioPicker.tsx';
+import { portfolioImages } from '@/lib/portfolio.ts';
+import { specializationTitles } from '@/lib/humanJobs.ts';
+import { suggestRoles } from '@/lib/roleMarket.ts';
 
 export const metadata: Metadata = { title: 'Settings' };
 export const dynamic = 'force-dynamic';
@@ -19,6 +24,11 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const { welcome } = await searchParams;
   const user = await requireUser('/settings');
   const p = (await getProfile(user.id))!;
+  const myTitles = p.specializations.length ? p.specializations : p.skills.map((r) => ROLES[r].name);
+  const seen = new Set<string>();
+  const roleTitles = [...ROLE_KEYS.map((k) => ROLES[k].name), ...specializationTitles().map((x) => x.title)].filter((t) => (seen.has(t.toLowerCase()) ? false : (seen.add(t.toLowerCase()), true))).sort((a, b) => a.localeCompare(b));
+  const suggested = suggestRoles(myTitles);
+  const portfolio = await portfolioImages(user.id);
   const trust = await trustFor(user.id);
   const badges = await badgesFor(user.id);
   const admin = await isAdmin(user);
@@ -62,19 +72,16 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <span className="label">Bio</span>
           <textarea className="textarea" name="bio" defaultValue={p.bio} maxLength={280} style={{ minHeight: 70 }} />
         </label>
-        <fieldset className="field" style={{ border: 0, padding: 0, margin: '16px 0 0' }}>
-          <legend className="label">Seats you are good at</legend>
-          <div className="chips">
-            {ROLE_KEYS.map((r) => (
-              <label key={r} className="chip" style={{ cursor: 'pointer' }}>
-                <input type="checkbox" name="skills" value={r} defaultChecked={p.skills.includes(r)} style={{ accentColor: ROLES[r].color }} />
-                {ROLES[r].name}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <div className="field" style={{ marginTop: 16 }}>
+          <span className="label">Roles you are good at</span>
+          <SpecializationsInput name="specializations" initial={myTitles} specs={roleTitles} suggestions={suggested} />
+        </div>
+        <div className="field" style={{ marginTop: 16 }}>
+          <span className="label">Portfolio images</span>
+          <PortfolioPicker initial={portfolio} />
+        </div>
         <label className="field">
-          <span className="label">Portfolio (optional)</span>
+          <span className="label">Portfolio link (optional)</span>
           <input className="input" name="portfolioUrl" defaultValue={p.portfolio_url ?? ''} maxLength={300} />
         </label>
         <p className="small">

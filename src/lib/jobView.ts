@@ -17,6 +17,8 @@ export interface JobClient {
   spentCents: number;
   rating: number | null;
   projects: number;
+  hireRate?: number | null;
+  cancelled?: number;
 }
 
 export interface JobView {
@@ -68,6 +70,11 @@ export async function clientFacts(ownerIds: string[]): Promise<Map<string, JobCl
      WHERE p.owner_id IN (${q}) AND l.kind IN ('reward','reversal') GROUP BY p.owner_id`,
     ids,
   );
+  const hires = await db.all<{ owner_id: string; n: number; h: number }>(
+    `SELECT p.owner_id, COUNT(*) AS n, SUM(CASE WHEN s.judge_id IS NOT NULL THEN 1 ELSE 0 END) AS h FROM seats s JOIN products p ON p.id = s.product_id WHERE p.owner_id IN (${q}) AND p.funded_at IS NOT NULL GROUP BY p.owner_id`,
+    ids,
+  );
+  const cancels = await db.all<{ user_id: string; n: number }>(`SELECT user_id, COUNT(*) AS n FROM credit_entries WHERE user_id IN (${q}) AND kind = 'cancelled' GROUP BY user_id`, ids);
   const rated = await db.all<{ ratee_id: string; avg: number | null }>(`SELECT ratee_id, AVG((brief_clear + fair) / 2.0) AS avg FROM creator_ratings WHERE ratee_id IN (${q}) GROUP BY ratee_id`, ids);
   for (const id of ids) {
     const p = prods.find((x) => x.owner_id === id);
@@ -78,6 +85,11 @@ export async function clientFacts(ownerIds: string[]): Promise<Map<string, JobCl
       spentCents: Number(spent.find((x) => x.owner_id === id)?.total ?? 0),
       rating: r?.avg === null || r?.avg === undefined ? null : Number(r.avg),
       projects: Number(p?.n ?? 0),
+      hireRate: (() => {
+        const h = hires.find((x) => x.owner_id === id);
+        return h && Number(h.n) ? Number(h.h) / Number(h.n) : null;
+      })(),
+      cancelled: Number(cancels.find((x) => x.user_id === id)?.n ?? 0),
     });
   }
   return out;

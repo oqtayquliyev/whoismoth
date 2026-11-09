@@ -8,6 +8,9 @@ import { proGaps, LANGUAGES } from '@/lib/pros.ts';
 import { COUNTRIES } from '@/lib/countries.ts';
 import { ROLES, ROLE_KEYS } from '@/lib/roles.ts';
 import { AppShell } from '@/components/AppShell.tsx';
+import { PortfolioPicker } from '@/components/PortfolioPicker.tsx';
+import { portfolioImages } from '@/lib/portfolio.ts';
+import { suggestRoles } from '@/lib/roleMarket.ts';
 import { proProfileAction } from '@/app/actions/market.ts';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
 import { LinkedInIcon } from '@/components/ProBits.tsx';
@@ -22,6 +25,7 @@ export default async function ProSetup({ searchParams }: { searchParams: Promise
   const p = (await getProfile(user.id))!;
   const gaps = proGaps(p);
   const langs = p.languages ? p.languages.split(',') : ['English'];
+  const myTitles = p.specializations.length ? p.specializations : p.skills.map((r) => ROLES[r].name);
   const seen = new Set<string>();
   const roleTitles = [...ROLE_KEYS.map((k) => ROLES[k].name), ...specializationTitles().map((x) => x.title)]
     .filter((t) => (seen.has(t.toLowerCase()) ? false : (seen.add(t.toLowerCase()), true)))
@@ -83,7 +87,11 @@ export default async function ProSetup({ searchParams }: { searchParams: Promise
         </div>
         <div className="field" style={{ marginTop: 16 }}>
           <span className="label">Roles you work as</span>
-          <SpecializationsInput name="specializations" initial={p.specializations.length ? p.specializations : p.skills.map((r) => ROLES[r].name)} specs={roleTitles} />
+          <SpecializationsInput name="specializations" initial={myTitles} specs={roleTitles} suggestions={suggestRoles(myTitles)} />
+        </div>
+        <div className="field" style={{ marginTop: 16 }}>
+          <span className="label">Portfolio images</span>
+          <PortfolioPicker initial={await portfolioImages(user.id)} />
         </div>
         <div className="field" style={{ marginTop: 16 }}>
           <span className="label">Languages</span>

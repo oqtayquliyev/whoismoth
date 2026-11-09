@@ -72,6 +72,8 @@ export function JobCard({ job, applyHref }: { job: JobView; applyHref?: string }
             </span>
           ) : null}
           {c.spentCents ? <span>{k(c.spentCents)} spent</span> : null}
+          {c.hireRate !== undefined && c.hireRate !== null ? <span className={c.hireRate >= 0.6 ? 'good' : 'bad'}>{Math.round(c.hireRate * 100)}% hire rate</span> : null}
+          {c.cancelled ? <span className="bad">{c.cancelled} cancelled</span> : null}
           {c.country ? (
             <span>
               <IPin size={15} /> {countryName(c.country)}

@@ -185,7 +185,7 @@ export async function setWorking(ownerId: string, seatId: string, on: boolean, n
   if (on && s.judge_id) {
     const who = await db.get<{ name: string }>('SELECT name FROM users WHERE id = ?', [s.judge_id]);
     await systemMessage(db, p.id, `${who?.name ?? 'Someone'} (${seatName(s)}) is working now: chosen by ${how}.`, now);
-    await notify(s.judge_id, `You are up at ${p.name}: the client asked you to start working now.`, `/p/${p.slug}/workspace`, db);
+    await notify(s.judge_id, `You are up at ${p.name}: the client asked you to start working now.`, `/p/${p.slug}/workspace`, db, { email: 'you can start working' });
   }
   return { ok: true };
 }
@@ -332,7 +332,9 @@ export async function addSeat(ownerId: string, productId: string, input: NewSeat
   return db.tx(async (t) => {
     const p = await ownerOf(t, productId);
     if (!p || p.owner_id !== ownerId) return { ok: false as const, error: 'Only the client can add roles.' };
-    if (p.status !== 'awaiting_funding' || p.paid_cents > 0) return { ok: false as const, error: 'Roles can be added until the table is paid. For more roles now, open a follow-up table.' };
+    // Roles can be added at any time while the project runs. On a paid project the new role's price (plus the
+    // service fee) is added to the balance the client still owes; the professional's pay waits until it is covered.
+    if (p.status !== 'awaiting_funding' && p.status !== 'open') return { ok: false as const, error: 'Roles can be added while the project is open.' };
     const count = await t.get<{ n: number; maxpos: number | null }>('SELECT COUNT(*) AS n, MAX(position) AS maxpos FROM seats WHERE product_id = ?', [productId]);
     if (Number(count?.n ?? 0) >= rules.maxSeats) return { ok: false as const, error: `This table has the maximum of ${rules.maxSeats} seats.` };
     const id = randomId();
@@ -503,8 +505,8 @@ export async function moveMilestone(userId: string, id: string, action: string, 
   if (!move.from.includes(m.status)) return { ok: false, error: 'That step is not available now.' };
   await db.run('UPDATE milestones SET status = ?, updated_at = ? WHERE id = ?', [move.to, iso(now), id]);
   await systemMessage(db, p.id, `Milestone "${m.title}" is now ${move.to}.`, now);
-  if (move.to === 'submitted') await notify(p.owner_id, `Milestone submitted at ${p.name}: ${m.title}`, `/p/${p.slug}/workspace#milestones`, db);
-  if (seat?.judge_id && (move.to === 'approved' || move.to === 'active' || move.to === 'declined')) await notify(seat.judge_id, `Milestone "${m.title}" at ${p.name} is ${move.to}.`, `/p/${p.slug}/workspace#milestones`, db);
+  if (move.to === 'submitted') await notify(p.owner_id, `Milestone submitted at ${p.name}: ${m.title}`, `/p/${p.slug}/workspace#milestones`, db, { email: 'milestone submitted' });
+  if (seat?.judge_id && (move.to === 'approved' || move.to === 'active' || move.to === 'declined')) await notify(seat.judge_id, `Milestone "${m.title}" at ${p.name} is ${move.to}.`, `/p/${p.slug}/workspace#milestones`, db, { email: `milestone ${move.to}` });
   return { ok: true };
 }
 

@@ -10,6 +10,7 @@ const LINKS = [
   ['/admin/review', 'Review queue'],
   ['/admin/lab', 'Test lab'],
   ['/admin/pricing', 'Pricing'],
+  ['/admin/gumroad', 'Gumroad setup'],
   ['/admin/tables', 'Tables'],
   ['/admin/users', 'Users'],
   ['/admin/disputes', 'Disputes & flags'],

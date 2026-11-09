@@ -288,6 +288,17 @@ export interface ClientCard {
   hireRate: number | null;
   memberSince: string;
   firstName: string;
+  /** "Matthew K.": what professionals see instead of the full name or company. */
+  shortName: string;
+  /** Paid projects the client cancelled and took back (lowers their hiring score). */
+  cancelled: number;
+}
+
+/** "Matthew Kowalski" → "Matthew K.": clients are shown by first name and initial only. */
+export function shortName(name: string | null | undefined): string {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'Client';
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.` : parts[0];
 }
 
 export async function clientCard(ownerId: string): Promise<ClientCard> {
@@ -303,6 +314,7 @@ export async function clientCard(ownerId: string): Promise<ClientCard> {
     [ownerId],
   );
   const n = Number(seats?.n ?? 0);
+  const cancelled = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM credit_entries WHERE user_id = ? AND kind = 'cancelled'", [ownerId]);
   return {
     country: u?.country ?? null,
     paymentVerified: Number(t?.f ?? 0) > 0,
@@ -311,6 +323,8 @@ export async function clientCard(ownerId: string): Promise<ClientCard> {
     hireRate: n ? Number(seats?.h ?? 0) / n : null,
     memberSince: u?.created_at ?? '',
     firstName: (u?.name ?? 'Client').split(' ')[0],
+    shortName: shortName(u?.name),
+    cancelled: Number(cancelled?.n ?? 0),
   };
 }
 
