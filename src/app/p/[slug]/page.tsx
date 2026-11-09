@@ -96,7 +96,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   const threads = new Map<string, Awaited<ReturnType<typeof listMessages>>>();
   if (isOwner) for (const s of seats) if (s.judge_id) threads.set(s.id, await listMessages(s.id, user!.id));
   if (!isOwner && user && mySeat) threads.set(mySeat.id, await listMessages(mySeat.id, user.id));
-  // Private tables keep a log of who opened them, shown to the creator.
+  // Private tables keep a log of who opened them, shown to the client.
   if (p.visibility === 'private' && user && !isOwner && !admin) await logTableView(p.id, user.id);
   const views = isOwner && p.visibility === 'private' ? await tableViews(p.id, 20) : [];
   const sequential = p.work_order === 'sequential';
@@ -107,7 +107,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     : isOwner
       ? { text: 'This is your table. Share the link so reviewers find it.' }
       : p.status === 'awaiting_funding'
-        ? { text: 'Seats open once the creator funds the rewards.' }
+        ? { text: 'Seats open once the client funds the rewards.' }
         : p.status !== 'open' || deadlinePassed
           ? { text: 'This table is closed to new reviewers.' }
           : mySeat
@@ -359,7 +359,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                 );
               })}
             </div>
-            {p.anonymous && !isOwner && !admin ? <p className="tiny muted" style={{ marginTop: 10 }}>The creator chose to keep participant names private.</p> : null}
+            {p.anonymous && !isOwner && !admin ? <p className="tiny muted" style={{ marginTop: 10 }}>The client chose to keep participant names private.</p> : null}
           </section>
 
           {isOwner || tasks.length ? (
@@ -474,7 +474,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <p className="pre" style={{ color: 'var(--ink-2)' }}>
               {p.description}
             </p>
-            <Brief label="The creator’s main question" value={p.question} strong />
+            <Brief label="The client’s main question" value={p.question} strong />
             <Brief label="Instructions for reviewers" value={p.instructions} />
             <Brief label="Competitors and alternatives" value={p.competitors} />
             <Brief label="What testers may test" value={p.test_scope} />

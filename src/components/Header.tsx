@@ -4,108 +4,149 @@ import { unreadCount } from '@/lib/notify.ts';
 import { logoutAction } from '@/app/actions/auth.ts';
 import { setModeAction } from '@/app/actions/account.ts';
 import { getMode } from '@/lib/mode.ts';
+import { connectsFor } from '@/lib/connects.ts';
 import { MothMark, Wordmark } from './Brand.tsx';
 import { MenuCloser } from './MenuCloser.tsx';
-import { Avatar, IconBell, IconSearch } from './ui.tsx';
+import { HeaderSearch } from './HeaderSearch.tsx';
+import { Avatar } from './ui.tsx';
+import { IBell, IBolt, IBriefcase, IFlask, IGrid, ILogout, IMenu, IMessage, IPlus, ISearch, ISettings, IShield, IUser, IUsers, IWallet } from './Icons.tsx';
 
+// Header and account menu. Navigation follows the mode the person is using:
+// Client → find talent, my projects, post a project. Professional → find work, my seats, connects.
 export async function Header() {
   const user = await currentUser();
   const mode = await getMode();
-  const [unread, admin] = user ? await Promise.all([unreadCount(user.id), isAdmin(user)]) : [0, false];
+  const client = mode === 'creator';
+  const [unread, admin, connects] = user ? await Promise.all([unreadCount(user.id), isAdmin(user), connectsFor(user.id)]) : [0, false, null];
+
+  const nav = !user
+    ? [
+        { href: '/tables', label: 'Find work', icon: <IBriefcase /> },
+        { href: '/pros', label: 'Find talent', icon: <IUsers /> },
+      ]
+    : client
+      ? [
+          { href: '/pros', label: 'Find talent', icon: <IUsers /> },
+          { href: '/dashboard?tab=tables', label: 'My projects', icon: <IBriefcase /> },
+        ]
+      : [
+          { href: '/tables', label: 'Find work', icon: <ISearch /> },
+          { href: '/dashboard?tab=seats', label: 'My seats', icon: <IBriefcase /> },
+        ];
+
   return (
     <header className="header">
       <MenuCloser />
       <div className="wrap header-in">
-        <Link href="/" className="brand" aria-label="WHOISMOTH home">
-          <MothMark size={34} />
+        <Link href="/" className="brand" aria-label="WhoIsMoth home">
+          <MothMark size={28} />
           <Wordmark />
         </Link>
-        <form className="search" action="/" role="search">
-          <IconSearch />
-          <label className="sr-only" htmlFor="q">
-            Search tables
-          </label>
-          <input id="q" name="q" placeholder="Search tables" autoComplete="off" />
-        </form>
-        <nav className="nav" aria-label="Main">
-          <Link className="navlink hide-sm" href="/tables">
-            Tables
-          </Link>
-          <Link className="navlink hide-sm" href="/pros">
-            Find talent
-          </Link>
-          <Link className="navlink hide-sm" href="/human-jobs">
-            Role market
-          </Link>
-          <Link className="navlink hide-sm" href="/leaderboard">
-            Leaderboard
+        <nav className="hnav" aria-label="Main">
+          {nav.map((n) => (
+            <Link key={n.href} className="hnav-link" href={n.href}>
+              {n.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="hright">
+          <HeaderSearch defaultScope={user && client ? 'pros' : 'projects'} />
+          <Link href={user && client ? '/pros' : '/tables'} className="hicon mobile-only-flex" aria-label="Search">
+            <ISearch size={20} />
           </Link>
           {user ? (
             <>
-              {mode === 'creator' ? (
-                <Link className="btn btn-ember btn-sm hide-sm" href="/submit" style={{ margin: '0 6px' }}>
-                  New table
+              {client ? (
+                <Link className="btn btn-ink btn-sm hide-sm" href="/submit">
+                  <IPlus size={16} /> Post a project
                 </Link>
-              ) : (
-                <Link className="btn btn-ember btn-sm hide-sm" href="/spin" style={{ margin: '0 6px' }}>
-                  Find a seat
-                </Link>
-              )}
-              <Link href="/inbox" className="bell" aria-label={unread ? `Inbox, ${unread} unread` : 'Inbox'}>
-                <IconBell />
+              ) : null}
+              <Link href="/inbox" className="hicon" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
+                <IBell size={20} />
                 {unread ? <span className="dot">{unread > 9 ? '9+' : unread}</span> : null}
               </Link>
               <details className="menu">
                 <summary aria-label="Account menu">
-                  <Avatar name={user.name} seed={user.handle} size={36} />
+                  <Avatar name={user.name} seed={user.handle} size={34} />
                 </summary>
                 <div className="menu-panel">
-                  <p className="small" style={{ padding: '8px 12px 4px' }}>
-                    <b>{user.name}</b>
-                    <br />
-                    <span className="muted">@{user.handle}</span>
-                  </p>
-                  <hr />
-                  <form action={setModeAction} className="mode-switch" aria-label="Switch mode">
+                  <div className="mp-head">
+                    <Avatar name={user.name} seed={user.handle} size={40} />
+                    <span>
+                      <b>{user.name}</b>
+                      <i>{client ? 'Client' : 'Professional'}</i>
+                    </span>
+                  </div>
+                  <form action={setModeAction} className="mp-switch" aria-label="Use WhoIsMoth as">
                     <input type="hidden" name="back" value="/dashboard" />
-                    <button type="submit" name="mode" value="creator" aria-pressed={mode === 'creator'}>
-                      Creator
+                    <button type="submit" name="mode" value="creator" aria-pressed={client}>
+                      Client
                     </button>
-                    <button type="submit" name="mode" value="contributor" aria-pressed={mode === 'contributor'}>
-                      Contributor
+                    <button type="submit" name="mode" value="contributor" aria-pressed={!client}>
+                      Professional
                     </button>
                   </form>
-                  <Link href="/dashboard">Dashboard</Link>
-                  <Link href="/submit" className="mobile-only">
-                    Submit a product
-                  </Link>
-                  <Link href="/spin" className="mobile-only">
-                    Spin for a seat
-                  </Link>
-                  <Link href="/tables" className="mobile-only">
-                    Tables
-                  </Link>
-                  <Link href="/pros" className="mobile-only">
-                    Find talent
-                  </Link>
-                  <Link href="/how-it-works" className="mobile-only">
-                    How it works
-                  </Link>
-                  <Link href="/human-jobs" className="mobile-only">
-                    Role market
-                  </Link>
-                  <Link href="/leaderboard" className="mobile-only">
-                    Leaderboard
-                  </Link>
-                  <Link href={`/u/${user.handle}`}>Profile</Link>
-                  <Link href="/earnings">Earnings</Link>
-                  <Link href="/settings">Settings</Link>
-                  <Link href="/pro/setup">Professional profile</Link>
-                  {admin ? <Link href="/admin">Admin</Link> : null}
-                  {admin ? <Link href="/admin/lab">Test lab</Link> : null}
-                  <hr />
-                  <form action={logoutAction}>
-                    <button type="submit">Sign out</button>
+                  <div className="mp-group mobile-only">
+                    {nav.map((n) => (
+                      <Link key={n.href} href={n.href}>
+                        {n.icon}
+                        {n.label}
+                      </Link>
+                    ))}
+                    {client ? (
+                      <Link href="/submit">
+                        <IPlus />
+                        Post a project
+                      </Link>
+                    ) : null}
+                  </div>
+                  <div className="mp-group">
+                    <Link href="/dashboard">
+                      <IGrid />
+                      Dashboard
+                    </Link>
+                    <Link href={`/u/${user.handle}`}>
+                      <IUser />
+                      Profile
+                    </Link>
+                    <Link href="/inbox">
+                      <IMessage />
+                      Messages
+                      {unread ? <em>{unread}</em> : null}
+                    </Link>
+                    <Link href="/earnings">
+                      <IWallet />
+                      Payments
+                    </Link>
+                    {!client && connects ? (
+                      <Link href="/dashboard#connects">
+                        <IBolt />
+                        Connects
+                        <em>{connects.left}</em>
+                      </Link>
+                    ) : null}
+                    <Link href="/settings">
+                      <ISettings />
+                      Settings
+                    </Link>
+                  </div>
+                  {admin ? (
+                    <div className="mp-group">
+                      <Link href="/admin">
+                        <IShield />
+                        Admin
+                      </Link>
+                      <Link href="/admin/lab">
+                        <IFlask />
+                        Test lab
+                      </Link>
+                    </div>
+                  ) : null}
+                  <form action={logoutAction} className="mp-group">
+                    <button type="submit">
+                      <ILogout />
+                      Sign out
+                    </button>
                   </form>
                 </div>
               </details>
@@ -113,14 +154,33 @@ export async function Header() {
           ) : (
             <>
               <Link className="btn btn-ghost btn-sm" href="/login">
-                Sign in
+                Log in
               </Link>
-              <Link className="btn btn-ember btn-sm" href="/signup">
+              <Link className="btn btn-ink btn-sm" href="/signup">
                 Sign up
               </Link>
+              <details className="menu mobile-only-flex">
+                <summary aria-label="Menu" className="hicon">
+                  <IMenu size={20} />
+                </summary>
+                <div className="menu-panel">
+                  <div className="mp-group">
+                    {nav.map((n) => (
+                      <Link key={n.href} href={n.href}>
+                        {n.icon}
+                        {n.label}
+                      </Link>
+                    ))}
+                    <Link href="/human-jobs">
+                      <IGrid />
+                      Role market
+                    </Link>
+                  </div>
+                </div>
+              </details>
             </>
           )}
-        </nav>
+        </div>
       </div>
     </header>
   );

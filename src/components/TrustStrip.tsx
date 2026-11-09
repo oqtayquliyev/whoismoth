@@ -1,30 +1,31 @@
-// Payment protection and the one rule that keeps it working, shown on the landing page, tables and the workspace.
+// What protects both sides, in plain words. Shown on the project page and the talent directory.
 import Link from 'next/link';
+import { ICheck, IMessage, IWallet } from './Icons.tsx';
 
 export function TrustStrip({ compact = false }: { compact?: boolean }) {
   return (
-    <ul className={`trust${compact ? ' trust-compact' : ''}`} aria-label="How payments are protected">
+    <ul className={`trust3${compact ? ' trust3-compact' : ''}`} aria-label="How working here is protected">
       <li>
-        <ShieldIcon />
+        <IWallet size={18} />
         <span>
-          <b>Payment protection</b>
-          {compact ? null : <i>The client pays first. The money is held until they approve the work.</i>}
+          <b>Budget held, paid per role</b>
+          {compact ? null : <i>The client pays up front. Each role is paid when its work is approved.</i>}
         </span>
       </li>
       <li>
-        <LockIcon />
+        <IMessage size={18} />
         <span>
-          <b>Secure and private</b>
-          {compact ? null : <i>Private table chat, contact details hidden, every profile and project reviewed by WhoIsMoth.</i>}
+          <b>Team chat on the project</b>
+          {compact ? null : <i>Every conversation stays with the project. Contact details are hidden.</i>}
         </span>
       </li>
-      <li className="trust-warn">
-        <BanIcon />
+      <li>
+        <ICheck size={18} />
         <span>
-          <b>Paying outside WhoIsMoth = permanent ban</b>
+          <b>Reviewed projects and profiles</b>
           {compact ? null : (
             <i>
-              Off-platform payments lose all protection and close both accounts for good. <Link href="/terms#off-platform">Terms</Link>
+              Every project and profile is checked before it goes live. Payments stay on WhoIsMoth (<Link href="/terms#off-platform">terms</Link>).
             </i>
           )}
         </span>
@@ -32,22 +33,3 @@ export function TrustStrip({ compact = false }: { compact?: boolean }) {
     </ul>
   );
 }
-
-const ShieldIcon = () => (
-  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-    <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
-    <path d="M8.5 12l2.5 2.5 4.5-5" strokeLinecap="round" />
-  </svg>
-);
-const LockIcon = () => (
-  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2">
-    <rect x="5" y="10" width="14" height="10" rx="2" />
-    <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-  </svg>
-);
-const BanIcon = () => (
-  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2">
-    <circle cx="12" cy="12" r="9" />
-    <path d="M5.6 5.6l12.8 12.8" />
-  </svg>
-);

@@ -2,25 +2,24 @@ import Link from 'next/link';
 import { MothMark } from './Brand.tsx';
 
 export function Footer() {
+  const year = new Date().getFullYear();
   return (
     <footer className="footer">
-      <div className="wrap row row-wrap spread" style={{ ['--gap' as string]: '16px' }}>
-        <div className="row" style={{ ['--gap' as string]: '10px' }}>
+      <div className="wrap footer-in">
+        <div className="footer-brand">
           <MothMark size={22} />
-          <span>Payments protected. Paying outside WhoIsMoth = permanent ban.</span>
+          <span>One project. The right people around it.</span>
         </div>
-        <nav className="row row-wrap" style={{ ['--gap' as string]: '18px' }} aria-label="Footer">
-          <Link href="/how-it-works">How it works</Link>
-          <Link href="/tables">Tables</Link>
+        <nav className="footer-nav" aria-label="Footer">
+          <Link href="/tables">Find work</Link>
           <Link href="/pros">Find talent</Link>
           <Link href="/human-jobs">Role market</Link>
-          <Link href="/guidelines">Reviewer rules</Link>
           <Link href="/terms">Terms</Link>
-          <Link href="/refunds">Refunds</Link>
           <Link href="/privacy">Privacy</Link>
+          <Link href="/refunds">Refunds</Link>
           <Link href="/contact">Contact</Link>
-          <Link href="/bug">Report a bug</Link>
         </nav>
+        <p className="footer-copy">© {year} WhoIsMoth. All rights reserved.</p>
       </div>
     </footer>
   );

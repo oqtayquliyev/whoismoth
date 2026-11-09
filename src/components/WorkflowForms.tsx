@@ -16,7 +16,7 @@ export interface ThreadMessage {
   created_at: string;
 }
 
-/** The private thread on one seat: the creator and the reviewer only. Contact details are hidden by the server. */
+/** The private thread on one seat: the client and the reviewer only. Contact details are hidden by the server. */
 export function MessageThread({ seatId, back, me, messages, canPost = true }: { seatId: string; back: string; me: string; messages: ThreadMessage[]; canPost?: boolean }) {
   return (
     <section className="card stack" style={{ ['--gap' as string]: '12px' }} id="messages" aria-label="Messages on this seat">
@@ -66,7 +66,7 @@ export function RequestInfoForm({ seatId }: { seatId: string }) {
     <ActionForm action={requestInfoAction} className="stack">
       <input type="hidden" name="seatId" value={seatId} />
       <label className="field">
-        <span className="label small">Something blocks you? Ask the creator</span>
+        <span className="label small">Something blocks you? Ask the client</span>
         <textarea className="textarea" name="question" maxLength={600} style={{ minHeight: 64 }} placeholder="I need a test account / the link is down / what does “done” mean for point 2?" />
         <span className="hint">Your hold clock pauses until they answer, for 5 days at most.</span>
       </label>
@@ -107,7 +107,7 @@ export function RateCreatorForm({ seatId }: { seatId: string }) {
   return (
     <ActionForm action={rateCreatorAction} className="card stack">
       <input type="hidden" name="seatId" value={seatId} />
-      <p className="strong">How was working with this creator?</p>
+      <p className="strong">How was working with this client?</p>
       {[
         ['briefClear', 'Was the brief clear?'],
         ['fair', 'Were they fair?'],
@@ -312,7 +312,7 @@ export interface ProofInfo {
   verified: boolean;
 }
 
-/** Security testers get a real target: the creator proves they own the domain before those seats open. */
+/** Security testers get a real target: the client proves they own the domain before those seats open. */
 export function OwnershipPanel({ productId, back, info }: { productId: string; back: string; info: ProofInfo | null }) {
   if (info?.verified) return <p className="notice notice-ok small">Ownership of {info.host} is verified. Security testers can take their seat.</p>;
   if (!info)

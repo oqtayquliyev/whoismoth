@@ -24,7 +24,7 @@ export const ROLES: Record<RoleKey, Role> = {
     looksAt: ['Visual hierarchy', 'Navigation and usability', 'Accessibility', 'Onboarding', 'Consistency', 'Friction in key flows'],
     deliverable: 'Prioritized design and usability fixes, each with a concrete example.',
     minutes: 30,
-    color: '#D6408B',
+    color: '#3F4048',
     form: {
       works: 'What already works visually',
       fixes: 'Design fixes, most important first',
@@ -39,7 +39,7 @@ export const ROLES: Record<RoleKey, Role> = {
     looksAt: ['Value proposition', 'Headline and calls to action', 'Clarity', 'Persuasive structure', 'Conversion friction', 'Tone'],
     deliverable: 'Specific copy fixes with rewritten examples and the reason for each.',
     minutes: 25,
-    color: '#D99300',
+    color: '#3F4048',
     form: {
       works: 'Lines that already land',
       fixes: 'Copy that confuses or stalls, most important first',
@@ -54,7 +54,7 @@ export const ROLES: Record<RoleKey, Role> = {
     looksAt: ['Who it is really for', 'The one problem to win', 'What to cut', 'Positioning against alternatives', 'Pricing and packaging', 'Next 90 days'],
     deliverable: 'A one-page strategy read: who it is for, the wedge, what to cut and what to do next.',
     minutes: 35,
-    color: '#0B7285',
+    color: '#3F4048',
     form: {
       works: 'Where the strategy is already sharp',
       fixes: 'Strategic gaps, most important first',
@@ -69,7 +69,7 @@ export const ROLES: Record<RoleKey, Role> = {
     looksAt: ['Positioning', 'Unsupported claims', 'Market assumptions', 'Competitors', 'Pricing logic', 'Risks and missing evidence'],
     deliverable: 'Assumptions to validate, risks, open questions and recommended research.',
     minutes: 40,
-    color: '#3B5BDB',
+    color: '#3F4048',
     form: {
       works: 'Where the case is strong',
       fixes: 'Assumptions and risks to validate, biggest first',
@@ -84,7 +84,7 @@ export const ROLES: Record<RoleKey, Role> = {
     looksAt: ['Broken links and states', 'Unexpected behaviour', 'Missing error states', 'Edge cases', 'Reliability', 'Accessibility failures'],
     deliverable: 'Reproducible issues with severity, steps, evidence and a suggested fix.',
     minutes: 35,
-    color: '#2B2D31',
+    color: '#3F4048',
     form: {
       works: 'What held up under pressure',
       fixes: 'Issues found: steps to reproduce and severity, worst first',
@@ -99,7 +99,7 @@ export const ROLES: Record<RoleKey, Role> = {
     looksAt: ['The whole journey start to finish', 'Fixes from earlier steps', 'Loose ends', 'Trust', 'Anything that would stop a launch', 'Go or no-go'],
     deliverable: 'A go or no-go with the remaining blockers, each with evidence.',
     minutes: 25,
-    color: '#1F9D63',
+    color: '#3F4048',
     form: {
       works: 'What is ready to ship',
       fixes: 'Blockers that remain, most serious first',
@@ -114,7 +114,7 @@ export const ROLES: Record<RoleKey, Role> = {
     looksAt: ['Performance', 'API and integration quality', 'Docs', 'Security basics', 'Developer experience', 'Technical claims'],
     deliverable: 'Technical observations with evidence, ranked by impact.',
     minutes: 35,
-    color: '#6E56CF',
+    color: '#3F4048',
     form: {
       works: 'What is technically solid',
       fixes: 'Technical problems, highest impact first',
@@ -129,7 +129,7 @@ export const ROLES: Record<RoleKey, Role> = {
     looksAt: ['Audience fit', 'Channels', 'Launch readiness', 'Shareability', 'Social proof', 'Retention hooks'],
     deliverable: 'Where the first users come from and what is missing before launch.',
     minutes: 25,
-    color: '#0E91C9',
+    color: '#3F4048',
     form: {
       works: 'What will spread on its own',
       fixes: 'Gaps before launch, biggest first',
@@ -144,7 +144,7 @@ export const ROLES: Record<RoleKey, Role> = {
     looksAt: ['Market size', 'Moat', 'Team-product fit', 'Traction signals', 'Business model', 'Why now'],
     deliverable: 'The investment case for and against, and what evidence would change your mind.',
     minutes: 30,
-    color: '#0F8F8B',
+    color: '#3F4048',
     form: {
       works: 'The strongest part of the case',
       fixes: 'Reasons I would pass, biggest first',
@@ -159,7 +159,7 @@ export const ROLES: Record<RoleKey, Role> = {
     looksAt: ['Daily workflow fit', 'Setup effort', 'Missing features', 'Compared with what I use now', 'Pricing for my situation', 'What I would tell a colleague'],
     deliverable: 'A week-in-the-life account: what you would use, what you would skip and what would make you switch.',
     minutes: 30,
-    color: '#E8590C',
+    color: '#3F4048',
     form: {
       works: 'What fits my routine',
       fixes: 'What gets in my way, biggest first',
@@ -174,7 +174,7 @@ export const ROLES: Record<RoleKey, Role> = {
     looksAt: ['Core flows end to end', 'Test cases and coverage', 'Cross-device and browser checks', 'Forms and validation', 'Regression risks', 'Release readiness'],
     deliverable: 'A test report: cases run, pass/fail, devices used and a go/no-go note.',
     minutes: 40,
-    color: '#7048E8',
+    color: '#3F4048',
     form: {
       works: 'Flows that passed',
       fixes: 'Failed cases: device, steps and expected vs actual',
@@ -189,7 +189,7 @@ export const ROLES: Record<RoleKey, Role> = {
     looksAt: ['AI-sounding phrases', 'Rhythm and warmth', 'Brand voice', 'Emails and chat replies', 'Empty filler', 'Trust'],
     deliverable: 'Line-by-line rewrites that keep the meaning and lose the robotic tone.',
     minutes: 20,
-    color: '#C2255C',
+    color: '#3F4048',
     form: {
       works: 'Lines that already sound human',
       fixes: 'Lines that read as machine-written, with your rewrite',
@@ -379,7 +379,7 @@ export const AI_USE: Record<AiUse, string> = {
 
 export function money(cents: number): string {
   const v = cents / 100;
-  return `$${Number.isInteger(v) ? v.toFixed(0) : v.toFixed(2)}`;
+  return `$${v.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: Number.isInteger(v) ? 0 : 2 })}`;
 }
 
 /** The eight roles shown first when picking roles; everything else sits behind "Show more roles". */
