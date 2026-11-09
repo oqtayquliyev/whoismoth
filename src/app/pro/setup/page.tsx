@@ -35,24 +35,16 @@ export default async function ProSetup({ searchParams }: { searchParams: Promise
   return (
     <AppShell active="profile">
     <div className="wrap wrap-narrow section pro-setup">
-      <h1 className="h2">{sp.seat ? 'One step before you apply' : sp.welcome ? 'Set up your professional profile' : 'Edit profile'}</h1>
+      <h1 className="h2">{gaps.length ? 'Complete your profile to apply for projects' : 'Edit profile'}</h1>
       <p className="lead" style={{ marginTop: 8 }}>
-        {sp.seat
-          ? 'Clients see this when you apply.'
-          : sp.welcome
-            ? 'Fill in the three primary boxes and you can apply. It takes two minutes.'
-            : 'Shown on your public profile.'}
+        {gaps.length ? `Clients see it when you apply. Still needed: ${gaps.join(', ')}. It takes two minutes.` : 'Your profile is ready to apply. '}
+        {gaps.length ? null : (
+          <Link className="link" href={`/u/${p.handle}`}>
+            See it as clients do
+          </Link>
+        )}
       </p>
-      {gaps.length ? (
-        <p className="notice notice-ember small" style={{ marginTop: 14 }}>
-          Still needed: {gaps.join(', ')}.
-        </p>
-      ) : (
-        <p className="small muted" style={{ marginTop: 10 }}>
-          Your profile is complete. <Link className="link" href={`/u/${p.handle}`}>See it as clients do</Link>.
-        </p>
-      )}
-      <ProSetupForm action={proProfileAction} submitLabel={sp.seat ? 'Save and go back to the seat' : 'Save profile'} inReview={p.pro_review === 'approved' && Boolean(p.headline)}>
+      <ProSetupForm action={proProfileAction} submitLabel={sp.seat ? 'Save and go back to the seat' : 'Save and apply to projects'} inReview={p.pro_review === 'approved' && Boolean(p.headline)}>
         <input type="hidden" name="next" value={next} />
         <section className="card ps-card">
           <h2 className="ps-h">
@@ -75,10 +67,10 @@ export default async function ProSetup({ searchParams }: { searchParams: Promise
           </label>
         </section>
 
-        <details className="card ps-card ps-more" open={!sp.seat}>
+        <details className="card ps-card ps-more">
           <summary>
             <span>
-              <b>More details</b> <em>Optional</em>
+              <b>More details</b> <em>Optional</em> <em className="ps-left" data-left="" />
             </span>
             <i>Profiles with a photo of their work, LinkedIn and rates get hired up to 3× more often. Each one adds to your score.</i>
           </summary>

@@ -33,6 +33,7 @@ export function ProSetupForm({ action, children, submitLabel, inReview }: { acti
   const ref = useRef<HTMLFormElement>(null);
   const [pending, start] = useTransition();
   const [pct, setPct] = useState(0);
+  const [ready, setReady] = useState(false);
   const [bad, setBad] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
   const [done, setDone] = useState<string | null>(null);
@@ -41,7 +42,13 @@ export function ProSetupForm({ action, children, submitLabel, inReview }: { acti
   useEffect(() => {
     const f = ref.current;
     if (!f) return;
-    const tick = () => setPct(score(f));
+    const tick = () => {
+      const v = score(f);
+      setPct(v);
+      setReady(PRIMARY.every((x) => x.ok(value(f, x.name))));
+      const tag = f.querySelector('.ps-left');
+      if (tag) tag.textContent = v >= 100 ? 'Complete' : `+${100 - v}% left`;
+    };
     tick();
     const t = setInterval(tick, 600);
     return () => clearInterval(t);
@@ -118,10 +125,10 @@ export function ProSetupForm({ action, children, submitLabel, inReview }: { acti
         </p>
       ) : null}
       <div className="ps-submit">
-        <button type="submit" className="btn btn-ember btn-lg" disabled={pending}>
-          {pending ? 'Saving…' : submitLabel}
+        <button type="submit" className={`btn btn-lg ${ready ? 'ps-go' : 'ps-wait'}`} disabled={pending} aria-disabled={!ready}>
+          {pending ? 'Saving…' : ready ? submitLabel : 'Save profile'}
         </button>
-        <span className="hint">Nothing you typed is lost if something needs fixing.</span>
+        <span className="hint">{ready ? 'Your primary boxes are done. Save to start applying.' : 'Fill the three primary boxes to unlock applying. Nothing you typed is lost.'}</span>
       </div>
       {done ? (
         <div className="pt-overlay" role="dialog" aria-modal="true" aria-labelledby="ps-done-t">

@@ -4895,3 +4895,9 @@ main {
 .ps-submit { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .ps-done-ico { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: #ecfaf1; color: #15803d; font-size: 1.4rem; font-weight: 700; }
 @media (max-width: 640px) { .ps-grid { grid-template-columns: minmax(0, 1fr); } }
+.ps-more { border: 1px solid var(--line) !important; border-radius: 16px; padding: 16px 18px !important; background: #fff; }
+.ps-more summary:focus-visible { outline: 2px solid var(--hl); outline-offset: 4px; border-radius: 8px; }
+.ps-more summary em.ps-left { background: #fff1ea; color: var(--hl); }
+.ps-more summary em.ps-left:empty { display: none; }
+.ps-submit .ps-go { background: var(--hl); border-color: var(--hl); color: #fff; }
+.ps-submit .ps-wait { background: #fff; color: var(--ink); border: 1.5px solid var(--line); }
