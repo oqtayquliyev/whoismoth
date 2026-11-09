@@ -128,6 +128,28 @@ export function HeroStory({ scenarios }: { scenarios: ScenarioWithPhotos[]; boxe
 
       <div className="hs-stage">
         <div className="hs-table" />
+        {/* The bottle: it spins once the team is seated and then points at whoever is working. */}
+        <span
+          className="hs-bottle"
+          aria-hidden="true"
+          style={{
+            transform: `translate(-50%, -50%) rotate(${which * 2160 + (phase >= 3 ? 1440 + ((angleOf(cur, N) * 180) / Math.PI + 90) : 0)}deg)`,
+          }}
+        >
+          <svg viewBox="0 0 40 120" width="100%" height="100%">
+            <defs>
+              <linearGradient id="hs-glass" x1="0" x2="1">
+                <stop offset="0" stopColor="#2f9e6a" />
+                <stop offset=".45" stopColor="#5cc795" />
+                <stop offset="1" stopColor="#23845a" />
+              </linearGradient>
+            </defs>
+            <path d="M14 8 h12 v20 c0 8 12 14 12 30 v52 a8 8 0 0 1 -8 8 h-20 a8 8 0 0 1 -8 -8 v-52 c0 -16 12 -22 12 -30 z" fill="url(#hs-glass)" />
+            <rect x="12.5" y="0" width="15" height="10" rx="3" fill="#FF5A1F" />
+            <rect x="11" y="70" width="18" height="28" rx="4" fill="#fff" opacity=".92" />
+            <path d="M17 36 v-20" stroke="#fff" strokeOpacity=".55" strokeWidth="3" strokeLinecap="round" />
+          </svg>
+        </span>
         <div className="hs-pot" aria-hidden="true">
           <b>{paidOut ? '$0' : phase >= 1 ? money(total) : '—'}</b>
           <span>{paidOut ? 'shared out' : phase >= 1 ? 'on the table' : 'no money yet'}</span>

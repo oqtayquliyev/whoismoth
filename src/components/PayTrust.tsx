@@ -1,9 +1,40 @@
 'use client';
 // Trust row under every payment button: accepted cards, "Secure payment · Pay once · No subscription", the refund
 // promise. CheckoutOverlay shows the same row in a popup while the browser is sent to the secure checkout.
+import { useEffect, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 
-const CARDS = ['VISA', 'Mastercard', 'AMEX', 'Discover', 'PayPal'];
+// What Gumroad's checkout accepts. Each badge shows the official acceptance mark from /public/pay/<id>.svg when that
+// file is present (download them from each brand's media kit), otherwise a neutral text badge.
+const CARDS: [string, string][] = [
+  ['visa', 'VISA'],
+  ['mastercard', 'Mastercard'],
+  ['amex', 'AMEX'],
+  ['discover', 'Discover'],
+  ['jcb', 'JCB'],
+  ['paypal', 'PayPal'],
+  ['applepay', 'Apple Pay'],
+  ['googlepay', 'Google Pay'],
+];
+
+function Mark({ id, label }: { id: string; label: string }) {
+  const [img, setImg] = useState(false);
+  useEffect(() => {
+    const probe = new Image();
+    probe.onload = () => setImg(true);
+    probe.src = `/pay/${id}.svg`;
+  }, [id]);
+  return (
+    <li className={`pt-card pt-${id}${img ? ' pt-img' : ''}`} title={label}>
+      {img ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={`/pay/${id}.svg`} alt={label} height={22} />
+      ) : (
+        label
+      )}
+    </li>
+  );
+}
 
 function Lock() {
   return (
@@ -26,10 +57,8 @@ export function PayTrust({ compact = false }: { compact?: boolean }) {
   return (
     <div className={`pt${compact ? ' pt-compact' : ''}`}>
       <ul className="pt-cards" aria-label="Accepted payment methods">
-        {CARDS.map((c) => (
-          <li key={c} className={`pt-card pt-${c.toLowerCase()}`}>
-            {c}
-          </li>
+        {CARDS.map(([id, label]) => (
+          <Mark key={id} id={id} label={label} />
         ))}
       </ul>
       <p className="pt-line">
@@ -37,6 +66,9 @@ export function PayTrust({ compact = false }: { compact?: boolean }) {
       </p>
       <p className="pt-refund">
         <Shield /> Held until you approve the work. Unfilled roles are refunded in full.
+      </p>
+      <p className="pt-help">
+        Problem with a payment? <a className="link" href="/contact" target="_blank" rel="noopener">Get in touch</a> and we sort it out the same day.
       </p>
     </div>
   );

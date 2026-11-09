@@ -409,7 +409,7 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
                   <input
                     inputMode="decimal"
                     value={totalDraft}
-                    placeholder={budget ? String(budget / 100) : '1000'}
+                    placeholder={budget ? String(budget / 100) : 'Min 25'}
                     onChange={(e) => setTotalDraft(e.target.value.replace(/[^0-9.]/g, '').slice(0, 9))}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {

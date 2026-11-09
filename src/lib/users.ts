@@ -125,7 +125,7 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
   if (portfolioRaw && !portfolio) return { ok: false, error: 'The portfolio link is not a valid URL.' };
   const methods = ['', 'paypal', 'wise', 'bank', 'other'];
   const payoutMethod = typeof input.payoutMethod === 'string' && methods.includes(input.payoutMethod) ? input.payoutMethod || null : null;
-  const rawDetails = typeof input.payoutDetails === 'string' ? input.payoutDetails.trim().slice(0, 300) : '';
+  const rawDetails = typeof input.payoutDetails === 'string' ? input.payoutDetails.trim().slice(0, 800) : '';
   // The form shows "••••1234" for saved details. Leaving that untouched keeps what is stored.
   const keepDetails = rawDetails.startsWith('••••');
   const legalName = typeof input.legalName === 'string' ? input.legalName.trim().slice(0, 100) || null : null;

@@ -75,7 +75,7 @@ export default async function AdminPayouts() {
                 </div>
               </div>
               <p className="small">
-                <b>Method:</b> {j.payout_method ?? 'not set'} · <b>Details:</b> {j.payout_details ?? '—'} · <b>Legal name:</b> {j.legal_name ?? '—'} · <b>Country:</b> {j.country ?? '—'}
+                <b>Method:</b> {j.payout_method ?? 'not set'} · <b>Details:</b> <span className="pre" style={{ display: 'inline-block', verticalAlign: 'top' }}>{j.payout_details ?? '—'}</span> · <b>Legal name:</b> {j.legal_name ?? '—'} · <b>Country:</b> {j.country ?? '—'}
               </p>
               {j.blocked ? <p className="notice notice-warn small">{j.blocked}</p> : null}
               {!j.blocked && j.availableCents >= e.payoutMinCents ? (

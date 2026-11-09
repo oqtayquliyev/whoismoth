@@ -17,6 +17,7 @@ import { portfolioImages } from '@/lib/portfolio.ts';
 import { specializationTitles } from '@/lib/humanJobs.ts';
 import { suggestRoles } from '@/lib/roleMarket.ts';
 import { getMode } from '@/lib/mode.ts';
+import { PayoutFields } from '@/components/PayoutFields.tsx';
 
 export const metadata: Metadata = { title: 'Settings' };
 export const dynamic = 'force-dynamic';
@@ -131,21 +132,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const payouts = (
     <ActionForm action={profileAction} className="card stack" id="payout">
       <h2 className="h3">Payouts</h2>
-      <label className="field">
-        <span className="label">Payout method</span>
-        <select className="select" name="payoutMethod" defaultValue={p.payout_method ?? ''}>
-          <option value="">Not set</option>
-          <option value="paypal">PayPal</option>
-          <option value="wise">Wise</option>
-          <option value="bank">Bank transfer</option>
-          <option value="other">Other</option>
-        </select>
-      </label>
-      <label className="field">
-        <span className="label">Payout details</span>
-        <input className="input" name="payoutDetails" defaultValue={p.payout_details ?? ''} maxLength={300} placeholder="PayPal email, Wise email, or IBAN" />
-        <span className="hint">Only the WhoIsMoth team sees this, and only to send your payouts.</span>
-      </label>
+      <PayoutFields method={p.payout_method ?? ''} saved={p.payout_details} />
       <label className="field">
         <span className="label">Legal name (for tax records)</span>
         <input className="input" name="legalName" defaultValue={p.legal_name ?? ''} maxLength={120} autoComplete="name" />

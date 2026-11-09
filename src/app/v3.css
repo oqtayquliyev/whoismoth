@@ -4901,3 +4901,21 @@ main {
 .ps-more summary em.ps-left:empty { display: none; }
 .ps-submit .ps-go { background: var(--hl); border-color: var(--hl); color: #fff; }
 .ps-submit .ps-wait { background: #fff; color: var(--ink); border: 1.5px solid var(--line); }
+
+/* ---------- Payout details per method ---------- */
+.po-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #fafaf9; }
+.po-grid .field { margin: 0; }
+.po-full, .po-saved { grid-column: 1 / -1; }
+.po-saved { margin: 0; font-size: .82rem; color: var(--muted); }
+@media (max-width: 560px) { .po-grid { grid-template-columns: minmax(0, 1fr); } }
+.pt-card.pt-img { padding: 3px 6px; display: grid; place-items: center; min-width: 52px; height: 32px; background: #fff; border-color: var(--line); }
+.pt-card.pt-img img { height: 22px; width: auto; display: block; }
+.pt-jcb { color: #0b4ea2; }
+.pt-applepay, .pt-googlepay { color: #111; font-weight: 700; }
+.pt-help { margin: 0; font-size: .8rem; color: var(--muted); }
+
+/* ---------- Landing: the bottle on the table ---------- */
+.hs-bottle { position: absolute; left: 50%; top: 50%; width: 9%; aspect-ratio: 40 / 120; z-index: 1; opacity: 0; transition: transform 1.6s cubic-bezier(.12, .72, .18, 1), opacity .4s; filter: drop-shadow(0 6px 6px rgba(60, 28, 6, .35)); pointer-events: none; }
+.hs[data-p="2"] .hs-bottle, .hs:not([data-p="0"]):not([data-p="1"]) .hs-bottle { opacity: 1; }
+.hs:not([data-p="0"]):not([data-p="1"]) .hs-pot { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .hs-bottle { transition: opacity .4s; } }
