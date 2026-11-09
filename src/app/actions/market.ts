@@ -58,11 +58,10 @@ export async function proProfileAction(_: FormState, fd: FormData): Promise<Form
     portfolioUrl: fd.get('portfolioUrl') ?? undefined,
     available: fd.get('available') === 'on',
   });
-  if (!r.ok) return { error: r.error };
+  if (!r.ok) return { error: r.error, field: r.field };
   revalidatePath('/', 'layout');
   const next = safeNext(fd.get('next'));
-  if (next !== '/') redirect(next);
-  return { ok: 'Profile saved.' };
+  return { ok: 'Profile saved.', next: next !== '/' ? next : '/tables' };
 }
 
 // ---------- the client's money controls on a table ----------

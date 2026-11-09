@@ -51,15 +51,16 @@ export function isPro(p: Pick<Profile, 'account_type' | 'skills'>): boolean {
 }
 
 /** What a professional still has to fill in before taking a seat. */
-export function proGaps(p: Pick<Profile, 'linkedin_url' | 'headline' | 'country' | 'years_experience' | 'skills'>): string[] {
+/** What a professional still has to fill in: only the primary fields (headline, roles, overview). */
+export function proGaps(p: Pick<Profile, 'headline' | 'skills' | 'bio'>): string[] {
   const gaps: string[] = [];
-  if (!p.linkedin_url) gaps.push('LinkedIn profile');
   if (p.headline.trim().length < 10) gaps.push('headline');
   if (!p.skills.length) gaps.push('roles');
-  if (!p.country) gaps.push('country');
-  if (p.years_experience === null || p.years_experience === undefined) gaps.push('years of experience');
+  if ((p.bio ?? '').trim().length < OVERVIEW_MIN) gaps.push('overview');
   return gaps;
 }
+
+export const OVERVIEW_MIN = 40;
 
 // ---------- the choice after sign-up ----------
 
@@ -115,14 +116,15 @@ export function cleanSpecializations(raw: unknown): string[] | null {
 export async function saveProProfile(userId: string, input: ProInput): Promise<{ ok: true } | { ok: false; error: string; field?: string }> {
   const headline = typeof input.headline === 'string' ? input.headline.replace(/\s+/g, ' ').trim() : '';
   if (headline.length < 10 || headline.length > 90) return { ok: false, field: 'headline', error: 'Write a headline of 10 to 90 characters, like “Product designer for B2B SaaS onboarding”.' };
-  const li = cleanLinkedIn(input.linkedin);
-  if (!li) return { ok: false, field: 'linkedin', error: 'Add your LinkedIn profile link (linkedin.com/in/your-name).' };
+  const rawLi = typeof input.linkedin === 'string' ? input.linkedin.trim() : '';
+  const li = rawLi ? cleanLinkedIn(rawLi) : '';
+  if (rawLi && !li) return { ok: false, field: 'linkedin', error: 'That LinkedIn link does not look right. Use linkedin.com/in/your-name, or leave it empty.' };
   const country = typeof input.country === 'string' && COUNTRIES.some(([c]) => c === input.country) ? input.country : null;
-  if (!country) return { ok: false, field: 'country', error: 'Pick the country you work from.' };
-  const years = Number(input.years);
-  if (!Number.isInteger(years) || years < 0 || years > 60) return { ok: false, field: 'years', error: 'Years of experience: a whole number from 0 to 60.' };
-  const languages = [...new Set(input.languages.map(cleanLanguage).filter((l): l is string => Boolean(l)))].slice(0, 8);
-  if (!languages.length) return { ok: false, field: 'languages', error: 'Pick at least one language you work in.' };
+  const rawYears = typeof input.years === 'string' ? input.years.trim() : input.years == null ? '' : String(input.years);
+  const years = rawYears === '' ? null : Number(rawYears);
+  if (years !== null && (!Number.isInteger(years) || years < 0 || years > 60)) return { ok: false, field: 'years', error: 'Years of experience: a whole number from 0 to 60, or leave it empty.' };
+  const picked = [...new Set(input.languages.map(cleanLanguage).filter((l): l is string => Boolean(l)))].slice(0, 8);
+  const languages = picked.length ? picked : ['English'];
   const rawRate = typeof input.rate === 'string' ? input.rate.trim() : '';
   const rate = rawRate ? Math.round(Number(rawRate) * 100) : null;
   if (rate !== null && (!Number.isFinite(rate) || rate < 300 || rate > 10_000_000)) return { ok: false, field: 'rate', error: 'Your usual seat price is $3 or more (or leave it empty).' };
@@ -134,7 +136,9 @@ export async function saveProProfile(userId: string, input: ProInput): Promise<{
   // Roles come from the picked titles too: each title maps to the core role it works as (used for matching).
   const fromTitles = specs.map((t) => (Object.keys(ROLES) as RoleKey[]).find((k) => ROLES[k].name.toLowerCase() === t.toLowerCase()) ?? lensFor(t));
   const roles = [...new Set([...input.roles.filter(isRole), ...fromTitles])].slice(0, MAX_PRO_ROLES);
-  if (!roles.length && !specs.length) return { ok: false, field: 'roles', error: 'Pick at least one role or add a specialisation.' };
+  if (!roles.length && !specs.length) return { ok: false, field: 'specializations', error: 'Pick at least one role you work as.' };
+  const bio = typeof input.bio === 'string' ? input.bio.trim() : '';
+  if (input.bio !== undefined && bio.length < OVERVIEW_MIN) return { ok: false, field: 'bio', error: `Write an overview of at least ${OVERVIEW_MIN} characters: what you are great at and the work you have done.` };
   await markProForReview(userId);
   const db = await getDb();
   const sets = ['account_type = ?', 'headline = ?', 'linkedin_url = ?', 'country = ?', 'years_experience = ?', 'languages = ?', 'rate_cents = ?', 'skills = ?', 'hourly_rate_cents = ?', 'specializations = ?'];

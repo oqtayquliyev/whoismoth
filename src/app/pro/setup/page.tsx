@@ -12,7 +12,9 @@ import { PortfolioPicker } from '@/components/PortfolioPicker.tsx';
 import { portfolioImages } from '@/lib/portfolio.ts';
 import { suggestRoles } from '@/lib/roleMarket.ts';
 import { proProfileAction } from '@/app/actions/market.ts';
-import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
+import { ProSetupForm } from '@/components/ProSetupForm.tsx';
+
+const flag = (code: string) => (/^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : '');
 import { LinkedInIcon } from '@/components/ProBits.tsx';
 
 export const metadata: Metadata = { title: 'Your professional profile', robots: { index: false } };
@@ -38,7 +40,7 @@ export default async function ProSetup({ searchParams }: { searchParams: Promise
         {sp.seat
           ? 'Clients see this when you apply.'
           : sp.welcome
-            ? 'Fill in the highlighted boxes and you go straight to Find work. It takes two minutes.'
+            ? 'Fill in the three primary boxes and you can apply. It takes two minutes.'
             : 'Shown on your public profile.'}
       </p>
       {gaps.length ? (
@@ -50,78 +52,86 @@ export default async function ProSetup({ searchParams }: { searchParams: Promise
           Your profile is complete. <Link className="link" href={`/u/${p.handle}`}>See it as clients do</Link>.
         </p>
       )}
-      <ActionForm action={proProfileAction} className="card stack" id="pro-form">
+      <ProSetupForm action={proProfileAction} submitLabel={sp.seat ? 'Save and go back to the seat' : 'Save profile'} inReview={p.pro_review === 'approved' && Boolean(p.headline)}>
         <input type="hidden" name="next" value={next} />
-        <label className="field">
-          <span className="label">Headline</span>
-          <input className="input" name="headline" defaultValue={p.headline} maxLength={90} placeholder="Product designer for B2B SaaS onboarding" required />
-        </label>
-        <label className="field">
-          <span className="label row" style={{ ['--gap' as string]: '6px', display: 'inline-flex' }}>
-            <LinkedInIcon size={16} /> LinkedIn profile
-          </span>
-          <input className="input" name="linkedin" defaultValue={p.linkedin_url} inputMode="url" maxLength={200} placeholder="linkedin.com/in/your-name" required />
-        </label>
-        <div className="row row-wrap" style={{ ['--gap' as string]: '12px', alignItems: 'flex-start' }}>
-          <label className="field grow" style={{ minWidth: 200 }}>
-            <span className="label">Country</span>
-            <select className="select" name="country" defaultValue={p.country ?? ''} required>
-              <option value="">Choose…</option>
-              {COUNTRIES.map(([code, name]) => (
-                <option key={code} value={code}>
-                  {name}
-                </option>
-              ))}
-            </select>
+        <section className="card ps-card">
+          <h2 className="ps-h">
+            Primary <span>Required to apply</span>
+          </h2>
+          <label className="field" data-box="headline">
+            <span className="label">Headline *</span>
+            <input className="input" name="headline" defaultValue={p.headline} maxLength={90} placeholder="Product designer for B2B SaaS onboarding" />
+            <span className="ps-err">At least 10 characters: what you do and for whom.</span>
           </label>
-          <label className="field" style={{ width: 170 }}>
-            <span className="label">Years of experience</span>
-            <input className="input" name="years" type="number" min={0} max={60} defaultValue={p.years_experience ?? ''} required />
+          <div className="field" data-box="specializations">
+            <span className="label">Roles you work as *</span>
+            <SpecializationsInput name="specializations" initial={myTitles} specs={roleTitles} suggestions={suggestRoles(myTitles)} />
+            <span className="ps-err">Pick at least one role.</span>
+          </div>
+          <label className="field" data-box="bio">
+            <span className="label">Overview *</span>
+            <textarea className="textarea" name="bio" defaultValue={p.bio} maxLength={1200} style={{ minHeight: 140 }} placeholder="What you are great at, the kind of products you have worked on, and how you like to work." />
+            <span className="ps-err">At least 40 characters. Clients read this first.</span>
           </label>
-          <label className="field" style={{ width: 170 }}>
-            <span className="label">Hourly rate ($/h)</span>
-            <input className="input" name="hourly" inputMode="decimal" defaultValue={p.hourly_rate_cents ? String(p.hourly_rate_cents / 100) : ''} placeholder="e.g. 45" />
-          </label>
-          <label className="field" style={{ width: 170 }}>
-            <span className="label">From, fixed ($)</span>
-            <input className="input" name="rate" inputMode="decimal" defaultValue={p.rate_cents ? String(p.rate_cents / 100) : ''} placeholder="Optional" />
-          </label>
-        </div>
-        <div className="field" style={{ marginTop: 16 }}>
-          <span className="label">Roles you work as</span>
-          <SpecializationsInput name="specializations" initial={myTitles} specs={roleTitles} suggestions={suggestRoles(myTitles)} />
-        </div>
-        <div className="field" style={{ marginTop: 16 }}>
-          <span className="label">Portfolio images</span>
-          <PortfolioPicker initial={await portfolioImages(user.id)} />
-        </div>
-        <div className="field" style={{ marginTop: 16 }}>
-          <span className="label">Languages</span>
-          <TagPicker name="languages" initial={langs} options={[...LANGUAGES]} max={8} placeholder="Add a language" />
-        </div>
-        <details open={!sp.seat}>
-          <summary className="small strong" style={{ cursor: 'pointer', marginTop: 16 }}>
-            About and portfolio
+        </section>
+
+        <details className="card ps-card ps-more" open={!sp.seat}>
+          <summary>
+            <span>
+              <b>More details</b> <em>Optional</em>
+            </span>
+            <i>Profiles with a photo of their work, LinkedIn and rates get hired up to 3× more often. Each one adds to your score.</i>
           </summary>
-          <label className="field">
-            <span className="label">Overview</span>
-            <textarea className="textarea" name="bio" defaultValue={p.bio} maxLength={1200} style={{ minHeight: 120 }} placeholder="What you are great at, the kind of products you have worked on, and how you like to work." />
-          </label>
-          <label className="field">
-            <span className="label">Portfolio link</span>
-            <input className="input" name="portfolioUrl" defaultValue={p.portfolio_url ?? ''} maxLength={300} placeholder="https://" />
-          </label>
-          <label className="check" style={{ marginTop: 14 }}>
-            <input type="checkbox" name="available" defaultChecked={Boolean(p.available)} />
-            <span>Available for work</span>
-          </label>
+          <div className="ps-grid">
+            <label className="field ps-span" data-box="linkedin">
+              <span className="label row" style={{ ['--gap' as string]: '6px', display: 'inline-flex' }}>
+                <LinkedInIcon size={16} /> LinkedIn profile
+              </span>
+              <input className="input" name="linkedin" defaultValue={p.linkedin_url} inputMode="url" maxLength={200} placeholder="linkedin.com/in/your-name" />
+              <span className="hint">Adds a verified badge clients trust.</span>
+            </label>
+            <label className="field" data-box="country">
+              <span className="label">Country</span>
+              <select className="select" name="country" defaultValue={p.country ?? ''}>
+                <option value="">Choose…</option>
+                {COUNTRIES.map(([code, name]) => (
+                  <option key={code} value={code}>
+                    {flag(code)} {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field" data-box="years">
+              <span className="label">Years of experience</span>
+              <input className="input" name="years" type="number" min={0} max={60} defaultValue={p.years_experience ?? ''} placeholder="e.g. 5" />
+            </label>
+            <label className="field" data-box="hourly">
+              <span className="label">Hourly rate ($/h)</span>
+              <input className="input" name="hourly" inputMode="decimal" defaultValue={p.hourly_rate_cents ? String(p.hourly_rate_cents / 100) : ''} placeholder="e.g. 45" />
+            </label>
+            <label className="field" data-box="rate">
+              <span className="label">Fixed price from ($)</span>
+              <input className="input" name="rate" inputMode="decimal" defaultValue={p.rate_cents ? String(p.rate_cents / 100) : ''} placeholder="e.g. 300" />
+            </label>
+            <div className="field ps-span">
+              <span className="label">Languages</span>
+              <TagPicker name="languages" initial={langs} options={[...LANGUAGES]} max={8} placeholder="Add a language" />
+            </div>
+            <div className="field ps-span">
+              <span className="label">Portfolio images</span>
+              <PortfolioPicker initial={await portfolioImages(user.id)} />
+            </div>
+            <label className="field ps-span" data-box="portfolioUrl">
+              <span className="label">Portfolio link</span>
+              <input className="input" name="portfolioUrl" defaultValue={p.portfolio_url ?? ''} maxLength={300} placeholder="https://" />
+            </label>
+            <label className="check ps-span">
+              <input type="checkbox" name="available" defaultChecked={Boolean(p.available)} />
+              <span>Available for work</span>
+            </label>
+          </div>
         </details>
-        <div style={{ marginTop: 20 }}>
-          <SubmitButton className="btn btn-ember btn-lg" pendingText="Saving…">
-            {sp.seat ? 'Save and go back to the seat' : 'Save profile'}
-          </SubmitButton>
-        </div>
-      </ActionForm>
+      </ProSetupForm>
     </div>
     </AppShell>
   );
