@@ -17,7 +17,7 @@ export function initials(name: string): string {
 
 export function Avatar({ name, seed, size = 32 }: { name: string; seed?: string; size?: number }) {
   return (
-    <span className="avatar" style={{ width: size, height: size, color: colorFor(seed ?? name), background: `color-mix(in srgb, ${colorFor(seed ?? name)} 14%, #fff)` }} role="img" aria-label={name}>
+    <span className="avatar" style={{ width: size, height: size }} role="img" aria-label={name}>
       <PersonIcon size={Math.round(size * 0.58)} />
     </span>
   );
@@ -25,7 +25,7 @@ export function Avatar({ name, seed, size = 32 }: { name: string; seed?: string;
 
 export function Tile({ name, seed, large = false }: { name: string; seed: string; large?: boolean }) {
   return (
-    <span className={`tile${large ? ' tile-lg' : ''}`} style={{ color: colorFor(seed), background: `color-mix(in srgb, ${colorFor(seed)} 14%, #fff)` }} role="img" aria-label={name}>
+    <span className={`tile${large ? ' tile-lg' : ''}`} data-seed={seed} role="img" aria-label={name}>
       <BoxIcon size={large ? 44 : 26} />
     </span>
   );
@@ -34,11 +34,7 @@ export function Tile({ name, seed, large = false }: { name: string; seed: string
 export function RoleBadge({ role, size = 34 }: { role: RoleKey; size?: number }) {
   const r = ROLES[role];
   return (
-<<<<<<< HEAD
     <span className="seat-badge" data-role={r.key} style={{ background: r.color, width: size, height: size }} aria-hidden="true">
-=======
-    <span className="seat-badge" style={{ background: r.color, width: size, height: size }} aria-hidden="true">
->>>>>>> parent of 5981b62 (redesign layout)
       <RoleIcon role={role} size={Math.round(size * 0.55)} />
     </span>
   );
@@ -59,11 +55,7 @@ export function SeatBar({ seats }: { seats: Pick<SeatView, 'role' | 'status'>[] 
   return (
     <span className="seatbar" title={`${filled} of ${seats.length} seats taken`}>
       {seats.map((s, i) => (
-<<<<<<< HEAD
         <span key={i} className={`s${s.status !== 'open' ? ' full' : ''}`} data-role={s.role} style={{ color: ROLES[s.role].color }} />
-=======
-        <span key={i} className={`s${s.status !== 'open' ? ' full' : ''}`} style={{ color: ROLES[s.role].color }} />
->>>>>>> parent of 5981b62 (redesign layout)
       ))}
       <span className="sr-only">{`${filled} of ${seats.length} seats taken`}</span>
     </span>

@@ -1,27 +1,24 @@
 'use client';
-// Submit flow: 1 which roles you need (3 to any number, from the role market or typed) → 2 your budget (a fixed amount from $25 or your own) and how it is split
-// → 3 the product (link or screenshot, public or private) → 4 review. Every table is paid; big budgets start with a deposit.
-import { useActionState, useRef, useState } from 'react';
+// Publish a project in three steps: 1 the team (templates, any number of roles, each with its own pay, requirements and
+// instructions, the working order, optional HR organiser) → 2 the project → 3 review and publish.
+// The team budget is the sum of the roles. Every role is paid; big budgets start with a deposit.
+import { useActionState, useMemo, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { lensFor, CATEGORIES, DEFAULT_MODE, DEFAULT_TABLE, GOALS, MAIN_ROLES, ROLES, ROLE_ORDER, STAGES, defaultEvidence, inWorkingOrder, money, type RoleKey } from '@/lib/roles.ts';
+import { lensFor, CATEGORIES, DEFAULT_MODE, ROLES, STAGES, defaultEvidence, money, type RoleKey } from '@/lib/roles.ts';
 import { createTableAction } from '@/app/actions/tables.ts';
-import { RoundTableSvg } from './RoundTable.tsx';
-import { RolePicker } from './RolePicker.tsx';
 import { shrinkImage } from './ImagePicker.tsx';
 import { floorFor } from '@/lib/pricing.ts';
-import { MIN_BUDGET_CENTS, MIN_SEATS, depositFor, evenSplit, feesFor, splitBudget, type FeeTier, type Tier } from '@/lib/budget.ts';
+import { MIN_BUDGET_CENTS, MIN_SEATS, depositFor, feesFor, splitBudget, type FeeTier, type Tier } from '@/lib/budget.ts';
 import { COUNTRIES } from '@/lib/countries.ts';
-<<<<<<< HEAD
 import { LEAD_ROLE, POPULAR_TEMPLATES, TEAM_TEMPLATES, type TeamTemplate } from '@/lib/teamTemplates.ts';
 import { RoundTableSvg } from './RoundTable.tsx';
 import { MiniTable } from './MiniTable.tsx';
 import { RoleSearch } from './RoleSearch.tsx';
 import { IChevronDown, IHr, IPlus, ISearch } from './Icons.tsx';
-=======
->>>>>>> parent of 5981b62 (redesign layout)
 
-const STEP_NAMES = ['Roles', 'Budget', 'Product', 'Review'];
+const STEP_NAMES = ['Team', 'Project', 'Review'];
 const MAX_BYTES = 5 * 1024 * 1024;
+const BRIEF_MAX = 280;
 
 interface Draft {
   name: string;
@@ -42,11 +39,26 @@ interface Draft {
   clientCountry: string;
 }
 
+interface TeamRole {
+  uid: string;
+  title: string;
+  role: RoleKey;
+  /** true when the title is one of the core roles (sent without a label). */
+  core: boolean;
+  pricing: 'fixed' | 'hourly';
+  price: string;
+  rate: string;
+  hours: string;
+  requirements: string;
+  responsibilities: string;
+  hr?: boolean;
+}
+
 function Publish() {
   const { pending } = useFormStatus();
   return (
-    <button className="btn btn-ember btn-lg" type="submit" disabled={pending}>
-      {pending ? 'Setting the table…' : 'Put it on the table'}
+    <button className="btn btn-ink btn-lg" type="submit" disabled={pending}>
+      {pending ? 'Publishing…' : 'Publish project'}
     </button>
   );
 }
@@ -55,7 +67,6 @@ export interface WizardInitial {
   draft: Partial<Draft>;
   roles: RoleKey[];
   cents: number[];
-  /** Specialised seats carried over from a duplicated table. */
   specials?: { label: string; role: RoleKey }[];
   workOrder: 'parallel' | 'sequential';
   budgetCents?: number;
@@ -70,11 +81,24 @@ export interface WizardRules {
   depositPercent: number;
 }
 
-type Special = { label: string; role: RoleKey };
-type Hourly = { rate: string; hours: string };
+let uidN = 0;
+const uid = () => `r${Date.now().toString(36)}${(uidN++).toString(36)}`;
+const coreKeyOf = (title: string) => (Object.keys(ROLES) as RoleKey[]).find((k) => ROLES[k].name.toLowerCase() === title.toLowerCase());
+
+function makeRole(title: string, cents = 0, responsibilities = '', hr = false): TeamRole {
+  const core = coreKeyOf(title);
+  return { uid: uid(), title, role: core ?? lensFor(title), core: Boolean(core), pricing: 'fixed', price: cents ? String(cents / 100) : '', rate: '', hours: '', requirements: '', responsibilities, hr };
+}
+
+/** Requirements and instructions travel in the seat's criteria (shown to the professional as "Approved when"). */
+function criteriaOf(r: TeamRole): string {
+  const parts = [];
+  if (r.requirements.trim()) parts.push(`Requirements: ${r.requirements.trim()}`);
+  if (r.responsibilities.trim()) parts.push(`Responsibilities: ${r.responsibilities.trim()}`);
+  return parts.join('\n').slice(0, 600);
+}
 
 export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, country, initial, specs = [], preRole }: { minCents: number; feeTiers: FeeTier[]; minHourlyCents: number; rules: WizardRules; country: string; initial?: WizardInitial; specs?: string[]; preRole?: string }) {
-<<<<<<< HEAD
   const MAX = rules.maxSeats;
   const titles = useMemo(() => {
     const core = (Object.keys(ROLES) as RoleKey[]).map((k) => ROLES[k].name);
@@ -95,25 +119,10 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
   const [tplQ, setTplQ] = useState('');
   const [leadNote, setLeadNote] = useState(false);
   const [sequential, setSequential] = useState<boolean>(initial?.workOrder === 'sequential');
-=======
-  const SEATS = rules.maxSeats;
-  // Specialised roles from the role market or typed by the client. Each works through a lens (its take form and order).
-  const [specials, setSpecials] = useState<Special[]>(() => [...(initial?.specials ?? []), ...(preRole ? [{ label: preRole.slice(0, 70), role: lensFor(preRole) }] : [])]);
-  const [specQ, setSpecQ] = useState('');
-  const [hourly, setHourly] = useState<Record<string, Hourly | undefined>>({});
->>>>>>> parent of 5981b62 (redesign layout)
   const [step, setStep] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
-  const [roles, setRoles] = useState<RoleKey[]>(initial?.roles ?? []);
-  const [workOrder, setWorkOrder] = useState<'parallel' | 'sequential'>(initial?.workOrder ?? 'parallel');
+  const [openBrief, setOpenBrief] = useState<string | null>(null);
   const [idem] = useState(() => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().replace(/-/g, '') : String(Math.random()).slice(2) + Date.now()));
-  const [dollars, setDollars] = useState<Record<string, string>>(() => {
-    if (!initial) return {};
-    const ord = inWorkingOrder(initial.roles.map((role, i) => ({ role, cents: initial.cents[i] ?? 0 })));
-    return Object.fromEntries(ord.map((s, i) => [`${s.role}-${i}`, s.cents ? String(s.cents / 100) : '']));
-  });
-  const [budget, setBudget] = useState<number>(initial?.budgetCents ?? (initial ? initial.cents.reduce((a, b) => a + b, 0) : 10000));
-  const [custom, setCustom] = useState<string>(initial?.budgetCents && !rules.presets.includes(initial.budgetCents) ? String(initial.budgetCents / 100) : '');
   const [how, setHow] = useState<'link' | 'shot'>('link');
   const [shot, setShot] = useState<{ url: string; name: string } | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -125,32 +134,23 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
   });
   const [state, action] = useActionState(createTableAction, {});
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
+  const patch = (id: string, p: Partial<TeamRole>) => setTeam((t) => t.map((r) => (r.uid === id ? { ...r, ...p } : r)));
 
-  const ordered = inWorkingOrder([...roles.map((role) => ({ role, label: '' })), ...specials]);
-  const seatCount = ordered.length;
-  const keyOf = (i: number) => `${ordered[i]?.role}-${ordered[i]?.label ?? ''}-${i}`;
-  const nameOf = (i: number) => ordered[i]?.label || ROLES[ordered[i].role].name;
-  const hourlyCents = (h: Hourly | undefined) => (h ? Math.round(Math.round((Number(h.rate) || 0) * 100) * (Number(h.hours) || 0)) : 0);
-  const cents = ordered.map((_, i) => (hourly[keyOf(i)] ? hourlyCents(hourly[keyOf(i)]) : Math.round((Number(dollars[keyOf(i)]) || 0) * 100)));
-  const addSpecial = (raw: string) => {
-    const label = raw.replace(/\s+/g, ' ').trim().slice(0, 70);
-    if (label.length < 2 || specials.some((x) => x.label.toLowerCase() === label.toLowerCase())) return;
-    setSpecials((x) => [...x, { label, role: lensFor(label) }]);
-    setSpecQ('');
-  };
-  const seatSum = cents.reduce((a, b) => a + b, 0);
-  const { poolCents: pool, feeCents: fee, totalCents: total, feePercent } = splitBudget(budget, feeTiers);
+  const centsOf = (r: TeamRole) => (r.pricing === 'hourly' ? Math.round(Math.round((Number(r.rate) || 0) * 100) * (Number(r.hours) || 0)) : Math.round((Number(r.price) || 0) * 100));
+  const cents = team.map(centsOf);
+  const budget = cents.reduce((a, b) => a + b, 0);
+  const { feeCents: fee, totalCents: total, feePercent } = splitBudget(budget, feeTiers);
   const proFeePercent = feesFor(budget, feeTiers).proPct;
-  const cheaper = feeTiers.find((t) => t.fromCents > budget);
-  const left = pool - seatSum;
   const deposit = depositFor(total, { depositAboveCents: rules.depositAboveCents, depositPercent: rules.depositPercent, tiers: rules.tiers, custom: rules.hasCustom ? { url: 'x', productId: 'x' } : null });
-  const hasBreaker = roles.includes('breaker');
+  const hasHr = team.some((r) => r.hr);
+  const hasBreaker = team.some((r) => r.role === 'breaker');
 
-  const splitEvenly = (b = budget, list = ordered) => {
-    const parts = evenSplit(b, list.length);
-    setDollars(Object.fromEntries(list.map((s, i) => [`${s.role}-${s.label ?? ''}-${i}`, String(parts[i] / 100)])));
+  const addRole = (title: string, c = 0, resp = '') => {
+    if (team.length >= MAX) return setProblem(`A project can have up to ${MAX} roles.`);
+    if (team.some((r) => r.title.toLowerCase() === title.toLowerCase())) return;
+    setProblem(null);
+    setTeam((t) => [...t, makeRole(title, c, resp)]);
   };
-<<<<<<< HEAD
   const applyTemplate = (key: string) => {
     setTemplate(key);
     if (key === 'own') return setTeam((t) => t.filter((r) => r.hr));
@@ -186,31 +186,13 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
       const c = [...t];
       [c[i], c[j]] = [c[j], c[i]];
       return c;
-=======
-  const pickBudget = (c: number) => {
-    setBudget(c);
-    splitEvenly(c);
-  };
-  const weighted = () => {
-    // Longer jobs get a bigger share: split by each role's usual time.
-    const mins = ordered.map((s) => ROLES[s.role].minutes);
-    const all = mins.reduce((a, b) => a + b, 0);
-    let rest = pool;
-    const parts = mins.map((m, i) => {
-      if (i === mins.length - 1) return rest;
-      const v = Math.floor((pool * m) / all / 100) * 100;
-      rest -= v;
-      return v;
->>>>>>> parent of 5981b62 (redesign layout)
     });
-    setDollars(Object.fromEntries(ordered.map((s, i) => [keyOf(i), String(parts[i] / 100)])));
-  };
 
   const upload = async (f: File | undefined) => {
     if (!f) return;
     setProblem(null);
-    if (!/^image\/(png|jpe?g|webp|gif)$/.test(f.type)) return setProblem('Upload a PNG, JPG, WebP or GIF screenshot.');
-    if (f.size > MAX_BYTES) return setProblem('That file is over 5 MB. Choose a smaller screenshot.');
+    if (!/^image\/(png|jpe?g|webp|gif)$/.test(f.type)) return setProblem('Upload a PNG, JPG, WebP or GIF.');
+    if (f.size > MAX_BYTES) return setProblem('That file is over 5 MB.');
     setUploading(true);
     try {
       const blob = await shrinkImage(f);
@@ -224,7 +206,7 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
         setShot({ url: j.url!, name: f.name });
       }
     } catch {
-      setProblem('Upload failed. Check your connection and try again.');
+      setProblem('Upload failed. Try again.');
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = '';
@@ -232,32 +214,30 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
   };
 
   const check = (s: number): string | null => {
-    if (s === 0 && (seatCount < MIN_SEATS || seatCount > SEATS)) return `Pick ${MIN_SEATS} to ${SEATS} roles for your table (${seatCount} so far).`;
-    if (s === 1) {
-      if (budget < MIN_BUDGET_CENTS) return `The minimum budget is ${money(MIN_BUDGET_CENTS)}.`;
-      for (let i = 0; i < cents.length; i++) {
-        if (cents[i] < minCents) return `Every seat is paid: at least ${money(minCents)} each.`;
-        const h = hourly[keyOf(i)];
-        if (h) {
-          if (minHourlyCents > 0 && Math.round((Number(h.rate) || 0) * 100) < minHourlyCents) return `${nameOf(i)}: hourly seats pay at least ${money(minHourlyCents)} an hour.`;
-          continue;
-        }
-        if (minHourlyCents > 0 && cents[i] < floorFor(ordered[i].role, minHourlyCents)) return `A ${nameOf(i)} seat takes about ${ROLES[ordered[i].role].minutes} minutes, so it has to pay at least ${money(floorFor(ordered[i].role, minHourlyCents))} to be fair. Raise the budget or move money to it.`;
+    if (s === 0) {
+      if (team.length < MIN_SEATS) return `Add at least ${MIN_SEATS} roles (${team.length} so far).`;
+      if (team.length > MAX) return `Up to ${MAX} roles.`;
+      for (let i = 0; i < team.length; i++) {
+        const r = team[i];
+        if (cents[i] < minCents) return `${r.title}: set a price of at least ${money(minCents)}.`;
+        if (r.pricing === 'hourly') {
+          if (minHourlyCents > 0 && Math.round((Number(r.rate) || 0) * 100) < minHourlyCents) return `${r.title}: at least ${money(minHourlyCents)} an hour.`;
+        } else if (minHourlyCents > 0 && cents[i] < floorFor(r.role, minHourlyCents)) return `${r.title}: at least ${money(floorFor(r.role, minHourlyCents))} for this role.`;
       }
-      if (left !== 0) return left > 0 ? `${money(left)} of the team's share is not given to a seat yet. Split it, or press “Split evenly”.` : `The seats add up to ${money(-left)} more than the team's share. Lower a seat or raise the budget.`;
+      if (budget < MIN_BUDGET_CENTS) return `The minimum budget is ${money(MIN_BUDGET_CENTS)}.`;
     }
-    if (s === 2) {
-      if (!d.name.trim()) return 'Give the product a name.';
-      if (d.tagline.trim().length < 3) return 'Add a one-line tagline.';
-      if (how === 'link' && !d.url.trim()) return 'Add a link to the product.';
-      if (how === 'shot' && !d.imageId) return 'Upload a screenshot, or switch to a link.';
-      if (d.description.trim().length < 20) return 'Describe the product in at least 20 characters.';
+    if (s === 1) {
+      if (!d.name.trim()) return 'Add a project title.';
+      if (d.tagline.trim().length < 3) return 'Add a one-line summary.';
+      if (how === 'link' && !d.url.trim()) return 'Add a link.';
+      if (how === 'shot' && !d.imageId) return 'Upload an image, or switch to a link.';
+      if (d.description.trim().length < 20) return 'Describe the project (20 characters or more).';
       if (!d.category) return 'Pick a category.';
       if (!d.stage) return 'Pick a stage.';
       if (d.audience.trim().length < 2) return 'Say who it is for.';
-      if (d.question.trim().length < 8) return 'Ask the table one main question.';
-      if (hasBreaker && how === 'shot') return 'A Security tester needs a link to the product on its own domain, so you can prove you own it. Switch to a link.';
-      if (hasBreaker && !d.testScope.trim()) return 'You have a Security tester. Say what they may test (under More details).';
+      if (d.question.trim().length < 8) return 'Add the main goal.';
+      if (hasBreaker && how === 'shot') return 'Security testing needs a link to the product.';
+      if (hasBreaker && !d.testScope.trim()) return 'Say what may be tested (under More details).';
     }
     return null;
   };
@@ -266,46 +246,56 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
     if (uploading) return;
     const p = check(step);
     setProblem(p);
-    if (!p) {
-      // Entering the budget step for the first time: share the budget out evenly.
-      if (step === 0 && seatSum === 0) splitEvenly(budget, ordered);
-      setStep((s) => Math.min(3, s + 1));
-    }
+    if (!p) setStep((s) => Math.min(2, s + 1));
   };
 
   const payload = JSON.stringify({
     ...d,
     url: how === 'link' ? d.url : '',
     imageId: how === 'shot' ? d.imageId : null,
-    workOrder,
+    workOrder: sequential ? 'sequential' : 'parallel',
+    keepOrder: true,
     budgetCents: budget,
-    seats: ordered.map((s, i) => {
-      const h = hourly[keyOf(i)];
-      return {
-        role: s.role,
-        label: s.label,
-        rewardCents: cents[i],
-        mode: DEFAULT_MODE,
-        evidence: defaultEvidence(s.role),
-        criteria: '',
-        ...(h ? { pricing: 'hourly', hourlyRateCents: Math.round((Number(h.rate) || 0) * 100), maxHours: Number(h.hours) || 0 } : {}),
-      };
-    }),
+    seats: team.map((r, i) => ({
+      role: r.role,
+      label: r.core ? '' : r.title,
+      rewardCents: cents[i],
+      mode: DEFAULT_MODE,
+      evidence: defaultEvidence(r.role),
+      criteria: criteriaOf(r),
+      ...(r.pricing === 'hourly' ? { pricing: 'hourly', hourlyRateCents: Math.round((Number(r.rate) || 0) * 100), maxHours: Number(r.hours) || 0 } : {}),
+    })),
   });
 
+  const summary = (
+    <div className="tb-sum">
+      <span>
+        <b>{team.length}</b> roles
+      </span>
+      <span>
+        Team <b>{money(budget)}</b>
+      </span>
+      <span>
+        Fee {feePercent}% <b>{money(fee)}</b>
+      </span>
+      <span className="tb-sum-total">
+        You pay <b>{money(total)}</b>
+      </span>
+    </div>
+  );
+
   return (
-    <div>
-      <ol className="steps" aria-label="Progress" style={{ padding: 0 }}>
+    <div className="tb">
+      <ol className="tb-steps" aria-label="Progress">
         {STEP_NAMES.map((n, i) => (
-          <li key={n} aria-current={i === step ? 'step' : undefined}>
-            <div className={`step-bar${i <= step ? ' done' : ''}`} />
-            <div className={`step-name${i === step ? ' cur' : ''}`}>{n}</div>
+          <li key={n} aria-current={i === step ? 'step' : undefined} className={i < step ? 'done' : ''}>
+            <span>{i + 1}</span>
+            {n}
           </li>
         ))}
       </ol>
 
       {step === 0 ? (
-<<<<<<< HEAD
         <div className="tb-cols">
         <div className="tb-body">
           <h1 className="tb-h">Build your team</h1>
@@ -454,71 +444,6 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
 
           {summary}
           {deposit ? <p className="tb-hint">Large budget: a {money(deposit)} deposit opens the project, the rest is due when the work is done.</p> : null}
-=======
-        <div className="stack" style={{ ['--gap' as string]: '16px' }}>
-          <h2 className="h2">Which roles do you need?</h2>
-          <p className="muted small">Pick {MIN_SEATS} to {SEATS} roles ({seatCount} so far). Search the role market, type a role unique to your project, or use the quick picks below. You can rearrange who starts first later.</p>
-          <div className="spec-add">
-            <input
-              className="input"
-              list="spec-list"
-              value={specQ}
-              maxLength={70}
-              onChange={(e) => setSpecQ(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  addSpecial(specQ);
-                }
-              }}
-              placeholder="Search a role (e.g. Registered Nurse, AI Governance Officer) or type your own"
-              aria-label="Add a specialised role"
-            />
-            <datalist id="spec-list">
-              {specs.map((t) => (
-                <option key={t} value={t} />
-              ))}
-            </datalist>
-            <button type="button" className="btn" disabled={specQ.trim().length < 2 || seatCount >= SEATS} onClick={() => addSpecial(specQ)}>
-              Add role
-            </button>
-          </div>
-          {specials.length ? (
-            <ul className="spec-list">
-              {specials.map((x) => (
-                <li key={x.label}>
-                  <b>{x.label}</b>
-                  <label>
-                    works as
-                    <select value={x.role} onChange={(e) => setSpecials((all) => all.map((y) => (y.label === x.label ? { ...y, role: e.target.value as RoleKey } : y)))}>
-                      {(Object.keys(ROLES) as RoleKey[]).map((k) => (
-                        <option key={k} value={k}>{ROLES[k].name}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <button type="button" className="link" onClick={() => setSpecials((all) => all.filter((y) => y.label !== x.label))} aria-label={`Remove ${x.label}`}>
-                    Remove
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <span className="label small" style={{ margin: 0 }}>Quick picks</span>
-          <div className="chips">
-            <button type="button" className="chip" onClick={() => setRoles([...DEFAULT_TABLE].slice(0, SEATS))} aria-pressed={roles.join() === DEFAULT_TABLE.slice(0, SEATS).join()}>
-              Recommended mix
-            </button>
-            <button type="button" className="chip" onClick={() => setRoles(['analyst', 'designer', 'human'])} aria-pressed={roles.join() === 'analyst,designer,human'}>
-              Small team of 3
-            </button>
-            {GOALS.slice(0, 6).map((g) => (
-              <button key={g.key} type="button" className="chip" aria-pressed={roles.join() === g.roles.slice(0, SEATS).join()} onClick={() => setRoles(g.roles.slice(0, SEATS))}>
-                {g.label}
-              </button>
-            ))}
-          </div>
-          <RolePicker main={MAIN_ROLES} max={Math.max(0, SEATS - specials.length)} value={roles} onChange={setRoles} />
->>>>>>> parent of 5981b62 (redesign layout)
         </div>
         <aside className="tb-live" aria-label="Your table">
           <div className="tb-live-in">
@@ -553,183 +478,94 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
       ) : null}
 
       {step === 1 ? (
-        <div className="stack" style={{ ['--gap' as string]: '16px' }}>
-          <h2 className="h2">What is your budget?</h2>
-          <p className="muted small">
-            What the team shares, from {money(MIN_BUDGET_CENTS)}, no upper limit. You decide how it is shared, and can change it later. A service fee is added at checkout: {feeTiers.map((t, i) => `${t.clientPct}%${i === 0 ? '' : ` from ${money(t.fromCents)}`}`).join(', ')}.
-          </p>
-          <div className="budget-grid" role="radiogroup" aria-label="Budget">
-            {rules.presets.map((c) => (
-              <button key={c} type="button" role="radio" aria-checked={budget === c && !custom} className={`budget-tile${budget === c && !custom ? ' on' : ''}`} onClick={() => (setCustom(''), pickBudget(c))}>
-                {money(c)}
+        <fieldset className="tb-body" style={{ border: 0, padding: 0, margin: 0 }}>
+          <legend className="tb-h">About the project</legend>
+          <Text label="Project title" value={d.name} onChange={(v) => set('name', v)} max={60} placeholder="Onboarding redesign for a budgeting app" />
+          <Text label="One-line summary" value={d.tagline} onChange={(v) => set('tagline', v)} max={80} placeholder="Fewer teams should drop off before inviting a colleague" />
+          <Area label="Description" value={d.description} onChange={(v) => set('description', v)} max={1500} />
+          <div className="field">
+            <span className="label">Link or image</span>
+            <div className="seg" role="radiogroup" aria-label="How to share the project">
+              <button type="button" role="radio" aria-checked={how === 'link'} onClick={() => setHow('link')}>
+                Link
               </button>
-            ))}
-          </div>
-          <label className="budget-custom">
-            <span aria-hidden="true">$</span>
-            <input
-              className="input"
-              inputMode="decimal"
-              placeholder="Other amount"
-              value={custom}
-              onChange={(e) => {
-                const v = e.target.value.replace(/[^0-9.]/g, '').slice(0, 9);
-                setCustom(v);
-                const c = Math.round((Number(v) || 0) * 100);
-                if (c >= MIN_BUDGET_CENTS) pickBudget(c);
-              }}
-              aria-label="Other amount in dollars"
-            />
-            <i>USD · min {money(MIN_BUDGET_CENTS)}</i>
-          </label>
-          {custom && Math.round((Number(custom) || 0) * 100) < MIN_BUDGET_CENTS ? <p className="small" style={{ color: 'var(--bad, #c92a2a)' }}>The minimum is {money(MIN_BUDGET_CENTS)}.</p> : null}
-
-          <div className="card card-mist small">
-            <div className="summary-row"><span>Budget for the team</span><b className="num">{money(budget)}</b></div>
-            <div className="summary-row"><span>Service fee ({feePercent}%)</span><span className="num">{money(fee)}</span></div>
-            <div className="summary-row"><span>You pay</span><b className="num">{money(total)}</b></div>
-            {cheaper ? <p className="tiny muted" style={{ marginTop: 6 }}>From a {money(cheaper.fromCents)} budget the fee drops to {cheaper.clientPct}% (and professionals keep more).</p> : null}
-            {deposit ? (
-              <p className="notice notice-ember small" style={{ marginTop: 10 }}>
-                Big budget: you pay a {money(deposit)} deposit now to open the table, and the remaining {money(total - deposit)} once the work is done.
-              </p>
-            ) : (
-              <p className="tiny muted" style={{ marginTop: 8 }}>Paid once, up front. Nobody hired? You get it back.</p>
-            )}
-          </div>
-
-          <div className="row spread row-wrap">
-            <span className="label" style={{ margin: 0 }}>How is it shared?</span>
-            <span className="chips">
-              <button type="button" className="chip" onClick={() => splitEvenly()}>Split evenly</button>
-              <button type="button" className="chip" onClick={weighted}>By time each role takes</button>
-            </span>
-          </div>
-          <div className="bd-list">
-            {ordered.map((s, i) => (
-              <div key={keyOf(i)} className="bd-row" style={{ ['--c' as string]: ROLES[s.role].color }}>
-                <span className="bd-n">{i + 1}</span>
-                <span className="bd-t">
-                  <b>{nameOf(i)}</b>
-                  <i>{s.label ? `works as ${ROLES[s.role].name} · ` : ''}{ROLE_ORDER[s.role].step}</i>
-                  {minHourlyCents > 0 && !hourly[keyOf(i)] ? <i>Fair floor {money(floorFor(s.role, minHourlyCents))}</i> : null}
-                  <span className="bd-mode">
-                    <button type="button" aria-pressed={!hourly[keyOf(i)]} onClick={() => setHourly((x) => ({ ...x, [keyOf(i)]: undefined }))}>Fixed</button>
-                    <button type="button" aria-pressed={Boolean(hourly[keyOf(i)])} onClick={() => setHourly((x) => ({ ...x, [keyOf(i)]: x[keyOf(i)] ?? { rate: '40', hours: String(Math.max(1, Math.round((cents[i] || 4000) / 4000))) } }))}>Hourly</button>
-                  </span>
-                </span>
-                {hourly[keyOf(i)] ? (
-                  <span className="bd-hourly">
-                    <label>
-                      $/h
-                      <input className="input" inputMode="decimal" value={hourly[keyOf(i)]!.rate} onChange={(e) => setHourly((x) => ({ ...x, [keyOf(i)]: { ...x[keyOf(i)]!, rate: e.target.value.replace(/[^0-9.]/g, '').slice(0, 7) } }))} aria-label={`${nameOf(i)} hourly rate`} />
-                    </label>
-                    <label>
-                      max h
-                      <input className="input" inputMode="decimal" value={hourly[keyOf(i)]!.hours} onChange={(e) => setHourly((x) => ({ ...x, [keyOf(i)]: { ...x[keyOf(i)]!, hours: e.target.value.replace(/[^0-9.]/g, '').slice(0, 5) } }))} aria-label={`${nameOf(i)} maximum hours`} />
-                    </label>
-                    <b className="num">= {money(cents[i])} cap</b>
-                  </span>
-                ) : (
-                  <span className="money-input">
-                    <span aria-hidden="true">$</span>
-                    <input className="input" inputMode="decimal" value={dollars[keyOf(i)] ?? ''} placeholder="0" onChange={(e) => setDollars((x) => ({ ...x, [keyOf(i)]: e.target.value.replace(/[^0-9.]/g, '').slice(0, 9) }))} aria-label={`${nameOf(i)} share in dollars`} />
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-          <p className={`small ${left === 0 ? 'muted' : ''}`} style={left === 0 ? undefined : { color: 'var(--ember-ink)' }}>
-            {left === 0 ? `All ${money(pool)} is shared out.` : left > 0 ? `${money(left)} still to share out.` : `${money(-left)} over the team's share.`}
-          </p>
-          <div className="field">
-            <span className="label">How should the table work?</span>
-            <div className="chips" role="radiogroup" aria-label="Working order">
-              <button type="button" className="chip" role="radio" aria-checked={workOrder === 'parallel'} aria-pressed={workOrder === 'parallel'} onClick={() => setWorkOrder('parallel')}>All at once</button>
-              <button type="button" className="chip" role="radio" aria-checked={workOrder === 'sequential'} aria-pressed={workOrder === 'sequential'} onClick={() => setWorkOrder('sequential')}>In order</button>
-            </div>
-            <span className="hint">{workOrder === 'parallel' ? 'Fastest: every role can start straight away.' : 'Each role starts after the one before it is approved, and reads their summary first. Slower, with less repeated work. You can skip a step later.'}</span>
-          </div>
-        </div>
-      ) : null}
-
-      {step === 2 ? (
-        <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, ['--gap' as string]: '16px' }}>
-          <legend className="h2" style={{ marginBottom: 6 }}>What are you putting on the table?</legend>
-          <Text label="Name" value={d.name} onChange={(v) => set('name', v)} max={60} placeholder="Lamp Notes" />
-          <Text label="Tagline" value={d.tagline} onChange={(v) => set('tagline', v)} max={80} placeholder="Notes that resurface when they matter" />
-
-          <div className="field">
-            <span className="label">Show them the product</span>
-            <div className="chips" role="radiogroup" aria-label="How to share the product">
-              <button type="button" className="chip" role="radio" aria-checked={how === 'link'} aria-pressed={how === 'link'} onClick={() => setHow('link')}>Link</button>
-              <button type="button" className="chip" role="radio" aria-checked={how === 'shot'} aria-pressed={how === 'shot'} onClick={() => setHow('shot')}>Screenshot</button>
+              <button type="button" role="radio" aria-checked={how === 'shot'} onClick={() => setHow('shot')}>
+                Image
+              </button>
             </div>
             {how === 'link' ? (
-              <input className="input" type="url" value={d.url} maxLength={300} placeholder="https://" onChange={(e) => set('url', e.target.value)} aria-label="Link to the product" style={{ marginTop: 8 }} />
+              <input className="input" type="url" value={d.url} maxLength={300} placeholder="https://" onChange={(e) => set('url', e.target.value)} aria-label="Link" style={{ marginTop: 8 }} />
             ) : (
               <div style={{ marginTop: 8 }}>
-                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => upload(e.target.files?.[0])} disabled={uploading} aria-label="Screenshot" />
-                <span className="hint">PNG, JPG, WebP or GIF, up to 5 MB. Large images are shrunk for you.</span>
+                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => upload(e.target.files?.[0])} disabled={uploading} aria-label="Image" />
                 {uploading ? <p className="small muted">Uploading…</p> : null}
                 {shot ? (
                   <div className="up-prev">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={shot.url} alt="Your screenshot" />
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setShot(null); set('imageId', null); }}>Remove</button>
+                    <img src={shot.url} alt="Uploaded image" />
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => (setShot(null), set('imageId', null))}>
+                      Remove
+                    </button>
                   </div>
                 ) : null}
               </div>
             )}
           </div>
-
-          <Area label="Description" value={d.description} onChange={(v) => set('description', v)} max={1500} hint="What it does and anything a reviewer needs before opening it." />
-          <div className="row row-wrap" style={{ ['--gap' as string]: '12px', alignItems: 'flex-start' }}>
-            <label className="field grow" style={{ minWidth: 180 }}>
+          <div className="tb-two">
+            <label className="field">
               <span className="label">Category</span>
               <select className="select" value={d.category} onChange={(e) => set('category', e.target.value)}>
                 <option value="">Choose…</option>
-                {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                {CATEGORIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
               </select>
             </label>
-            <div className="field grow" style={{ minWidth: 180, marginTop: 0 }}>
+            <label className="field">
               <span className="label">Stage</span>
-              <div className="chips" role="radiogroup" aria-label="Stage">
+              <select className="select" value={d.stage} onChange={(e) => set('stage', e.target.value)}>
+                <option value="">Choose…</option>
                 {STAGES.map((s) => (
-                  <button key={s.key} type="button" className="chip" role="radio" aria-checked={d.stage === s.key} aria-pressed={d.stage === s.key} onClick={() => set('stage', s.key)}>{s.label}</button>
+                  <option key={s.key} value={s.key}>
+                    {s.label}
+                  </option>
                 ))}
-              </div>
-            </div>
-          </div>
-          <Text label="Who is it for?" value={d.audience} onChange={(v) => set('audience', v)} max={140} placeholder="Freelance designers who juggle many clients" />
-          <Area label="Your one main question" value={d.question} onChange={(v) => set('question', v)} max={240} rows={2} hint="Every seat answers it from their angle." />
-
-          <div className="field">
-            <span className="label">Who can see this table?</span>
-            <div className="vis-opts" role="radiogroup" aria-label="Visibility">
-              <button type="button" role="radio" aria-checked={d.visibility === 'public'} className={`vis-opt${d.visibility === 'public' ? ' on' : ''}`} onClick={() => set('visibility', 'public')}>
-                <b>Public</b><span>Listed on the site. Anyone can take an open seat.</span>
-              </button>
-              <button type="button" role="radio" aria-checked={d.visibility === 'private'} className={`vis-opt${d.visibility === 'private' ? ' on' : ''}`} onClick={() => set('visibility', 'private')}>
-                <b>Private</b><span>Hidden from the site. Only people you invite by link can see it.</span>
-              </button>
-            </div>
-            <label className="check-row">
-              <input type="checkbox" checked={d.anonymous} onChange={(e) => set('anonymous', e.target.checked)} />
-              <span>Show participants as “Anonymous” to everyone but me</span>
+              </select>
             </label>
           </div>
-
+          <Text label="Who is it for?" value={d.audience} onChange={(v) => set('audience', v)} max={140} placeholder="Small teams that share a budget" />
+          <Area label="Main goal" value={d.question} onChange={(v) => set('question', v)} max={240} rows={2} />
+          <div className="field">
+            <span className="label">Visibility</span>
+            <div className="seg" role="radiogroup" aria-label="Visibility">
+              <button type="button" role="radio" aria-checked={d.visibility === 'public'} onClick={() => set('visibility', 'public')}>
+                Public
+              </button>
+              <button type="button" role="radio" aria-checked={d.visibility === 'private'} onClick={() => set('visibility', 'private')}>
+                Invite only
+              </button>
+            </div>
+            <label className="check-row" style={{ marginTop: 10 }}>
+              <input type="checkbox" checked={d.anonymous} onChange={(e) => set('anonymous', e.target.checked)} />
+              <span>Hide team names from others</span>
+            </label>
+          </div>
           <details>
-            <summary className="small strong" style={{ cursor: 'pointer' }}>More details (optional)</summary>
+            <summary className="small strong" style={{ cursor: 'pointer' }}>
+              More details
+            </summary>
             <div className="stack" style={{ ['--gap' as string]: '14px', marginTop: 12 }}>
-              <Area label="Instructions for reviewers" value={d.instructions} onChange={(v) => set('instructions', v)} max={1500} hint="Test accounts, flows to try, anything to skip." />
-              <Text label="Competitors or alternatives" value={d.competitors} onChange={(v) => set('competitors', v)} max={400} placeholder="Notion, Apple Notes, Mem" />
-              <Area label={`What testers may test${hasBreaker ? ' (required)' : ''}`} value={d.testScope} onChange={(v) => set('testScope', v)} max={800} rows={3} hint="Name the environment and anything off-limits." />
+              <Area label="Instructions for the team" value={d.instructions} onChange={(v) => set('instructions', v)} max={1500} />
+              <Text label="Competitors or alternatives" value={d.competitors} onChange={(v) => set('competitors', v)} max={400} />
+              <Area label={`What may be tested${hasBreaker ? ' (required)' : ''}`} value={d.testScope} onChange={(v) => set('testScope', v)} max={800} rows={3} />
               <label className="field">
                 <span className="label">Deadline</span>
                 <select className="select" value={d.deadlineDays} onChange={(e) => set('deadlineDays', Number(e.target.value))} style={{ maxWidth: 220 }}>
-                  {[3, 5, 7, 10, 14, 21, 30].map((n) => <option key={n} value={n}>{n} days</option>)}
+                  {[3, 5, 7, 10, 14, 21, 30].map((n) => (
+                    <option key={n} value={n}>
+                      {n} days
+                    </option>
+                  ))}
                 </select>
               </label>
             </div>
@@ -737,55 +573,91 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
         </fieldset>
       ) : null}
 
-      {step === 3 ? (
-        <div className="stack" style={{ ['--gap' as string]: '20px' }}>
-          <h2 className="h2">Check and publish</h2>
-          <div className="card">
-            <p className="strong">{d.name}</p>
-            <p className="small muted">{d.tagline}</p>
-            <p className="small" style={{ marginTop: 10 }}><b>Main question:</b> {d.question}</p>
-            <div className="tags" style={{ marginTop: 10 }}>
-              <span className="pill">{d.visibility === 'private' ? 'Private' : 'Public'}</span>
-              {d.anonymous ? <span className="pill">Anonymous</span> : null}
-              <span className="pill">{how === 'link' ? 'Link' : 'Screenshot'}</span>
+      {step === 2 ? (
+        <div className="tb-body">
+          <h1 className="tb-h">Review and publish</h1>
+          <div className="tb-review">
+            <div>
+              <b className="tb-review-title">{d.name}</b>
+              <p className="muted small">{d.tagline}</p>
+              <p className="small" style={{ marginTop: 6 }}>
+                {d.category} · {sequential ? 'In order' : 'Flexible order'} · {d.visibility === 'private' ? 'Invite only' : 'Public'}
+              </p>
+            </div>
+            <ol className="tb-review-roles">
+              {team.map((r, i) => (
+                <li key={r.uid}>
+                  <span>
+                    {i + 1}. {r.title}
+                  </span>
+                  <b>
+                    {money(cents[i])}
+                    {r.pricing === 'hourly' ? ` (${money(Math.round((Number(r.rate) || 0) * 100))}/h)` : ''}
+                  </b>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div className="tb-totals">
+            <div>
+              <span>Team budget</span>
+              <b>{money(budget)}</b>
+            </div>
+            <div>
+              <span>Service fee ({feePercent}%)</span>
+              <b>{money(fee)}</b>
+            </div>
+            {deposit ? (
+              <div>
+                <span>Deposit now</span>
+                <b>{money(deposit)}</b>
+              </div>
+            ) : null}
+            <div className="tb-totals-main">
+              <span>You pay</span>
+              <b>{money(total)}</b>
             </div>
           </div>
-          <div className="card card-mist">
-            <RoundTableSvg seats={ordered.map((s, i) => ({ id: `p${i}`, role: s.role, name: s.label || undefined, open: true, judgeName: null, rewardCents: cents[i] }))} rotation={0} lit={null} label="Preview of your table" centerTitle={d.name || 'Your table'} centerSub={money(pool)} moth={false} />
-          </div>
-          <div className="card small">
-            <div className="summary-row"><span>Budget for the team</span><b className="num">{money(pool)}</b></div>
-            <div className="summary-row"><span>Service fee ({feePercent}%)</span><b className="num">{money(fee)}</b></div>
-            <div className="summary-row"><span>You pay</span><b className="num">{money(total)}</b></div>
-            {deposit ? <div className="summary-row"><span>You pay now (deposit)</span><b className="num">{money(deposit)}</b></div> : null}
-            {deposit ? <div className="summary-row"><span>After the work is done</span><b className="num">{money(total - deposit)}</b></div> : null}
-            <div className="summary-row"><span>Takes arrive</span><span>within {d.deadlineDays} days, counted from payment</span></div>
-          </div>
-          <p className="notice notice-ember small">
-            Next you pay {money(deposit || total)}. Professionals see their seat price; WhoIsMoth keeps {proFeePercent}% of what they earn. Seats open once the payment is confirmed. You can change the split later. Nobody hired by the deadline? Unfilled seats come back to you, and you can cancel for a full refund before anyone starts.
+          <p className="tb-hint">
+            Held until you approve each role. Professionals keep {100 - proFeePercent}%. Unfilled roles are refunded. You can add roles later.
           </p>
-          {d.visibility === 'private' ? <p className="notice small">After publishing, open your table and create an invite link for each seat.</p> : null}
           <label className="field">
-            <span className="label">Your country (private: professionals see only the country on the client card)</span>
+            <span className="label">Your country</span>
             <select className="select" value={d.clientCountry} onChange={(e) => set('clientCountry', e.target.value)} style={{ maxWidth: 320 }}>
               <option value="">Prefer not to say</option>
-              {COUNTRIES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+              {COUNTRIES.map(([c, n]) => (
+                <option key={c} value={c}>
+                  {n}
+                </option>
+              ))}
             </select>
           </label>
         </div>
       ) : null}
 
-      {problem ? <p className="notice notice-bad small" role="alert" style={{ marginTop: 18 }}>{problem}</p> : null}
-      {state.error ? <p className="notice notice-bad small" role="alert" style={{ marginTop: 18 }}>{state.error}</p> : null}
+      {problem ? (
+        <p className="notice notice-bad small" role="alert" style={{ marginTop: 18 }}>
+          {problem}
+        </p>
+      ) : null}
+      {state.error ? (
+        <p className="notice notice-bad small" role="alert" style={{ marginTop: 18 }}>
+          {state.error}
+        </p>
+      ) : null}
 
-      <div className="row spread" style={{ marginTop: 28 }}>
+      <div className="tb-nav">
         {step > 0 ? (
-          <button className="btn" type="button" onClick={() => (setProblem(null), setStep((s) => s - 1))}>Back</button>
+          <button className="btn" type="button" onClick={() => (setProblem(null), setStep((s) => s - 1))}>
+            Back
+          </button>
         ) : (
           <span />
         )}
-        {step < 3 ? (
-          <button className="btn btn-ink" type="button" onClick={next} disabled={uploading}>Continue</button>
+        {step < 2 ? (
+          <button className="btn btn-ink" type="button" onClick={next} disabled={uploading}>
+            Continue
+          </button>
         ) : (
           <form action={action}>
             <input type="hidden" name="payload" value={payload} />
@@ -798,21 +670,20 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
   );
 }
 
-function Text({ label, value, onChange, max, placeholder, type = 'text' }: { label: string; value: string; onChange: (v: string) => void; max: number; placeholder?: string; type?: string }) {
+function Text({ label, value, onChange, max, placeholder }: { label: string; value: string; onChange: (v: string) => void; max: number; placeholder?: string }) {
   return (
     <label className="field">
       <span className="label">{label}</span>
-      <input className="input" type={type} value={value} maxLength={max} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      <input className="input" value={value} maxLength={max} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
     </label>
   );
 }
 
-function Area({ label, value, onChange, max, hint, rows = 4 }: { label: string; value: string; onChange: (v: string) => void; max: number; hint?: string; rows?: number }) {
+function Area({ label, value, onChange, max, rows = 4 }: { label: string; value: string; onChange: (v: string) => void; max: number; rows?: number }) {
   return (
     <label className="field">
       <span className="label">{label}</span>
       <textarea className="textarea" rows={rows} value={value} maxLength={max} onChange={(e) => onChange(e.target.value)} style={{ minHeight: rows * 26 }} />
-      {hint ? <span className="hint">{hint}</span> : null}
     </label>
   );
 }

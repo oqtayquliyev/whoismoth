@@ -17,6 +17,7 @@ import { hasApproval, settleRequests } from './requests.ts';
 import { historyStart, historyEnd, cleanSeatPricing } from './workspace.ts';
 import { DEFAULT_MAX_SEATS, MIN_BUDGET_CENTS, MIN_SEATS, depositFor, splitBudget, balanceDue, type FeeTier, type PricingRules } from './budget.ts';
 import { getPricing } from './settings.ts';
+import { hasConnects } from './connects.ts';
 
 export const HOLD_MS = 48 * 60 * 60_000;
 /** Bump when the private-table confidentiality terms change; reviewers accept the current version when they take a seat. */
@@ -143,6 +144,8 @@ export interface TableInput {
   anonymous?: unknown;
   imageId?: unknown;
   workOrder?: unknown;
+  /** true: keep the seats in the order given instead of the default working order. */
+  keepOrder?: unknown;
   /** The team budget (must equal the sum of the seats). The client pays it plus the service fee. */
   budgetCents?: unknown;
   seats: SeatInput[];
@@ -229,8 +232,11 @@ export function validateTable(input: TableInput, e: AppEnv, _paidAllowed = true,
     if (criteria === null) return { ok: false, field: 'seats', error: 'Acceptance criteria can be up to 600 characters per seat.' };
     seats.push({ role, rewardCents: r, mode, evidence, criteria, label, pricing: price.pricing, hourlyRateCents: price.hourlyRateCents });
   }
-  const ordered = inWorkingOrder(seats);
-  seats.splice(0, seats.length, ...ordered);
+  // The client can fix the order themselves (publish form); otherwise seats follow the usual working order.
+  if (input.keepOrder !== true) {
+    const ordered = inWorkingOrder(seats);
+    seats.splice(0, seats.length, ...ordered);
+  }
   const pool = seats.reduce((a, s) => a + s.rewardCents, 0);
   // The team's budget is the sum of the seats (at least $25). The client pays it plus the service fee on top;
   // products.budget_cents stores that total (what the client pays), reward_pool_cents the team's budget.
@@ -540,7 +546,7 @@ export async function toggleUpvote(productId: string, userId: string, now = new 
 
 // ---------- claiming seats ----------
 
-export type ClaimError = 'not_found' | 'not_open' | 'own_table' | 'already_seated' | 'seat_taken' | 'deadline_passed' | 'terms_required' | 'hold_limit' | 'badge_required' | 'linked_account' | 'ownership_unverified' | 'wait_turn' | 'skipped' | 'contractor_terms' | 'approval_required' | 'pending_review' | 'profile_pending';
+export type ClaimError = 'not_found' | 'not_open' | 'own_table' | 'already_seated' | 'seat_taken' | 'deadline_passed' | 'terms_required' | 'hold_limit' | 'badge_required' | 'linked_account' | 'ownership_unverified' | 'wait_turn' | 'skipped' | 'contractor_terms' | 'approval_required' | 'pending_review' | 'profile_pending' | 'no_connects';
 export type ClaimResult = { ok: true; seatId: string } | { ok: false; error: ClaimError };
 
 export const CLAIM_MESSAGES: Record<ClaimError, string> = {
@@ -561,6 +567,7 @@ export const CLAIM_MESSAGES: Record<ClaimError, string> = {
   approval_required: 'This client approves who sits at the table. Ask for the seat first, then take it once the client says yes.',
   pending_review: 'This table is waiting for a WhoIsMoth review before seats open. It usually takes less than a day.',
   profile_pending: 'Your professional profile is waiting for a WhoIsMoth review. You can take seats once it is approved.',
+  no_connects: 'You have used all 60 Connects this month. They refill on the 1st.',
 };
 
 /** Hold length: 48 hours, shorter after repeated lapses, so a seat is not parked by someone who keeps not delivering. */
@@ -606,6 +613,9 @@ export async function claimSeat(userId: string, seatId: string, viaSpin: boolean
       const before = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM seats WHERE product_id = ? AND position < ? AND skipped_at IS NULL AND status <> 'approved'", [p.id, seat.position]);
       if (Number(before?.n ?? 0) > 0) return { ok: false as const, error: 'wait_turn' as const };
     }
+    // Each application uses 1 Connect (an approved request already paid for it).
+    if (!(p as ProductRow & { is_test?: number }).is_test && !(await db.get('SELECT 1 AS x FROM seat_requests WHERE seat_id = ? AND user_id = ?', [seat.id, userId])) && !(await hasConnects(userId, now, db)))
+      return { ok: false as const, error: 'no_connects' as const };
     if (mine) {
       // The viewer's own lapsed hold elsewhere at this table: release it first.
       await recordLapse(db, userId, mine.id, now);

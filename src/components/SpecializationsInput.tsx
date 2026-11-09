@@ -1,56 +1,36 @@
 'use client';
-// Pick specialisations from the role market or type your own. Submits one hidden field, one title per line.
+// Pick from a list (roles, languages…) or add your own. Selected items show as removable chips.
+// `joined` submits one hidden field (one item per line); otherwise one hidden field per item.
 import { useState } from 'react';
+import { RoleSearch } from './RoleSearch.tsx';
 
-export function SpecializationsInput({ name, initial, specs }: { name: string; initial: string[]; specs: string[] }) {
+export function TagPicker({ name, initial, options, max = 12, placeholder, joined = false }: { name: string; initial: string[]; options: string[]; max?: number; placeholder?: string; joined?: boolean }) {
   const [list, setList] = useState<string[]>(initial);
-  const [q, setQ] = useState('');
-  const add = () => {
-    const t = q.replace(/\s+/g, ' ').trim().slice(0, 70);
-    if (t.length < 2 || list.length >= 12 || list.some((x) => x.toLowerCase() === t.toLowerCase())) return;
+  const add = (t: string) => {
+    if (list.length >= max || list.some((x) => x.toLowerCase() === t.toLowerCase())) return;
     setList([...list, t]);
-    setQ('');
   };
   return (
-    <div className="stack" style={{ ['--gap' as string]: '8px' }}>
-      <input type="hidden" name={name} value={list.join('\n')} />
-      <div className="spec-add">
-        <input
-          className="input"
-          list={`${name}-list`}
-          value={q}
-          maxLength={70}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              add();
-            }
-          }}
-          placeholder="e.g. Conversation Designer, Registered Nurse, AI Evaluation Engineer"
-          aria-label="Add a specialisation"
-        />
-        <datalist id={`${name}-list`}>
-          {specs.map((t) => (
-            <option key={t} value={t} />
-          ))}
-        </datalist>
-        <button type="button" className="btn" onClick={add} disabled={q.trim().length < 2 || list.length >= 12}>
-          Add
-        </button>
-      </div>
+    <div className="tp">
+      {joined ? <input type="hidden" name={name} value={list.join('\n')} /> : list.map((t) => <input key={t} type="hidden" name={name} value={t} />)}
       {list.length ? (
-        <ul className="chips" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+        <ul className="tp-list">
           {list.map((t) => (
-            <li key={t} className="chip">
-              {t}{' '}
-              <button type="button" className="link" onClick={() => setList(list.filter((x) => x !== t))} aria-label={`Remove ${t}`}>
+            <li key={t}>
+              {t}
+              <button type="button" onClick={() => setList(list.filter((x) => x !== t))} aria-label={`Remove ${t}`}>
                 ×
               </button>
             </li>
           ))}
         </ul>
       ) : null}
+      <RoleSearch titles={options} onAdd={add} exclude={list} disabled={list.length >= max} placeholder={placeholder} />
     </div>
   );
+}
+
+/** Roles you work as: every core role and Role Market title, or your own. */
+export function SpecializationsInput({ name, initial, specs }: { name: string; initial: string[]; specs: string[] }) {
+  return <TagPicker name={name} initial={initial} options={specs} max={12} joined placeholder="Search roles, e.g. UI Designer, Translator" />;
 }

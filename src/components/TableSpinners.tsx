@@ -31,8 +31,8 @@ function SeatTerms({ seat, funded }: { seat: TableSeat; funded: boolean }) {
       <p>
         <b>Evidence:</b> {EVIDENCE[t.evidence].name}. {EVIDENCE[t.evidence].detail}
       </p>
-      <p>
-        <b>Approved when:</b> {t.criteria || `you deliver this: ${r.deliverable}`}
+      <p style={{ whiteSpace: 'pre-line' }}>
+        <b>Approved when:</b> {t.criteria ? `\n${t.criteria}` : `you deliver this: ${r.deliverable}`}
       </p>
       <p>
         <b>Reward:</b> {`${money(seat.rewardCents)} USD${funded ? '' : ' after funding'}`}
@@ -42,6 +42,7 @@ function SeatTerms({ seat, funded }: { seat: TableSeat; funded: boolean }) {
         <input type="checkbox" name="terms" required />
         <span>I have read these terms. They cannot change after I accept.</span>
       </label>
+      <p className="muted">Taking this seat uses 1 Connect.</p>
     </div>
   );
 }
@@ -85,8 +86,8 @@ export function HeroTable({ seats }: { seats: TableSeat[] }) {
           <>
             It points at <b style={{ color: ROLES[seats[landed].role].color }}>{seats[landed].person}</b>, your{' '}
             <b style={{ color: ROLES[seats[landed].role].color }}>{seats[landed].name || ROLES[seats[landed].role].name}</b>.{' '}
-            <Link className="link" href="/spin">
-              Spin for a real one
+            <Link className="link" href="/tables">
+              Find a real project
             </Link>
           </>
         ) : (

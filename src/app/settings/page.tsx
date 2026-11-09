@@ -10,6 +10,7 @@ import { isAdmin } from '@/lib/session.ts';
 import { COUNTRIES } from '@/lib/countries.ts';
 import { AvatarForm, SideSwitch, TaxForm } from '@/components/SettingsExtras.tsx';
 import { taxInfo } from '@/lib/tax.ts';
+import { AppShell } from '@/components/AppShell.tsx';
 
 export const metadata: Metadata = { title: 'Settings' };
 export const dynamic = 'force-dynamic';
@@ -23,6 +24,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const admin = await isAdmin(user);
   const tax = await taxInfo(user.id);
   return (
+    <AppShell active="settings">
     <div className="wrap wrap-narrow section page-cols">
       <h1 className="h2 span-all">Settings</h1>
       {welcome ? <p className="notice notice-ember span-all">Welcome to WHOISMOTH.</p> : null}
@@ -181,5 +183,6 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         </p>
       </div>
     </div>
+    </AppShell>
   );
 }

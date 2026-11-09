@@ -47,10 +47,10 @@ export function ProposalForm({ seatId, onSent }: { seatId: string; onSent: () =>
       setBusy(false);
     }
   };
-  if (sent) return <p role="status"><b>Proposal sent.</b> You can send one proposal per table. The client sees it on the table page and can accept.</p>;
+  if (sent) return <p role="status"><b>Applied.</b> The client will review your proposal.</p>;
   return (
     <div style={{ display: 'grid', gap: 8 }}>
-      <p className="muted" style={{ margin: 0 }}>The client chooses who sits here. Send one proposal: what you will do, and why you.</p>
+      <p className="muted" style={{ margin: 0 }}>What you will do, and why you.</p>
       <textarea value={text} maxLength={PROPOSAL_MAX} rows={4} onChange={(e) => setText(e.target.value)} placeholder="Your proposal (20–600 characters, no contact details)" aria-label="Proposal" style={{ width: '100%' }} />
       <div className="muted" style={{ fontSize: 12, textAlign: 'right' }}>{text.trim().length}/{PROPOSAL_MAX}</div>
       <input value={link} maxLength={200} onChange={(e) => setLink(e.target.value)} placeholder="Optional link to your work (https://…)" aria-label="Link" inputMode="url" />
@@ -60,7 +60,7 @@ export function ProposalForm({ seatId, onSent }: { seatId: string; onSent: () =>
       </label>
       {err ? <p role="alert" style={{ color: '#b3261e', margin: 0 }}>{err}</p> : null}
       <button type="button" className="btn btn-ember" disabled={busy || short} onClick={send}>
-        {busy ? 'Sending…' : 'Send proposal (only once)'}
+        {busy ? 'Sending…' : 'Apply · 1 Connect'}
       </button>
     </div>
   );

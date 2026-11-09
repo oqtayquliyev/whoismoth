@@ -9,7 +9,7 @@ export default function Refunds() {
       <h1 className="h2">Refunds and money rules</h1>
       <p className="lead">Short and plain. These are the rules the platform follows, for creators and for reviewers.</p>
 
-      <h2 className="h3">If you are a creator</h2>
+      <h2 className="h3">If you are a client</h2>
       <ul>
         <li><b>Business invoices (Payoneer).</b> Companies can pay by a Payoneer payment request instead of card checkout. You pay WhoIsMoth for a professional service package (the review, design, development and testing work at your table); WhoIsMoth pays the professionals who deliver it. The same refund rules apply.</li>
         <li><b>Nobody hired.</b> Until someone takes a seat you can cancel the table from its page. Everything you paid comes back: an admin refunds it to your original payment method.</li>
@@ -25,7 +25,7 @@ export default function Refunds() {
       <ul>
         <li><b>Clearing.</b> Approved money waits <b>7 days</b> (new accounts and the first 3 tables of a new creator), <b>5</b> (Established), <b>3</b> (Trusted) or <b>2</b> (Pro) before it becomes payable, so refunds and fraud can be caught.</li>
         <li><b>Payouts</b> go out every Friday for balances of at least $20, once you have a legal name and country in Settings. Large payouts need a second admin to approve.</li>
-        <li><b>Appeals.</b> You have 7 days to appeal a rejection. The creator may reverse it within 5 days; otherwise an admin may propose a middle way (2 days, both sides must accept) or decide.</li>
+        <li><b>Appeals.</b> You have 7 days to appeal a rejection. The client may reverse it within 5 days; otherwise an admin may propose a middle way (2 days, both sides must accept) or decide.</li>
         <li><b>Fraud.</b> Money can be clawed back after clearing only for proven fraud, such as copied or undisclosed AI work.</li>
       </ul>
 

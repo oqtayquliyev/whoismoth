@@ -1,4 +1,4 @@
-// The "creator or contributor" switch, like a seller/buyer switch: it only changes what the app leads with
+// The "Client or Professional" switch (stored as creator / contributor for existing cookies), like a seller/buyer switch: it only changes what the app leads with
 // (the header button, the dashboard's first tab). Everyone can do both at any time. Kept in a plain cookie.
 import { cookies } from 'next/headers';
 

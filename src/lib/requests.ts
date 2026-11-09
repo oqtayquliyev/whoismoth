@@ -7,6 +7,7 @@ import { notify } from './notify.ts';
 import { audit } from './audit.ts';
 import { ROLES, type RoleKey } from './roles.ts';
 import { checkMessage } from './chatFilter.ts';
+import { hasConnects } from './connects.ts';
 
 export const APPROVAL_VALID_MS = 48 * 3_600_000;
 const MAX_PENDING_PER_PRODUCT = 25;
@@ -111,6 +112,7 @@ export async function requestSeat(userId: string, seatId: string, proposal?: Pro
   if (Number(mine?.n ?? 0) >= MAX_PENDING_PER_USER) return { ok: false, error: 'You have several requests waiting already. Wait for answers first.' };
   const theirs = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM seat_requests WHERE product_id = ? AND status = 'pending'", [p.id]);
   if (Number(theirs?.n ?? 0) >= MAX_PENDING_PER_PRODUCT) return { ok: false, error: 'This client has a lot of requests waiting. Try again later.' };
+  if (!existing && !(await hasConnects(userId, now, db))) return { ok: false, error: 'You have used all 60 Connects this month. They refill on the 1st.' };
   const id = existing?.id ?? randomId();
   if (existing) await db.run("UPDATE seat_requests SET status = 'pending', created_at = ?, decided_at = NULL, note = ?, link = ?, upload_id = ? WHERE id = ?", [nowIso(now), note || existing.note, link || existing.link, uploadId ?? existing.upload_id, id]);
   else await db.run("INSERT INTO seat_requests (id, seat_id, product_id, user_id, status, note, link, upload_id, created_at) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?)", [id, seat.id, p.id, userId, note, link, uploadId, nowIso(now)]);

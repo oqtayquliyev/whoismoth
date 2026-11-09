@@ -68,16 +68,16 @@ export default async function SeatPage({ params, searchParams }: { params: Promi
       <div className="grid-main">
         <div className="stack" style={{ ['--gap' as string]: '18px' }}>
           {sp.new ? <p className="notice notice-ember">You have the seat. Time to write your take: {seat.hold_expires_at ? timeLeft(seat.hold_expires_at) : '48h left'}. After that the seat reopens for someone else.</p> : null}
-          {sp.submitted ? <p className="notice notice-ok">Submitted. The creator approves it or asks for a revision; if they do nothing, it approves itself after 5 days (the creator can extend that once, by 3).</p> : null}
+          {sp.submitted ? <p className="notice notice-ok">Submitted. The client approves it or asks for a revision; if they do nothing, it approves itself after 5 days (the client can extend that once, by 3).</p> : null}
           {paused ? (
             <div className="notice notice-warn stack" style={{ ['--gap' as string]: '8px' }}>
-              <p><b>Your hold clock is paused.</b> {seat.paused_reason ? `You asked: “${seat.paused_reason}”.` : ''} It restarts when the creator replies, or after 5 days.</p>
+              <p><b>Your hold clock is paused.</b> {seat.paused_reason ? `You asked: “${seat.paused_reason}”.` : ''} It restarts when the client replies, or after 5 days.</p>
               <ResumeButton seatId={seat.id} back={here} />
             </div>
           ) : null}
-          {seat.status === 'submitted' ? <p className="notice small">With the creator. If they do not decide, the take approves itself on {selfApproveOn}.</p> : null}
+          {seat.status === 'submitted' ? <p className="notice small">With the client. If they do not decide, the take approves itself on {selfApproveOn}.</p> : null}
           {seat.status === 'taken' && status === 'open' ? <p className="notice notice-warn">Your 48-hour hold ran out. You can still submit while nobody else takes this seat.</p> : null}
-          {seat.status === 'taken' && status === 'taken' && !sp.new ? <p className="notice small">Time to submit: {seat.hold_expires_at ? timeLeft(seat.hold_expires_at) : ''}. Drafts save to your seat only; the creator sees nothing until you submit.</p> : null}
+          {seat.status === 'taken' && status === 'taken' && !sp.new ? <p className="notice small">Time to submit: {seat.hold_expires_at ? timeLeft(seat.hold_expires_at) : ''}. Drafts save to your seat only; the client sees nothing until you submit.</p> : null}
           {seat.status === 'revision' ? (
             <div className="notice notice-warn">
               <b>Revision requested:</b> {seat.decision_reason}
@@ -103,12 +103,12 @@ export default async function SeatPage({ params, searchParams }: { params: Promi
                       : dispute.status === 'upheld'
                         ? `Your appeal was reviewed and the rejection stands. ${dispute.resolution_note}`
                         : dispute.stage === 'settle'
-                          ? `Step 1 of 3: the creator can settle this themselves until ${day(dispute.settle_until)}.`
+                          ? `Step 1 of 3: the client can settle this themselves until ${day(dispute.settle_until)}.`
                           : dispute.stage === 'mediation'
                             ? 'Step 2 of 3: an admin proposed a middle way. Both sides decide.'
                             : 'Step 3 of 3: an admin makes the final decision against the published rules.'}
                   </p>
-                  {dispute.creator_reply ? <p className="pre">Creator’s reply: {dispute.creator_reply}</p> : null}
+                  {dispute.creator_reply ? <p className="pre">Client’s reply: {dispute.creator_reply}</p> : null}
                 </div>
               ) : (
                 <AppealForm seatId={seat.id} />
@@ -151,7 +151,7 @@ export default async function SeatPage({ params, searchParams }: { params: Promi
               Open the product <IconExternal />
             </a>
             <div className="small">
-              <p className="strong">The creator asks</p>
+              <p className="strong">The client asks</p>
               <p className="pre" style={{ color: 'var(--ink-2)' }}>
                 {p.question}
               </p>

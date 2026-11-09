@@ -379,7 +379,7 @@ export const AI_USE: Record<AiUse, string> = {
 
 export function money(cents: number): string {
   const v = cents / 100;
-  return `$${Number.isInteger(v) ? v.toFixed(0) : v.toFixed(2)}`;
+  return `$${v.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: Number.isInteger(v) ? 0 : 2 })}`;
 }
 
 /** The eight roles shown first when picking roles; everything else sits behind "Show more roles". */
