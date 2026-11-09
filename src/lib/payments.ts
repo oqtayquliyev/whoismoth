@@ -22,6 +22,7 @@ import { notify } from './notify.ts';
 import { getPricing, allowedProductIds, paymentsReady } from './settings.ts';
 import { balanceDue, checkoutFor, coveredRewards } from './budget.ts';
 import { committedRewards, creditPendingReward } from './takes.ts';
+import { activatePaidMilestone } from './milestonePay.ts';
 
 const API = 'https://api.gumroad.com/v2';
 export const REF_PARAM = 'whoismoth_ref';
@@ -161,6 +162,8 @@ export async function fulfilOrder(ref: string, sale: VerifiedSale, now = new Dat
     );
     if (changed === 0) return 'already_funded';
     await db.run('UPDATE products SET paid_cents = paid_cents + ?, updated_at = ? WHERE id = ?', [Number(order.amount_cents), nowIso(now), order.product_id]);
+    // A milestone payment grows the budget by what was paid and activates the milestone for its professional.
+    await activatePaidMilestone(db, String(order.kind ?? ''), Number(order.amount_cents), now);
     const opened = await db.run(
       "UPDATE products SET status = 'open', funded_at = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_funding'",
       [nowIso(now), nowIso(now), order.product_id],

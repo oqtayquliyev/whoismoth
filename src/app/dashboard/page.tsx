@@ -12,6 +12,12 @@ import { SeatStatusPill, timeLeft, shortDate } from '@/components/ui.tsx';
 import { AppShell } from '@/components/AppShell.tsx';
 import { MoneyChart } from '@/components/MoneyChart.tsx';
 import { MiniTable } from '@/components/MiniTable.tsx';
+import { getProfile } from '@/lib/users.ts';
+import { portfolioImages } from '@/lib/portfolio.ts';
+import { getDb } from '@/lib/db.ts';
+import { profileAction } from '@/app/actions/account.ts';
+import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
+import { PortfolioPicker } from '@/components/PortfolioPicker.tsx';
 
 export const metadata: Metadata = { title: 'Dashboard' };
 export const dynamic = 'force-dynamic';
@@ -20,7 +26,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const user = await requireUser('/dashboard');
   const client = (await getMode()) === 'creator';
-  const tab = sp.tab === 'seats' ? 'seats' : sp.tab === 'tables' ? 'tables' : client ? 'tables' : 'seats';
+  const tab = client ? 'tables' : 'seats';
   const range: RangeKey = isRange(sp.range) ? sp.range : '30d';
   const days = RANGES[range];
   const flow = sp.money === 'out' ? 'out' : sp.money === 'in' ? 'in' : client ? 'out' : 'in';
@@ -34,6 +40,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     connectsFor(user.id),
     moneyEvents(user.id, since),
   ]);
+  // Professionals see their public profile first: title, description, previous work and portfolio.
+  const me = client ? null : await getProfile(user.id);
+  const portfolio = client ? [] : await portfolioImages(user.id);
+  const works = client
+    ? []
+    : await (await getDb()).all<{ name: string; slug: string; image_id: string | null; role_label: string; reward_cents: number; decided_at: string; visibility: string; anonymous: number }>(
+        `SELECT pr.name, pr.slug, pr.image_id, s.role_label, s.reward_cents, s.decided_at, pr.visibility, pr.anonymous FROM seats s JOIN products pr ON pr.id = s.product_id
+         WHERE s.judge_id = ? AND s.status = 'approved' AND pr.is_test = 0 ORDER BY s.decided_at DESC LIMIT 6`,
+        [user.id],
+      );
   const inPeriod = events.filter((e) => e.at >= periodStart);
   const earned = inPeriod.filter((e) => e.dir === 'in').reduce((a, e) => a + e.cents, 0);
   const spent = inPeriod.filter((e) => e.dir === 'out').reduce((a, e) => a + e.cents, 0);
@@ -81,6 +97,67 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             )}
           </div>
         </div>
+
+        {me ? (
+          <section className="db-sec db-me">
+            <div className="db-card db-me-card">
+              <ActionForm action={profileAction} className="db-me-form">
+                <label className="field">
+                  <span className="label">Title</span>
+                  <input className="input" name="headline" defaultValue={me.headline} maxLength={90} placeholder="e.g. Product Designer for SaaS onboarding" />
+                </label>
+                <label className="field">
+                  <span className="label">Description</span>
+                  <textarea className="textarea" name="bio" defaultValue={me.bio} maxLength={280} placeholder="What you do best, in a few lines. Clients read this first." />
+                </label>
+                <div className="row" style={{ ['--gap' as string]: '10px' }}>
+                  <SubmitButton pendingText="Saving…">Save</SubmitButton>
+                  <Link className="btn" href={`/u/${user.handle}`}>
+                    View public profile
+                  </Link>
+                </div>
+              </ActionForm>
+              <div className="db-me-side">
+                <div>
+                  <b className="db-me-h">Previous work</b>
+                  {works.length ? (
+                    <ul className="db-works">
+                      {works.map((w, i) => {
+                        const hidden = w.visibility === 'private' || Boolean(w.anonymous);
+                        return (
+                          <li key={i}>
+                            <Link href={hidden ? '#' : `/p/${w.slug}`}>
+                              <span className="db-works-img">
+                                {w.image_id && !hidden ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img src={`/api/uploads/${w.image_id}`} alt="" />
+                                ) : (
+                                  <i>{hidden ? 'Private' : w.name.slice(0, 1)}</i>
+                                )}
+                              </span>
+                              <span>
+                                <b>{hidden ? 'Private project' : w.name}</b>
+                                <i>
+                                  {w.role_label || 'Seat'} · {money(w.reward_cents)}
+                                </i>
+                              </span>
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="db-none">Approved projects show here and on your profile.</p>
+                  )}
+                </div>
+                <div>
+                  <b className="db-me-h">Portfolio</b>
+                  <PortfolioPicker initial={portfolio} />
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : null}
 
         <section className="db-sec">
           <div className="db-sec-head">
@@ -143,14 +220,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </section>
 
         <section className="db-sec" id="work">
-          <nav className="tabs" aria-label="Work">
-            <Link className="tab" href={q({ tab: 'tables' })} aria-current={tab === 'tables' ? 'page' : undefined}>
-              My projects
-            </Link>
-            <Link className="tab" href={q({ tab: 'seats' })} aria-current={tab === 'seats' ? 'page' : undefined}>
-              My seats
-            </Link>
-          </nav>
+          <h2>{client ? 'My projects' : 'My seats'}</h2>
           {tab === 'tables' ? (
             tables.length ? (
               <ul className="db-list">

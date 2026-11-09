@@ -40,6 +40,10 @@ import { listTasks, maskTask } from '@/lib/tasks.ts';
 import { requestsFor } from '@/lib/requests.ts';
 import { TaskBoard } from '@/components/TaskBoard.tsx';
 import { BrandPanel, RequestRow, AskSeats } from '@/components/BrandPanel.tsx';
+import { CopyField } from '@/components/CopyField.tsx';
+import { BriefEditor } from '@/components/BriefEditor.tsx';
+import { AddSeatInline } from '@/components/AddSeatInline.tsx';
+import { specializationTitles } from '@/lib/humanJobs.ts';
 import { Avatar, IconExternal, RewardPill, RoleBadge, SeatStatusPill, Tile, shortDate, timeLeft } from '@/components/ui.tsx';
 
 export const dynamic = 'force-dynamic';
@@ -153,7 +157,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
       ? (await db.all<{ id: string; linkedin_url: string; headline: string; country: string | null }>(`SELECT id, linkedin_url, headline, country FROM users WHERE id IN (${judgeIds.map(() => '?').join(',')})`, judgeIds)).map((r) => [r.id, r])
       : [],
   );
-  const milestones = member ? await listMilestones(p.id) : [];
+  const milestones = member ? await listMilestones(p.id, { includeUnpaid: isOwner || admin }) : [];
   const msOf = (seatId: string) => milestones.filter((m) => m.seatId === seatId && m.status !== 'declined');
   const taskCents = (seatId: string) => tasks.filter((t) => t.seatId === seatId).reduce((a, t) => a + (t.cents ?? 0), 0);
   const avatars = new Map(
@@ -161,6 +165,9 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   );
   const client = !isOwner ? await clientCard(p.owner_id) : null;
   const pendingRewards = seats.reduce((a, s) => a + Number(s.reward_pending ?? 0), 0);
+  const canAddSeat = isOwner && (p.status === 'open' || p.status === 'awaiting_funding');
+  const roleSpecs = canAddSeat ? [...new Set(specializationTitles().map((x) => x.title))] : [];
+  const addSeat = (label?: string) => (canAddSeat ? <AddSeatInline productId={p.id} specs={roleSpecs} paid={Number(p.paid_cents) > 0} label={label} /> : null);
   const nobodyStarted = !seats.some((s) => ['taken', 'submitted', 'revision', 'approved', 'rejected'].includes(s.status));
 
   return (
@@ -270,6 +277,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <p className="muted small" style={{ marginBottom: 8 }}>
               {seats.filter((s) => s.status === 'open').length} of {seats.length} seats open · {p.status === 'open' ? timeLeft(p.deadline_at) : `deadline ${shortDate(p.deadline_at)}`}
             </p>
+            {addSeat()}
             {p.approve_seats && !isOwner && p.status === 'open' && !mySeat ? (
               <div className="card card-mist stack" style={{ ['--gap' as string]: '10px', marginBottom: 14 }}>
                 <p className="small">
@@ -278,6 +286,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                 <AskSeats
                   signedIn={Boolean(user)}
                   loginHref={`/login?next=${encodeURIComponent(back)}`}
+                  applyBase={`/p/${p.slug}/apply`}
                   seats={seats.filter((x) => x.status === 'open').map((x) => ({ id: x.id, name: seatName(x), cents: x.reward_cents, status: (seatReqState.get(x.id) as 'pending' | 'approved' | undefined) ?? 'none' }))}
                 />
               </div>
@@ -296,9 +305,12 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
               <h2 id="people-title" className="h2">
                 Who is at the table
               </h2>
-              <Link className="link small strong" href={`/p/${p.slug}/workspace`}>
-                Full board and history →
-              </Link>
+              <span className="row" style={{ ['--gap' as string]: '10px' }}>
+                {addSeat('Add a seat')}
+                <Link className="link small strong" href={`/p/${p.slug}/workspace`}>
+                  Full board and history →
+                </Link>
+              </span>
             </div>
             <div className="prof-grid">
               {seats.map((s) => {
@@ -387,7 +399,10 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
               <h2 id="seats-title" className="h2">
                 {isOwner ? 'Seats and takes' : 'Who sits where'}
               </h2>
-              {isOwner && toDecide ? <span className="pill pill-ember">{toDecide} waiting for you</span> : null}
+              <span className="row" style={{ ['--gap' as string]: '10px' }}>
+                {isOwner && toDecide ? <span className="pill pill-ember">{toDecide} waiting for you</span> : null}
+                {addSeat('Add a seat')}
+              </span>
             </div>
             <p className="muted small" style={{ marginBottom: 12 }}>Open a seat to see its deliverable, milestones and the private messages between the client and the professional.</p>
             <div className="stack" style={{ ['--gap' as string]: '10px' }}>
@@ -479,10 +494,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
               // eslint-disable-next-line @next/next/no-img-element
               <img className="pg-shot" src={`/api/uploads/${p.image_id}`} alt={`Screenshot of ${p.name}`} loading="lazy" />
             ) : null}
-            <p className="pre" style={{ color: 'var(--ink-2)' }}>
-              {p.description}
-            </p>
-            <Brief label="The client’s main question" value={p.question} strong />
+            <BriefEditor productId={p.id} description={p.description} question={p.question} editedAt={(p as typeof p & { brief_edited_at?: string | null }).brief_edited_at ?? null} canEdit={isOwner && p.status !== 'hidden'} />
             <Brief label="Instructions for reviewers" value={p.instructions} />
             <Brief label="Competitors and alternatives" value={p.competitors} />
             <Brief label="What testers may test" value={p.test_scope} />
@@ -502,6 +514,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <div className="card stack" style={{ ['--gap' as string]: '12px' }}>
               <h2 className="h3">Your table</h2>
               <CompanyNameForm productId={p.id} current={company} />
+              {addSeat('Add a role to this project')}
               {p.status !== 'hidden' ? (
                 <FundingPanel
                   f={{
@@ -580,7 +593,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                         <span className="small strong">{seatName(s)}</span>
                         {t ? (
                           <>
-                            <input className="input small" readOnly value={`${e.appUrl}/i/${t}`} aria-label={`Invite link for ${seatName(s)}`} />
+                            <CopyField value={`${e.appUrl}/i/${t}`} label={`Invite link for ${seatName(s)}`} />
                             <form action={revokeInviteAction}>
                               <input type="hidden" name="seatId" value={s.id} />
                               <input type="hidden" name="back" value={back} />
@@ -604,7 +617,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
               </Link>
               <div>
                 <span className="label small">Private report link</span>
-                <input className="input small" readOnly value={`${e.appUrl}/p/${p.slug}/report?t=${p.report_token}`} aria-label="Private report link" />
+                <CopyField value={`${e.appUrl}/p/${p.slug}/report?t=${p.report_token}`} label="Private report link" />
                 <span className="hint">Anyone with this link can read the report. Share it with your team only.</span>
               </div>
               {p.status === 'open' || p.status === 'awaiting_funding' ? (

@@ -1,4 +1,5 @@
 'use client';
+import { PayTrust, CheckoutOverlay } from './PayTrust.tsx';
 // Publish a project in three steps: 1 the team (templates, any number of roles, each with its own pay, requirements and
 // instructions, the working order, optional HR organiser) → 2 the project → 3 review and publish.
 // The team budget is the sum of the roles. Every role is paid; big budgets start with a deposit.
@@ -719,6 +720,7 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
           <p className="tb-hint">
             Held until you approve each role. Professionals keep {100 - proFeePercent}%. Unfilled roles are refunded. You can add roles later.
           </p>
+          <PayTrust />
           <label className="field">
             <span className="label">Your country</span>
             <select className="select" value={d.clientCountry} onChange={(e) => set('clientCountry', e.target.value)} style={{ maxWidth: 320 }}>
@@ -761,6 +763,7 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
             <input type="hidden" name="payload" value={payload} />
             <input type="hidden" name="idem" value={idem} />
             <Publish />
+            <CheckoutOverlay amount={money(payFull || !deposit ? total : deposit)} />
           </form>
         )}
       </div>

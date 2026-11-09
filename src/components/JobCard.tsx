@@ -93,9 +93,15 @@ export function JobCard({ job, applyHref }: { job: JobView; applyHref?: string }
             <b>{open}</b> of {job.roles.length} roles open
           </span>
         </div>
-        <Link className="btn btn-ink btn-sm jc-apply" href={applyHref ?? job.href}>
-          {open ? 'Apply' : 'View project'}
-        </Link>
+        {open && !applyHref && !job.example ? (
+          <a className="btn btn-ink btn-sm jc-apply" href={`${job.href}/apply`} target="_blank" rel="noopener">
+            Apply
+          </a>
+        ) : (
+          <Link className="btn btn-ink btn-sm jc-apply" href={applyHref ?? job.href}>
+            {open ? 'Apply' : 'View project'}
+          </Link>
+        )}
         {open ? <span className="jc-connects">{CONNECTS_PER_APPLICATION} Connect to apply</span> : null}
       </aside>
     </article>

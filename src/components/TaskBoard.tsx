@@ -81,17 +81,25 @@ export function TaskBoard({ productId, back, canManage, seats, tasks, mySeatId }
                 </span>
               </div>
               {canMove ? (
-                <select className="input tk-sel" aria-label={`Status of ${t.title}`} value={t.status} disabled={pending} onChange={(e) => run(() => updateTaskAction(t.id, { status: e.target.value }, back))}>
+                <div className="tk-chips" role="radiogroup" aria-label={`Status of ${t.title}`}>
                   {(['todo', 'doing', 'review', 'done'] as const)
-                    .filter((s) => canManage || s !== 'done' || t.status === 'done')
-                    .map((s) => (
-                      <option key={s} value={s}>
-                        {LABEL[s]}
-                      </option>
+                    .filter((st) => canManage || st !== 'done' || t.status === 'done')
+                    .map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        role="radio"
+                        aria-checked={t.status === st}
+                        className={`tk-chip tk-chip-${st}${t.status === st ? ' on' : ''}`}
+                        disabled={pending || t.status === st}
+                        onClick={() => run(() => updateTaskAction(t.id, { status: st }, back))}
+                      >
+                        {LABEL[st]}
+                      </button>
                     ))}
-                </select>
+                </div>
               ) : (
-                <span className={`pill ${t.status === 'done' ? 'pill-ok' : ''}`}>{LABEL[t.status]}</span>
+                <span className={`tk-chip tk-chip-${t.status} on`}>{LABEL[t.status]}</span>
               )}
               {canManage ? (
                 <details className="tk-edit">

@@ -41,7 +41,7 @@ export function IntentModal({ name, initialSide, specs }: { name: string; initia
     setBusy(false);
     if (!r.ok) return setErr(r.error);
     setOpen(false);
-    router.push(side === 'pro' ? '/pro/setup?welcome=1' : '/submit');
+    router.push(side === 'pro' ? '/pro/setup?welcome=1&next=%2Ftables' : '/submit');
   };
 
   return (

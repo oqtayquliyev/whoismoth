@@ -48,7 +48,7 @@ export function TaskFlow({ productId, isOwner, seats, order }: { productId: stri
     }
     setLit(r.seatId);
     const hit = seats.find((x) => x.id === r.seatId);
-    setMsg(r.kind === 'started' ? `The bottle chose ${hit?.person ?? 'someone'} (${hit?.name}). They are working now.` : `Nobody is seated yet, so the bottle chose the ${hit?.name} role to fill first. It is now promoted on the WhoIsMoth home page.`);
+    setMsg(r.kind === 'started' ? `The bottle chose ${hit?.person ?? 'someone'} (${hit?.name}). They are working now.` : `Nobody is seated yet, so the bottle chose the ${hit?.name} role to fill first. It is now listed on Promoted vacancies.`);
     router.refresh();
   };
 
@@ -141,9 +141,9 @@ export function TaskFlow({ productId, isOwner, seats, order }: { productId: stri
                 {open.map((x) => (
                   <li key={x.id}>
                     <span className="flow-t">
-                      <b>{x.name}</b> · {x.promoted ? 'promoted on the home page' : 'not promoted'}
+                      <b>{x.name}</b> · {x.promoted ? 'listed on Promoted vacancies' : 'not promoted'}
                     </span>
-                    <button type="button" className="btn btn-sm" disabled={busy} onClick={() => act(() => promoteSeatAction(x.id, !x.promoted), x.promoted ? 'No longer promoted.' : 'Promoted: the role is shown as a vacancy on the home page.')}>
+                    <button type="button" className="btn btn-sm" disabled={busy} onClick={() => act(() => promoteSeatAction(x.id, !x.promoted), x.promoted ? 'No longer promoted.' : 'Promoted: the role is listed on the Promoted vacancies page.')}>
                       {x.promoted ? 'Stop promoting' : 'Promote vacancy'}
                     </button>
                   </li>

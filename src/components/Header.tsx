@@ -3,7 +3,7 @@ import { currentUser, isAdmin } from '@/lib/session.ts';
 import { unreadCount } from '@/lib/notify.ts';
 import { logoutAction } from '@/app/actions/auth.ts';
 import { setModeAction } from '@/app/actions/account.ts';
-import { getMode } from '@/lib/mode.ts';
+import { getMode, registeredSide } from '@/lib/mode.ts';
 import { connectsFor } from '@/lib/connects.ts';
 import { MothMark, Wordmark } from './Brand.tsx';
 import { MenuCloser } from './MenuCloser.tsx';
@@ -17,6 +17,7 @@ export async function Header() {
   const user = await currentUser();
   const mode = await getMode();
   const client = mode === 'creator';
+  const side = await registeredSide();
   const [unread, admin, connects] = user ? await Promise.all([unreadCount(user.id), isAdmin(user), connectsFor(user.id)]) : [0, false, null];
 
   type Item = { href: string; label: string; icon: React.ReactNode; hint?: string; section?: string };
@@ -42,6 +43,7 @@ export async function Header() {
           label: 'Find work',
           items: [
             { href: '/tables', label: 'Browse projects', icon: <ISearch />, hint: 'Open roles with their pay' },
+            { href: '/tables/promoted', label: 'Promoted vacancies', icon: <IArrowUpRight /> },
             { href: '/signup?as=pro', label: 'Join as a professional', icon: <IUser /> },
           ],
         },
@@ -76,6 +78,7 @@ export async function Header() {
             items: [
               { href: '/tables', label: 'Find work', icon: <ISearch />, hint: 'All open projects' },
               { href: '/tables?mine=1', label: 'Projects for my roles', icon: <IBolt /> },
+              { href: '/tables/promoted', label: 'Promoted vacancies', icon: <IArrowUpRight />, hint: 'Roles clients want filled first' },
               { href: '/dashboard?tab=seats', label: 'My seats', icon: <IBriefcase /> },
               { href: '/dashboard#connects', label: `Connects${connects ? ` · ${connects.left} left` : ''}`, icon: <IBolt /> },
               { href: '/how-it-works', label: 'How it works', icon: <ITable /> },
@@ -158,12 +161,14 @@ export async function Header() {
                   </div>
                   <form action={setModeAction} className="mp-switch" aria-label="Use WhoIsMoth as">
                     <input type="hidden" name="back" value="/dashboard" />
-                    <button type="submit" name="mode" value="creator" aria-pressed={client}>
-                      Client
-                    </button>
-                    <button type="submit" name="mode" value="contributor" aria-pressed={!client}>
-                      Professional
-                    </button>
+                    {(side === 'client'
+                      ? ([['creator', 'Client'], ['contributor', 'Professional']] as const)
+                      : ([['contributor', 'Professional'], ['creator', 'Client']] as const)
+                    ).map(([v, label]) => (
+                      <button key={v} type="submit" name="mode" value={v} aria-pressed={v === mode}>
+                        {label}
+                      </button>
+                    ))}
                   </form>
                   <div className="mp-group mobile-only">
                     {nav.map((n) => (

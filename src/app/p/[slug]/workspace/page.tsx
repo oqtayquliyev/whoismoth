@@ -11,6 +11,9 @@ import { listTasks, maskTask } from '@/lib/tasks.ts';
 import { TaskBoard } from '@/components/TaskBoard.tsx';
 import { Workspace } from '@/components/Workspace.tsx';
 import { CompanyLogo } from '@/components/CompanyLogo.tsx';
+import { getPricing, paymentsReady } from '@/lib/settings.ts';
+import { feesFor } from '@/lib/budget.ts';
+import { env } from '@/lib/env.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,6 +48,7 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
       })
     : [];
   const company = p.company_name?.trim() ?? '';
+  const rules = await getPricing();
   return (
     <div className="wrap section">
       <nav className="small muted" style={{ marginBottom: 12 }}>
@@ -85,7 +89,9 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
         board={board}
         mySeat={mySeat}
         time={member && user ? await timeFor(p.id, user.id, isOwner || admin) : []}
-        milestones={member ? await listMilestones(p.id) : []}
+        milestones={member ? await listMilestones(p.id, { includeUnpaid: isOwner || admin }) : []}
+        tableHref={`/p/${p.slug}`}
+        pay={{ feePct: feesFor(p.reward_pool_cents, rules.feeTiers).clientPct, ready: paymentsReady(rules, env()), admin: admin && (isOwner || Boolean(p.is_test)), open: p.status === 'open' }}
         meetings={member ? await listMeetings(p.id) : []}
         specs={isOwner ? specializationTitles().map((x) => x.title) : []}
       />

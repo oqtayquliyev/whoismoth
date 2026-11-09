@@ -94,7 +94,7 @@ export async function deleteTimeAction(entryId: string): Promise<R> {
   return r;
 }
 
-export async function addMilestoneAction(productId: string, input: { title?: string; details?: string; dueAt?: string; amountCents?: number | string; seatId?: string }): Promise<R> {
+export async function addMilestoneAction(productId: string, input: { title?: string; details?: string; dueAt?: string; amountCents?: number | string; seatId?: string }): Promise<{ ok: true; id: string; needsPayment: boolean } | { ok: false; error: string }> {
   const u = await currentUser();
   if (!u) return signIn;
   const r = await addMilestone(u.id, String(productId), input ?? {});
@@ -173,6 +173,33 @@ export async function setCompanyAction(productId: string, name: string): Promise
   const u = await currentUser();
   if (!u) return signIn;
   const r = await setCompany(u.id, String(productId), name);
+  if (r.ok) await refresh(productId);
+  return r;
+}
+
+/** Starts the checkout for a milestone (or, for an admin on their own or a test project, records a test payment). */
+export async function payMilestoneAction(id: string, simulate = false): Promise<{ ok: true; url?: string } | { ok: false; error: string }> {
+  const u = await currentUser();
+  if (!u) return signIn;
+  const { env } = await import('@/lib/env.ts');
+  const { startMilestoneFunding, simulateMilestonePayment } = await import('@/lib/milestonePay.ts');
+  const admin = await isAdmin(u);
+  const m = await (await getDb()).get<{ product_id: string }>('SELECT product_id FROM milestones WHERE id = ?', [String(id)]);
+  if (simulate) {
+    if (!admin) return { ok: false, error: 'Only admins can record a test payment.' };
+    const r = await simulateMilestonePayment(u.id, String(id));
+    if (r.ok) await refresh(m?.product_id ?? null);
+    return r;
+  }
+  const r = await startMilestoneFunding(String(id), u.id, env(), new Date(), { isAdmin: admin });
+  return r.ok ? { ok: true, url: r.url } : r;
+}
+
+export async function editBriefAction(productId: string, input: { description: string; question: string }): Promise<R> {
+  const u = await currentUser();
+  if (!u) return signIn;
+  const { editBrief } = await import('@/lib/workspace.ts');
+  const r = await editBrief(u.id, String(productId), input ?? {});
   if (r.ok) await refresh(productId);
   return r;
 }

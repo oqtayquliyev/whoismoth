@@ -98,3 +98,26 @@
 .calc { font-family: var(--display); font-size: 20px; margin: 4px 0 10px; }
 
 .spin { display: inline-block; margin-top: 8px; background: var(--paper) !important; color: var(--ink) !important; border: 1px solid var(--ink) !important; }
+
+/* Table tab: back to the project, highlighted */
+.tabTable { display: inline-flex; align-items: center; gap: 6px; color: var(--hl, #d9430d) !important; text-decoration: none; margin-right: 6px; border-right: 1px solid var(--line); border-radius: 0; }
+.tabTable:hover { background: #fff3ed; }
+
+/* Status chips (milestones and tasks) */
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
+.chip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.chip_unpaid { color: #b45309; background: #fff7e6; border-color: #fde2b3; }
+.chip_proposed { color: #6d28d9; background: #f4efff; border-color: #ddd0fb; }
+.chip_active { color: #1d4ed8; background: #eef4ff; border-color: #cddcfb; }
+.chip_submitted { color: #c2410c; background: #fff1ea; border-color: #fbd2bd; }
+.chip_approved { color: #15803d; background: #ecfaf1; border-color: #bfe8cf; }
+.chip_declined { color: #6b7280; background: #f3f4f6; border-color: #e5e7eb; }
+
+/* Paid milestone amount presets */
+.fieldLabel { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.ws .preset, .ws .presetOn { padding: 7px 14px !important; border-radius: 999px !important; background: var(--paper) !important; color: var(--ink) !important; border: 1.5px solid var(--line) !important; font-weight: 600; }
+.ws .presetOn { border-color: var(--hl, #d9430d) !important; background: #fff3ed !important; color: var(--hl, #d9430d) !important; }
+.ws .presetInput, .ws .presetInputOn { width: 110px !important; flex: 0 0 auto; border-radius: 999px; padding: 7px 12px; border: 1.5px dashed var(--line); font: inherit; font-size: 14px; }
+.ws .presetInputOn { border-style: solid; border-color: var(--hl, #d9430d); }
+.ws .payBtn { background: var(--hl, #d9430d) !important; border-color: var(--hl, #d9430d) !important; color: #fff !important; }

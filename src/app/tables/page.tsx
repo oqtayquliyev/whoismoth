@@ -72,20 +72,23 @@ export default async function TablesPage({ searchParams }: { searchParams: Promi
           ) : null}
           {promoted.length ? (
             <div className="fw-box">
-              <b>Promoted roles</b>
+              <b>Promoted vacancies</b>
               <ul className="fw-promo">
                 {promoted.map((v) => (
                   <li key={v.seatId}>
                     <Link href={`/p/${v.slug}#table`}>
                       <span>
                         <b>{v.role}</b>
-                        <i>{v.company || v.product}</i>
+                        <i>{v.product}</i>
                       </span>
                       <em>{v.hourlyCents ? `${money(v.hourlyCents)}/h` : money(v.cents)}</em>
                     </Link>
                   </li>
                 ))}
               </ul>
+              <Link className="fw-link" href="/tables/promoted">
+                See all promoted vacancies
+              </Link>
             </div>
           ) : null}
           <div className="fw-box">

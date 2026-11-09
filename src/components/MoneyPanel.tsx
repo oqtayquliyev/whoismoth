@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ROLES, type RoleKey } from '@/lib/roles.ts';
 import { fundAction, fundWithCreditAction } from '@/app/actions/tables.ts';
 import { adjustSplitAction, cancelTableAction, simulatePaymentAction, payoneerStartAction, payoneerSentAction } from '@/app/actions/market.ts';
+import { PayTrust, CheckoutOverlay } from './PayTrust.tsx';
 import { ActionForm, SubmitButton } from './FormKit.tsx';
 import { splitBudget, type FeeTier } from '@/lib/budget.ts';
 
@@ -94,6 +95,8 @@ export function FundingPanel({ f }: { f: FundingInfo }) {
                 Confirmed within a minute.
                 {f.isAdmin ? ' Admin: buying with your own Gumroad account makes a test purchase, and it is accepted for this order.' : ''}
               </p>
+              <PayTrust compact />
+              <CheckoutOverlay amount={usd(f.next.amountCents)} />
             </ActionForm>
           ) : f.payoneerEnabled ? null : (
             <p className="notice notice-warn small">Payments are not set up on this server yet.{f.isAdmin ? ' Add Gumroad products in Admin → Pricing.' : ''}</p>

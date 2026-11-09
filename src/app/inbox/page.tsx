@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { requireUser } from '@/lib/session.ts';
 import { listNotifications } from '@/lib/notify.ts';
-import { markReadAction } from '@/app/actions/account.ts';
+import { AutoMarkRead } from '@/components/AutoMarkRead.tsx';
 import { ago } from '@/components/ui.tsx';
 import { AppShell } from '@/components/AppShell.tsx';
 
@@ -17,14 +17,8 @@ export default async function Inbox() {
     <AppShell active="messages">
     <div className="wrap wrap-narrow section">
       <div className="row spread" style={{ marginBottom: 16 }}>
-        <h1 className="h2">Inbox</h1>
-        {unread ? (
-          <form action={markReadAction}>
-            <button className="btn btn-sm" type="submit">
-              Mark all read
-            </button>
-          </form>
-        ) : null}
+        <h1 className="h2">Messages</h1>
+        <AutoMarkRead when={unread} />
       </div>
       {items.length ? (
         items.map((n) => (

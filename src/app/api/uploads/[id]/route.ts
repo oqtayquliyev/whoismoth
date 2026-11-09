@@ -15,7 +15,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   return new Response(new Uint8Array(up.bytes), {
     headers: {
       'Content-Type': up.mime,
-      'Content-Disposition': 'inline',
+      // PDFs are never rendered inside WhoIsMoth: they download.
+      'Content-Disposition': (up.mime as string) === 'application/pdf' ? `attachment; filename="attachment-${id.slice(0, 8)}.pdf"` : 'inline',
       'Content-Security-Policy': "default-src 'none'; sandbox",
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': access.isPublic ? 'public, max-age=3600' : 'private, no-store',

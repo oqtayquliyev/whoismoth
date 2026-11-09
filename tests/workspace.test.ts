@@ -161,10 +161,20 @@ test('milestones, the table channel and meetings', async () => {
   await fundForTests(r.id);
   const ids = (await seats(r.id)).map((x) => x.id);
   assert.ok((await claimSeat(pro, ids[1], false, new Date(), true)).ok);
-  // client milestone is active straight away; a professional's is a proposal
-  assert.ok((await addMilestone(owner, r.id, { title: 'Wireframes', seatId: ids[1], amountCents: 5000 })).ok);
+  // a client milestone is paid first: hidden from the professional until the payment arrives
+  assert.equal((await addMilestone(owner, r.id, { title: 'Free work', seatId: ids[1] })).ok, false, 'client milestones need an amount');
+  assert.equal((await addMilestone(owner, r.id, { title: 'No seat', amountCents: 5000 })).ok, false, 'client milestones need a role');
+  const paid = await addMilestone(owner, r.id, { title: 'Wireframes', seatId: ids[1], amountCents: 5000 });
+  assert.ok(paid.ok);
   assert.ok((await addMilestone(pro, r.id, { title: 'Usability test with 5 users' })).ok);
   assert.equal((await addMilestone(outsider, r.id, { title: 'Nope' })).ok, false);
+  assert.deepEqual((await listMilestones(r.id)).map((m) => m.title), ['Usability test with 5 users'], 'the professional does not see the unpaid milestone');
+  assert.deepEqual((await listMilestones(r.id, { includeUnpaid: true })).map((m) => m.status), ['unpaid', 'proposed']);
+  const before = (await seats(r.id))[1].reward_cents;
+  const { simulateMilestonePayment } = await import('../src/lib/milestonePay.ts');
+  assert.equal((await simulateMilestonePayment(pro, paid.ok ? paid.id : '')).ok, false, 'only the client (an admin owner) records a test payment');
+  assert.ok((await simulateMilestonePayment(owner, paid.ok ? paid.id : '')).ok);
+  assert.equal((await seats(r.id))[1].reward_cents, before + 5000, 'the paid amount joins the seat pay');
   let ms = await listMilestones(r.id);
   assert.deepEqual(ms.map((m) => m.status), ['active', 'proposed']);
   assert.equal(ms[1].seatId, ids[1], "a professional's milestone belongs to their seat");

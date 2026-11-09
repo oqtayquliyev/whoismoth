@@ -53,9 +53,15 @@ export function ProjectBox({ job, applyHref }: { job: JobView; applyHref?: strin
         <span className="pb-open">
           <b>{open}</b>/{job.roles.length} open
         </span>
-        <Link className="btn btn-ink btn-sm" href={applyHref ?? job.href}>
-          Apply
-        </Link>
+        {applyHref || job.example ? (
+          <Link className="btn btn-ink btn-sm" href={applyHref ?? job.href}>
+            Apply
+          </Link>
+        ) : (
+          <a className="btn btn-ink btn-sm" href={`${job.href}/apply`} target="_blank" rel="noopener">
+            Apply
+          </a>
+        )}
       </footer>
     </article>
   );

@@ -1,4 +1,5 @@
 'use client';
+import { PayTrust, CheckoutPopup } from './PayTrust.tsx';
 // The table workspace in the browser: the board (who works now, who worked before, who replaced whom, start order),
 // the private table channel, meetings with a built-in voice room, milestones from either side, and time logs.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -6,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import type { Board, Milestone, Meeting, TimeEntry } from '@/lib/workspace.ts';
 import {
   setWorkingAction, spinStartAction, reorderSeatsAction, removeFromSeatAction, addSeatAction, removeOpenSeatAction, logTimeAction, decideTimeAction,
-  deleteTimeAction, addMilestoneAction, moveMilestoneAction, scheduleMeetingAction, cancelMeetingAction,
+  deleteTimeAction, addMilestoneAction, moveMilestoneAction, scheduleMeetingAction, cancelMeetingAction, payMilestoneAction,
 } from '@/app/actions/workspaceTable.ts';
 import { startVoice, voiceSupported, type Voice, type VoiceState } from '@/components/voiceClient.ts';
 import { TableChat } from './TableChat.tsx';
@@ -27,6 +28,9 @@ export type WorkspaceProps = {
   milestones: Milestone[];
   meetings: Meeting[];
   specs: string[];
+  /** Link back to the project page, shown as the first tab. */
+  tableHref?: string;
+  pay?: { feePct: number; ready: boolean; admin: boolean; open: boolean };
 };
 
 type Tab = 'board' | 'chat' | 'meetings' | 'milestones' | 'time';
@@ -363,42 +367,86 @@ function MeetingsView({ p }: { p: WorkspaceProps }) {
 
 // ---------- milestones ----------
 
+const MS_LABEL: Record<string, string> = { unpaid: 'Awaiting payment', proposed: 'Proposed', active: 'In progress', submitted: 'In review', approved: 'Approved', declined: 'Cancelled' };
+const PRESETS = [25, 50, 100, 250, 500];
+
 function MilestonesView({ p }: { p: WorkspaceProps }) {
   const { busy, err, run } = useAct();
   const [title, setTitle] = useState('');
   const [details, setDetails] = useState('');
   const [due, setDue] = useState('');
-  const [amount, setAmount] = useState('');
-  const [seat, setSeat] = useState('');
+  const [amount, setAmount] = useState('50');
+  const [custom, setCustom] = useState(false);
+  const liveSeats = p.board.seats.filter((x) => x.status !== 'approved' && x.status !== 'rejected');
+  const [seat, setSeat] = useState(liveSeats[0]?.id ?? '');
+  const [payErr, setPayErr] = useState('');
+  const [paying, setPaying] = useState<string | null>(null);
   const canPropose = p.isOwner || Boolean(p.mySeat);
+  const pay = p.pay ?? { feePct: 10, ready: false, admin: false, open: false };
+  const cents = Math.round(Number(amount || 0) * 100);
+  const fee = Math.round((cents * pay.feePct) / 100);
   const actions = (m: Milestone): [string, string][] => {
     const out: [string, string][] = [];
-    if (p.isOwner && m.status === 'proposed') out.push(['accept', 'Accept'], ['decline', 'Decline']);
+    if (p.isOwner && m.status === 'proposed' && !m.amountCents) out.push(['accept', 'Accept']);
+    if (p.isOwner && (m.status === 'proposed' || m.status === 'unpaid')) out.push(['decline', m.status === 'unpaid' ? 'Remove' : 'Decline']);
     if (p.isOwner && m.status === 'submitted') out.push(['approve', 'Approve'], ['reopen', 'Send back']);
     if (p.isOwner && m.status === 'active') out.push(['decline', 'Cancel']);
-    if (p.isOwner && m.status === 'declined') out.push(['reopen', 'Reopen']);
+    if (p.isOwner && m.status === 'declined' && !m.amountCents) out.push(['reopen', 'Reopen']);
     if (!p.isOwner && m.status === 'active' && (m.seatId === p.mySeat?.id || !m.seatId)) out.push(['submit', 'Mark as done']);
     return out;
   };
+  const startPay = async (id: string, simulate: boolean) => {
+    setPaying(id);
+    setPayErr('');
+    try {
+      const r = await payMilestoneAction(id, simulate);
+      if (!r.ok) setPayErr(r.error);
+      else if (r.url) window.location.href = r.url;
+      else window.location.reload();
+    } catch {
+      setPayErr('Could not start the payment.');
+    } finally {
+      setPaying(null);
+    }
+  };
+  const payButtons = (id: string, total: number) => (
+    <>
+      {pay.ready ? (
+        <button type="button" className={s.payBtn} disabled={paying === id} onClick={() => startPay(id, false)}>
+          {paying === id ? 'Opening checkout…' : `Pay ${usd(total)}`}
+        </button>
+      ) : null}
+      {pay.admin ? (
+        <button type="button" className={s.small} disabled={paying === id} onClick={() => startPay(id, true)}>
+          Test payment (admin)
+        </button>
+      ) : null}
+      {!pay.ready && !pay.admin ? <span className={s.hint}>Payments are not set up yet.</span> : null}
+    </>
+  );
   return (
     <div className={s.cols}>
       <div>
-        {p.milestones.length === 0 && <p className={s.hint}>No milestones yet. The client sets them, or a professional proposes one and the client accepts.</p>}
+        {p.milestones.length === 0 && <p className={s.hint}>No milestones yet. {p.isOwner ? 'Add a paid milestone for a role: the professional sees it once it is paid.' : 'The client adds paid milestones, or you propose one and the client pays for it.'}</p>}
         <ol className={s.list}>
           {p.milestones.map((m) => (
             <li key={m.id} className={s[`ms_${m.status}`]}>
               <div className={s.msHead}>
                 <b>{m.title}</b>
-                <span className={s.msStatus}>{m.status}</span>
+                <span className={`${s.chip} ${s[`chip_${m.status}`] ?? ''}`}>{MS_LABEL[m.status] ?? m.status}</span>
               </div>
               <span className={s.meta}>
                 {m.seatName ? `${m.seatName} · ` : 'Whole team · '}
                 {m.side === 'client' ? 'set by the client' : `proposed by ${m.by}`}
                 {m.dueAt ? ` · due ${m.dueAt.slice(0, 10)}` : ''}
-                {m.amountCents ? ` · ${usd(m.amountCents)} planned` : ''}
+                {m.amountCents ? ` · ${usd(m.amountCents)}${m.status === 'unpaid' || m.status === 'proposed' ? '' : ' paid'}` : ''}
               </span>
               {m.details && <p className={s.small2}>{m.details}</p>}
+              {p.isOwner && (m.status === 'unpaid' || (m.status === 'proposed' && m.amountCents > 0)) ? (
+                <p className={s.hint}>{m.status === 'unpaid' ? 'Hidden from the professional until it is paid.' : 'Pay it to accept. The amount is added to the seat’s pay.'}</p>
+              ) : null}
               <div className={s.formRow}>
+                {p.isOwner && (m.status === 'unpaid' || (m.status === 'proposed' && m.amountCents > 0)) ? payButtons(m.id, m.amountCents + Math.round((m.amountCents * pay.feePct) / 100)) : null}
                 {actions(m).map(([a, t]) => (
                   <button key={a} type="button" className={s.small} disabled={busy} onClick={() => run(() => moveMilestoneAction(m.id, a))}>{t}</button>
                 ))}
@@ -407,33 +455,64 @@ function MilestonesView({ p }: { p: WorkspaceProps }) {
           ))}
         </ol>
         {err && <p className={s.err} role="alert">{err}</p>}
+        {payErr && <p className={s.err} role="alert">{payErr}</p>}
       </div>
       {canPropose && (
         <div className={s.card}>
-          <h4>{p.isOwner ? 'Add a milestone' : 'Propose a milestone'}</h4>
+          <h4>{p.isOwner ? 'Add a paid milestone' : 'Propose a milestone'}</h4>
+          {p.isOwner && !pay.open ? <p className={s.hint}>Fund the project first. Milestones are paid on running projects.</p> : null}
           <label>Title<input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. First draft of the onboarding flow" /></label>
           <label>Details<textarea rows={3} value={details} maxLength={800} onChange={(e) => setDetails(e.target.value)} /></label>
-          <div className={s.formRow}>
-            <label>Due<input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
-            <label>Planned amount ($)<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="optional" /></label>
-          </div>
           {p.isOwner && (
             <label>
               For
               <select value={seat} onChange={(e) => setSeat(e.target.value)}>
-                <option value="">The whole team</option>
-                {p.board.seats.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                {liveSeats.map((x) => <option key={x.id} value={x.id}>{x.name}{x.current ? ` · ${x.current.name}` : ' · open'}</option>)}
               </select>
             </label>
           )}
+          <div>
+            <span className={s.fieldLabel}>Amount{p.isOwner ? '' : ' (optional)'}</span>
+            <div className={s.presets} role="radiogroup" aria-label="Amount">
+              {PRESETS.map((v) => (
+                <button key={v} type="button" role="radio" aria-checked={!custom && Number(amount) === v} className={!custom && Number(amount) === v ? s.presetOn : s.preset} onClick={() => { setCustom(false); setAmount(String(v)); }}>
+                  ${v}
+                </button>
+              ))}
+              <input
+                className={custom ? s.presetInputOn : s.presetInput}
+                inputMode="decimal"
+                placeholder="Other $"
+                value={custom ? amount : ''}
+                onFocus={() => { setCustom(true); setAmount(''); }}
+                onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+                aria-label="Other amount in dollars"
+              />
+            </div>
+            {p.isOwner && cents > 0 ? <p className={s.hint}>You pay {usd(cents + fee)} ({usd(cents)} + {pay.feePct}% service fee). The professional sees the milestone after payment.</p> : null}
+          </div>
+          <label>Due<input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
           <button
             type="button"
-            disabled={busy || title.trim().length < 3}
-            onClick={() => run(() => addMilestoneAction(p.productId, { title, details, dueAt: due, amountCents: amount ? Math.round(Number(amount) * 100) : 0, seatId: seat }), () => { setTitle(''); setDetails(''); setAmount(''); })}
+            disabled={busy || title.trim().length < 3 || (p.isOwner && (!seat || cents < 2500 || !pay.open))}
+            onClick={() =>
+              run(
+                async () => {
+                  const r = await addMilestoneAction(p.productId, { title, details, dueAt: due, amountCents: cents, seatId: p.isOwner ? seat : '' });
+                  if (r.ok && r.needsPayment && (pay.ready || pay.admin)) {
+                    if (pay.ready) await startPay(r.id, false);
+                  }
+                  return r;
+                },
+                () => { setTitle(''); setDetails(''); },
+              )
+            }
           >
-            {p.isOwner ? 'Add milestone' : 'Send proposal to the client'}
+            {p.isOwner ? (pay.ready ? `Continue to payment · ${usd(cents + fee)}` : 'Add milestone') : 'Send proposal to the client'}
           </button>
-          <p className={s.hint}>Planned amounts help plan the work. Payment still runs through the seat (fixed price, or hourly time up to its cap).</p>
+          {p.isOwner ? <PayTrust compact /> : null}
+          {paying && pay.ready ? <CheckoutPopup amount={usd(cents + fee)} /> : null}
+          <p className={s.hint}>{p.isOwner ? 'Paid milestones start at $25. Once paid, the amount is added to the seat’s pay and held until you approve the work.' : 'If you set an amount, the client pays it to accept your milestone.'}</p>
         </div>
       )}
     </div>
@@ -546,6 +625,12 @@ export function Workspace(p: WorkspaceProps) {
   return (
     <div className={s.ws}>
       <nav className={s.tabs} role="tablist" aria-label="Workspace">
+        {p.tableHref ? (
+          <a href={p.tableHref} className={`${s.tab} ${s.tabTable}`}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="5" /><circle cx="12" cy="3" r="1.6" /><circle cx="12" cy="21" r="1.6" /><circle cx="3" cy="12" r="1.6" /><circle cx="21" cy="12" r="1.6" /></svg>
+            Table
+          </a>
+        ) : null}
         {tabs.map(([k, t]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={`${s.tab} ${tab === k ? s.tabOn : ''}`} onClick={() => { setTab(k); history.replaceState(null, '', `#${k}`); }}>
             {t}

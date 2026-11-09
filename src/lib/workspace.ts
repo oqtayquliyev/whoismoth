@@ -11,6 +11,7 @@ import { ROLES, seatName, cleanRoleLabel, lensFor, isRole, type RoleKey } from '
 import { resetSeatRecord } from './protocol.ts';
 import { splitBudget, MIN_SEATS } from './budget.ts';
 import { getPricing } from './settings.ts';
+import { MILESTONE_MIN_CENTS } from './milestonePay.ts';
 import type { ProductRow, SeatRow } from './tables.ts';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -446,23 +447,25 @@ export async function settleTimeOnApproval(db: Db, seatId: string, now = new Dat
 
 export type Milestone = { id: string; seatId: string | null; seatName: string | null; title: string; details: string; dueAt: string | null; amountCents: number; status: string; side: 'client' | 'pro'; by: string };
 
-export async function listMilestones(productId: string): Promise<Milestone[]> {
+/** Milestones of a project. Client milestones still waiting for payment are shown only to the client (and admins). */
+export async function listMilestones(productId: string, opts: { includeUnpaid?: boolean } = {}): Promise<Milestone[]> {
   const db = await getDb();
   const rows = await db.all<{ id: string; seat_id: string | null; role: RoleKey | null; role_label: string | null; title: string; details: string; due_at: string | null; amount_cents: number; status: string; created_by_side: 'client' | 'pro'; by: string }>(
     `SELECT m.id, m.seat_id, s.role, s.role_label, m.title, m.details, m.due_at, m.amount_cents, m.status, m.created_by_side, u.name AS by
      FROM milestones m JOIN users u ON u.id = m.created_by LEFT JOIN seats s ON s.id = m.seat_id WHERE m.product_id = ? ORDER BY m.position, m.created_at`,
     [productId],
   );
-  return rows.map((r) => ({ id: r.id, seatId: r.seat_id, seatName: r.role ? seatName({ role: r.role, role_label: r.role_label }) : null, title: r.title, details: r.details, dueAt: r.due_at, amountCents: Number(r.amount_cents), status: r.status, side: r.created_by_side, by: r.by }));
+  return rows.filter((r) => opts.includeUnpaid || !(r.status === 'proposed' && r.created_by_side === 'client')).map((r) => ({ id: r.id, seatId: r.seat_id, seatName: r.role ? seatName({ role: r.role, role_label: r.role_label }) : null, title: r.title, details: r.details, dueAt: r.due_at, amountCents: Number(r.amount_cents), status: r.status === 'proposed' && r.created_by_side === 'client' ? 'unpaid' : r.status, side: r.created_by_side, by: r.by }));
 }
 
-export async function addMilestone(userId: string, productId: string, input: { title?: unknown; details?: unknown; dueAt?: unknown; amountCents?: unknown; seatId?: unknown }, now = new Date()): Promise<Ok> {
+export async function addMilestone(userId: string, productId: string, input: { title?: unknown; details?: unknown; dueAt?: unknown; amountCents?: unknown; seatId?: unknown }, now = new Date()): Promise<Ok<{ id: string; needsPayment: boolean }>> {
   const title = typeof input.title === 'string' ? input.title.replace(/\s+/g, ' ').trim() : '';
   if (title.length < 3 || title.length > 120) return { ok: false, error: 'Give the milestone a title (3–120 characters).' };
   const details = typeof input.details === 'string' ? input.details.trim().slice(0, 800) : '';
   const due = typeof input.dueAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.dueAt) ? `${input.dueAt}T23:59:00.000Z` : null;
   const amount = input.amountCents === undefined || input.amountCents === '' ? 0 : Number(input.amountCents);
   if (!Number.isInteger(amount) || amount < 0 || amount > 10_000_000) return { ok: false, error: 'Amounts are whole cents up to $100,000.' };
+  if (amount > 0 && amount < MILESTONE_MIN_CENTS) return { ok: false, error: `Paid milestones start at $${MILESTONE_MIN_CENTS / 100}.` };
   if (!(await hitRateLimit(`ms:${userId}`, 40, 3600, now.getTime())).allowed) return { ok: false, error: 'Too many milestones in an hour.' };
   const db = await getDb();
   const p = await ownerOf(db, productId);
@@ -473,14 +476,23 @@ export async function addMilestone(userId: string, productId: string, input: { t
   let seatId: string | null = typeof input.seatId === 'string' && input.seatId ? input.seatId : null;
   if (!isClient) seatId = mySeat!.id;
   if (seatId && !(await db.get('SELECT 1 AS x FROM seats WHERE id = ? AND product_id = ?', [seatId, productId]))) return { ok: false, error: 'That seat is not at this table.' };
+  // Client milestones are paid: they need a seat and an amount, and wait for payment before the professional sees them.
+  if (isClient) {
+    if (!seatId) return { ok: false, error: 'Choose the role this milestone is for.' };
+    if (amount < MILESTONE_MIN_CENTS) return { ok: false, error: `Milestones are paid: at least $${MILESTONE_MIN_CENTS / 100}.` };
+    if (p.status !== 'open') return { ok: false, error: 'Fund the project first. Milestones are paid on running projects.' };
+    const st = await db.get<{ status: string }>('SELECT status FROM seats WHERE id = ?', [seatId]);
+    if (st && (st.status === 'approved' || st.status === 'rejected')) return { ok: false, error: 'That role is finished. Add the milestone to a role that is still working.' };
+  }
   const pos = await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM milestones WHERE product_id = ?', [productId]);
+  const id = randomId();
   await db.run(
     'INSERT INTO milestones (id, product_id, seat_id, title, details, due_at, amount_cents, status, created_by, created_by_side, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [randomId(), productId, seatId, title, details, due, amount, isClient ? 'active' : 'proposed', userId, isClient ? 'client' : 'pro', Number(pos?.n ?? 0), iso(now), iso(now)],
+    [id, productId, seatId, title, details, due, amount, 'proposed', userId, isClient ? 'client' : 'pro', Number(pos?.n ?? 0), iso(now), iso(now)],
   );
-  await systemMessage(db, productId, `${isClient ? 'The client added' : 'A professional proposed'} a milestone: ${title}`, now);
+  if (!isClient) await systemMessage(db, productId, `A professional proposed a milestone: ${title}`, now);
   if (!isClient) await notify(p.owner_id, `New milestone proposed at ${p.name}: ${title}`, `/p/${p.slug}/workspace#milestones`, db);
-  return { ok: true };
+  return { ok: true, id, needsPayment: isClient };
 }
 
 const MS_MOVES: Record<string, { from: string[]; to: string; who: 'client' | 'pro' | 'either' }> = {
@@ -495,7 +507,7 @@ export async function moveMilestone(userId: string, id: string, action: string, 
   const move = MS_MOVES[action];
   if (!move) return { ok: false, error: 'Unknown action.' };
   const db = await getDb();
-  const m = await db.get<{ id: string; product_id: string; seat_id: string | null; status: string; title: string }>('SELECT id, product_id, seat_id, status, title FROM milestones WHERE id = ?', [id]);
+  const m = await db.get<{ id: string; product_id: string; seat_id: string | null; status: string; title: string; amount_cents: number }>('SELECT id, product_id, seat_id, status, title, amount_cents FROM milestones WHERE id = ?', [id]);
   const p = m ? await ownerOf(db, m.product_id) : undefined;
   if (!m || !p) return { ok: false, error: 'Not found.' };
   const isClient = p.owner_id === userId;
@@ -503,6 +515,7 @@ export async function moveMilestone(userId: string, id: string, action: string, 
   const isPro = Boolean(seat?.judge_id && seat.judge_id === userId) || (!m.seat_id && Boolean(await db.get('SELECT 1 AS x FROM seats WHERE product_id = ? AND judge_id = ?', [p.id, userId])));
   if ((move.who === 'client' && !isClient) || (move.who === 'pro' && !isPro)) return { ok: false, error: move.who === 'client' ? 'Only the client can do that.' : 'Only the professional on this milestone can submit it.' };
   if (!move.from.includes(m.status)) return { ok: false, error: 'That step is not available now.' };
+  if (action === 'accept' && Number(m.amount_cents) > 0) return { ok: false, error: 'Pay the milestone to accept it.' };
   await db.run('UPDATE milestones SET status = ?, updated_at = ? WHERE id = ?', [move.to, iso(now), id]);
   await systemMessage(db, p.id, `Milestone "${m.title}" is now ${move.to}.`, now);
   if (move.to === 'submitted') await notify(p.owner_id, `Milestone submitted at ${p.name}: ${m.title}`, `/p/${p.slug}/workspace#milestones`, db, { email: 'milestone submitted' });
@@ -651,3 +664,23 @@ export async function companyTables(slug: string): Promise<{ name: string; logoI
 }
 
 export { ROLES };
+
+// ---------- the brief ----------
+
+/** The client edits the project description and main question at any time. The edit time is shown on the project. */
+export async function editBrief(userId: string, productId: string, input: { description?: unknown; question?: unknown }, now = new Date()): Promise<Ok> {
+  const clean = (v: unknown, min: number, max: number) => (typeof v === 'string' ? v.replace(/\r\n/g, '\n').trim() : '').slice(0, max + 1);
+  const description = clean(input.description, 20, 1500);
+  if (description.length < 20 || description.length > 1500) return { ok: false, error: 'The description is 20–1500 characters.' };
+  const question = clean(input.question, 8, 240);
+  if (question.length < 8 || question.length > 240) return { ok: false, error: 'The main question is 8–240 characters.' };
+  if (/\b[\w.+-]+@[\w-]+\.[\w.]+\b/.test(description + question)) return { ok: false, error: 'Keep email addresses out of the brief. Use the table chat.' };
+  if (!(await hitRateLimit(`brief:${userId}`, 30, 3600, now.getTime())).allowed) return { ok: false, error: 'Too many edits in an hour.' };
+  const db = await getDb();
+  const p = await ownerOf(db, productId);
+  if (!p || p.owner_id !== userId) return { ok: false, error: 'Only the client can edit the brief.' };
+  if (p.status === 'hidden') return { ok: false, error: 'This project is hidden.' };
+  await db.run('UPDATE products SET description = ?, question = ?, brief_edited_at = ?, updated_at = ? WHERE id = ?', [description, question, iso(now), iso(now), productId]);
+  await systemMessage(db, productId, 'The client edited the project brief.', now);
+  return { ok: true };
+}

@@ -18,7 +18,7 @@ import { LinkedInIcon } from '@/components/ProBits.tsx';
 export const metadata: Metadata = { title: 'Your professional profile', robots: { index: false } };
 export const dynamic = 'force-dynamic';
 
-export default async function ProSetup({ searchParams }: { searchParams: Promise<{ next?: string; seat?: string }> }) {
+export default async function ProSetup({ searchParams }: { searchParams: Promise<{ next?: string; seat?: string; welcome?: string }> }) {
   const sp = await searchParams;
   const next = safeNext(sp.next);
   const user = await requireUser('/pro/setup');
@@ -33,11 +33,13 @@ export default async function ProSetup({ searchParams }: { searchParams: Promise
   return (
     <AppShell active="profile">
     <div className="wrap wrap-narrow section pro-setup">
-      <h1 className="h2">{sp.seat ? 'One step before you apply' : 'Edit profile'}</h1>
+      <h1 className="h2">{sp.seat ? 'One step before you apply' : sp.welcome ? 'Set up your professional profile' : 'Edit profile'}</h1>
       <p className="lead" style={{ marginTop: 8 }}>
         {sp.seat
           ? 'Clients see this when you apply.'
-          : 'Shown on your public profile.'}
+          : sp.welcome
+            ? 'Fill in the highlighted boxes and you go straight to Find work. It takes two minutes.'
+            : 'Shown on your public profile.'}
       </p>
       {gaps.length ? (
         <p className="notice notice-ember small" style={{ marginTop: 14 }}>

@@ -4,7 +4,6 @@
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { setBrandAction, decideRequestAction } from '@/app/actions/workspace.ts';
-import { ProposalForm } from '@/components/ProposalForm.tsx';
 import { shrinkImage } from './ImagePicker.tsx';
 
 export function BrandPanel({ productId, back, logoUrl, color, approveSeats }: { productId: string; back: string; logoUrl: string | null; color: string; approveSeats: boolean }) {
@@ -114,7 +113,7 @@ export function RequestRow({ id, who, role, ago, note, link, imageUrl }: { id: s
         ) : null}
         {imageUrl ? (
           <a className="link" href={imageUrl} target="_blank" rel="noopener" style={{ display: 'block' }}>
-            🖼 Attached image ↗
+            Open attachment ↗
           </a>
         ) : null}
       </span>
@@ -131,12 +130,9 @@ export function RequestRow({ id, who, role, ago, note, link, imageUrl }: { id: s
   );
 }
 
-export function AskSeats({ seats, signedIn, loginHref }: { seats: { id: string; name: string; cents: number; status: 'none' | 'pending' | 'approved' }[]; signedIn: boolean; loginHref: string }) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  const [state, setState] = useState<Record<string, string>>({});
-  const [err, setErr] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+export function AskSeats({ seats, signedIn, loginHref, applyBase }: { seats: { id: string; name: string; cents: number; status: 'none' | 'pending' | 'approved' }[]; signedIn: boolean; loginHref: string; applyBase: string }) {
+  const [state] = useState<Record<string, string>>({});
+  const [err] = useState<string | null>(null);
   return (
     <div className="stack" style={{ ['--gap' as string]: '8px' }}>
       {seats.map((s) => {
@@ -155,15 +151,10 @@ export function AskSeats({ seats, signedIn, loginHref }: { seats: { id: string; 
             ) : st === 'approved' ? (
               <span className="pill pill-ok">Approved · take the seat above</span>
             ) : (
-              <button type="button" className="btn btn-sm" onClick={() => setOpenId(openId === s.id ? null : s.id)} aria-expanded={openId === s.id}>
-                Send a proposal
-              </button>
+              <a className="btn btn-sm btn-ink" href={`${applyBase}?seat=${s.id}`} target="_blank" rel="noopener">
+                Apply
+              </a>
             )}
-            {openId === s.id && st === 'none' ? (
-              <div style={{ flexBasis: '100%' }}>
-                <ProposalForm seatId={s.id} onSent={() => { setState((x) => ({ ...x, [s.id]: 'pending' })); setOpenId(null); router.refresh(); }} />
-              </div>
-            ) : null}
           </div>
         );
       })}

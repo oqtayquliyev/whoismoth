@@ -14,7 +14,18 @@ export async function afterAuthPath(userId: string, next: string): Promise<strin
   const db = await getDb();
   const u = await db.get<{ account_type: string; onboarded_at: string | null; skills: string }>('SELECT account_type, onboarded_at, skills FROM users WHERE id = ?', [userId]);
   const done = !u || u.account_type !== '' || u.onboarded_at !== null || u.skills !== '';
-  if (done) return next;
+  if (done) {
+    if (next !== '/' || !u) return next;
+    // Professionals go straight to Find work, or to the primary profile fields while those are still empty.
+    if (u.account_type === 'pro') {
+      const { getProfile } = await import('./users.ts');
+      const { proGaps } = await import('./pros.ts');
+      const prof = await getProfile(userId);
+      return prof && proGaps(prof).length ? '/pro/setup?welcome=1&next=%2Ftables' : '/tables';
+    }
+    if (u.account_type === 'client') return '/dashboard';
+    return next;
+  }
   // A specific destination (an invite link, a table, the submit form) wins: the choice is made there, in context.
   if (next !== '/' && !next.startsWith('/welcome')) return next;
   return '/tables?start=1';

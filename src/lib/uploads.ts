@@ -31,8 +31,11 @@ export type UploadPurpose = 'table' | 'evidence' | 'message' | 'logo' | 'proposa
 export async function saveUpload(ownerId: string, bytes: Uint8Array, now = new Date(), purpose: UploadPurpose = 'table'): Promise<{ ok: true; id: string } | { ok: false; error: string; status: number }> {
   if (!bytes.length) return { ok: false, error: 'That file is empty.', status: 400 };
   if (bytes.length > MAX_UPLOAD_BYTES) return { ok: false, error: 'Screenshots can be 5 MB at most.', status: 413 };
+  // Applications may also carry a PDF (CV, case study). It is stored as is and always served as a download.
+  const isPdf = purpose === 'proposal' && bytes.length > 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d;
+  if (isPdf) return savePdf(ownerId, bytes, now, purpose);
   const seen = inspect(bytes);
-  if (!seen.ok) return { ok: false, error: seen.error, status: seen.error.startsWith('Upload a') ? 415 : 422 };
+  if (!seen.ok) return { ok: false, error: purpose === 'proposal' && seen.error.startsWith('Upload a') ? 'Attach a PNG, JPG, WebP, GIF or PDF file.' : seen.error, status: seen.error.startsWith('Upload a') ? 415 : 422 };
   const mime = seen.info.mime;
   const trust = await trustFor(ownerId, now);
   if (!(await hitRateLimit(`upload:${ownerId}`, trust.limits.uploadsPerDay, 86_400, now.getTime())).allowed) {
@@ -73,6 +76,47 @@ export async function saveUpload(ownerId: string, bytes: Uint8Array, now = new D
     path,
     check.info.width,
     check.info.height,
+    purpose,
+  ]);
+  return { ok: true, id };
+}
+
+async function savePdf(ownerId: string, bytes: Uint8Array, now: Date, purpose: UploadPurpose): Promise<{ ok: true; id: string } | { ok: false; error: string; status: number }> {
+  const trust = await trustFor(ownerId, now);
+  if (!(await hitRateLimit(`upload:${ownerId}`, trust.limits.uploadsPerDay, 86_400, now.getTime())).allowed) {
+    return { ok: false, error: `You have reached today’s upload limit (${trust.limits.uploadsPerDay}) for the ${trust.label} level. It resets in 24 hours.`, status: 429 };
+  }
+  const db = await getDb();
+  const pending = await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM uploads WHERE owner_id = ? AND attached = 0', [ownerId]);
+  if (Number(pending?.n ?? 0) >= MAX_UNATTACHED) return { ok: false, error: 'You have several files waiting already. Send your application first.', status: 429 };
+  const id = randomId(18);
+  const e = env();
+  let path: string | null = null;
+  let b64 = Buffer.from(bytes).toString('base64');
+  if (e.storage) {
+    try {
+      const res = await storageFetch(objectUrl(e, id), {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${e.storage.serviceKey}`, apikey: e.storage.serviceKey, 'Content-Type': 'application/pdf', 'x-upsert': 'true' },
+        body: Buffer.from(bytes),
+      });
+      if (!res.ok) return { ok: false, error: 'We could not store that file right now. Try again in a minute.', status: 502 };
+      path = id;
+      b64 = '';
+    } catch {
+      return { ok: false, error: 'We could not store that file right now. Try again in a minute.', status: 502 };
+    }
+  }
+  await db.run('INSERT INTO uploads (id, owner_id, mime, size_bytes, data_b64, attached, created_at, storage_path, width, height, purpose) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)', [
+    id,
+    ownerId,
+    'application/pdf',
+    bytes.length,
+    b64,
+    nowIso(now),
+    path,
+    0,
+    0,
     purpose,
   ]);
   return { ok: true, id };

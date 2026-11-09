@@ -15,6 +15,11 @@ import { Stars } from '@/components/ProBits.tsx';
 import { AppShell } from '@/components/AppShell.tsx';
 import { portfolioImages } from '@/lib/portfolio.ts';
 import { SaveReviewerButton } from '@/components/WorkflowForms.tsx';
+import { getMode } from '@/lib/mode.ts';
+import { clientFacts } from '@/lib/jobView.ts';
+import { shortName } from '@/lib/pros.ts';
+import { money } from '@/lib/roles.ts';
+import type { Profile } from '@/lib/users.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +38,10 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
   const viewer = await currentUser();
   const own = viewer?.id === p.id;
 
-  // Clients are private, like on Upwork: no public page, only a short record on their tables.
+  // Clients are private, like on Upwork: no public page, only a short record on their projects.
+  // The owner sees their own client profile when they are in Client mode (or registered only as a client).
+  const clientView = own && (!isPro(p) || (await getMode()) === 'creator');
+  if (clientView) return <AppShell active="profile">{await clientProfile(p)}</AppShell>;
   if (!isPro(p)) {
     return (
       <div className="wrap wrap-narrow section" style={{ textAlign: 'center' }}>
@@ -44,13 +52,6 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
         <p className="muted" style={{ marginTop: 8 }}>
           Client profiles are private.
         </p>
-        {own ? (
-          <p style={{ marginTop: 18 }}>
-            <Link className="btn btn-ember" href="/pro/setup">
-              Also work as a professional
-            </Link>
-          </p>
-        ) : null}
       </div>
     );
   }
@@ -315,4 +316,109 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
     </div>
   );
   return own ? <AppShell active="profile">{page}</AppShell> : page;
+}
+
+/** The client's own profile: hiring record and projects. Nothing about earnings, portfolio or services. */
+async function clientProfile(p: Profile) {
+  const db = await getDb();
+  const facts = (await clientFacts([p.id])).get(p.id);
+  const projects = await db.all<{ name: string; slug: string; status: string; created_at: string; seats: number; pool: number }>(
+    `SELECT pr.name, pr.slug, pr.status, pr.created_at, COUNT(s.id) AS seats, COALESCE(SUM(s.reward_cents), 0) AS pool
+     FROM products pr LEFT JOIN seats s ON s.product_id = pr.id WHERE pr.owner_id = ? AND pr.status <> 'hidden' AND pr.is_test = 0
+     GROUP BY pr.id ORDER BY pr.created_at DESC LIMIT 20`,
+    [p.id],
+  );
+  const hire = facts?.hireRate ?? null;
+  return (
+    <div className="wrap section pf">
+      <section className="pf-head pf-head-client">
+        <div className="pf-id">
+          <div className="pf-top">
+            <span className="pf-av">
+              <Avatar name={p.name} seed={p.handle} size={84} src={p.avatar_id ? `/api/uploads/${p.avatar_id}` : null} />
+            </span>
+            <div className="pf-badges">
+              <span className="pf-tag">Client</span>
+              {facts?.paymentVerified ? <span className="pf-tag good">Payment verified</span> : <span className="pf-tag">Payment unverified</span>}
+            </div>
+          </div>
+          <h1 className="pf-name">{shortName(p.name)}</h1>
+          <p className="pf-headline">Professionals see you as “{shortName(p.name)}”. Your company stays private.</p>
+          <div className="pf-actions">
+            <Link className="btn btn-ink" href="/settings">
+              Edit client profile
+            </Link>
+            <Link className="btn" href="/submit">
+              Post a project
+            </Link>
+          </div>
+          <dl className="pf-stats">
+            <div>
+              <dt>Spent</dt>
+              <dd>{money(facts?.spentCents ?? 0)}</dd>
+            </div>
+            <div>
+              <dt>Projects</dt>
+              <dd>{facts?.projects ?? 0}</dd>
+            </div>
+            <div>
+              <dt>Hire rate</dt>
+              <dd className={hire === null ? '' : hire >= 0.6 ? 'good' : 'bad'}>{hire === null ? '–' : `${Math.round(hire * 100)}%`}</dd>
+            </div>
+            <div>
+              <dt>Rating</dt>
+              <dd>{facts?.rating == null ? '–' : facts.rating.toFixed(1)}</dd>
+            </div>
+          </dl>
+        </div>
+        <div className="pf-about pf-about-client">
+          <div>
+            <b>About</b>
+            {p.bio ? <p className="pre">{p.bio}</p> : <p className="muted">Tell professionals what you build and who you like to hire. <Link className="link" href="/settings">Add it</Link></p>}
+          </div>
+          <dl className="pf-facts">
+            <div>
+              <dt>Location</dt>
+              <dd>{p.country ? countryName(p.country) : '–'}</dd>
+            </div>
+            <div>
+              <dt>Member since</dt>
+              <dd>{shortDate(p.created_at)}</dd>
+            </div>
+            <div>
+              <dt>Cancelled</dt>
+              <dd className={facts?.cancelled ? 'bad' : 'good'}>{facts?.cancelled ?? 0}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+      <h2 className="h3" style={{ margin: '28px 0 12px' }}>
+        Your projects
+      </h2>
+      {projects.length ? (
+        <ul className="db-list">
+          {projects.map((x) => (
+            <li key={x.slug}>
+              <Link href={`/p/${x.slug}`}>
+                <span className="db-list-t">
+                  <b>{x.name}</b>
+                  <i>
+                    {Number(x.seats)} roles · {money(Number(x.pool))} · posted {shortDate(x.created_at)}
+                  </i>
+                </span>
+                <span className="pill">{x.status === 'awaiting_funding' ? 'Pay to open' : x.status === 'open' ? 'Open' : 'Closed'}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="pf-empty">
+          <b>No projects yet</b>
+          <Link className="btn btn-ink btn-sm" href="/submit">
+            Post a project
+          </Link>
+        </div>
+      )}
+    </div>
+  );
 }
