@@ -7,26 +7,12 @@ import { env } from './env.ts';
 //     tables posted, money spent), never a profile page.
 // Sign-up asks one or two questions; the rest is asked only when it is needed (taking a seat, posting a table).
 import { getDb, nowIso } from './db.ts';
-import { isRole, lensFor, ROLES, GOALS, type RoleKey } from './roles.ts';
+import { isRole, GOALS, type RoleKey } from './roles.ts';
 import { COUNTRIES } from './countries.ts';
 import type { Profile } from './users.ts';
 
 export const MAX_PRO_ROLES = 8;
-export const LANGUAGES = [
-  'English', 'Spanish', 'French', 'German', 'Portuguese', 'Italian', 'Dutch', 'Turkish', 'Azerbaijani', 'Russian', 'Ukrainian', 'Polish', 'Arabic', 'Hindi', 'Urdu', 'Bengali',
-  'Chinese', 'Japanese', 'Korean', 'Indonesian', 'Swedish', 'Norwegian', 'Danish', 'Finnish', 'Greek', 'Czech', 'Slovak', 'Hungarian', 'Romanian', 'Bulgarian', 'Serbian', 'Croatian',
-  'Bosnian', 'Slovenian', 'Albanian', 'Macedonian', 'Lithuanian', 'Latvian', 'Estonian', 'Georgian', 'Armenian', 'Kazakh', 'Uzbek', 'Kyrgyz', 'Turkmen', 'Tajik', 'Persian', 'Pashto',
-  'Kurdish', 'Hebrew', 'Amharic', 'Swahili', 'Hausa', 'Yoruba', 'Igbo', 'Zulu', 'Afrikaans', 'Somali', 'Punjabi', 'Gujarati', 'Marathi', 'Tamil', 'Telugu', 'Kannada', 'Malayalam',
-  'Sinhala', 'Nepali', 'Thai', 'Vietnamese', 'Malay', 'Filipino', 'Burmese', 'Khmer', 'Lao', 'Mongolian', 'Catalan', 'Basque', 'Galician', 'Irish', 'Welsh', 'Icelandic', 'Maltese',
-  'Belarusian', 'Haitian Creole', 'Sign language (ASL)', 'Sign language (BSL)',
-] as const;
-
-/** A language picked from the list or typed by the person ("Add your own"). */
-export function cleanLanguage(v: unknown): string | null {
-  const t = String(v ?? '').replace(/\s+/g, ' ').trim();
-  if (t.length < 2 || t.length > 30 || !/^[\p{L}][\p{L} ()'-]*$/u.test(t)) return null;
-  return (LANGUAGES as readonly string[]).find((l) => l.toLowerCase() === t.toLowerCase()) ?? t;
-}
+export const LANGUAGES = ['English', 'Spanish', 'French', 'German', 'Portuguese', 'Italian', 'Dutch', 'Turkish', 'Azerbaijani', 'Russian', 'Ukrainian', 'Polish', 'Arabic', 'Hindi', 'Urdu', 'Bengali', 'Chinese', 'Japanese', 'Korean', 'Indonesian', 'Swedish'] as const;
 
 /** A LinkedIn profile link (linkedin.com/in/<name>), normalised. */
 export function cleanLinkedIn(v: unknown): string | null {
@@ -121,7 +107,7 @@ export async function saveProProfile(userId: string, input: ProInput): Promise<{
   if (!country) return { ok: false, field: 'country', error: 'Pick the country you work from.' };
   const years = Number(input.years);
   if (!Number.isInteger(years) || years < 0 || years > 60) return { ok: false, field: 'years', error: 'Years of experience: a whole number from 0 to 60.' };
-  const languages = [...new Set(input.languages.map(cleanLanguage).filter((l): l is string => Boolean(l)))].slice(0, 8);
+  const languages = [...new Set(input.languages.map(String).filter((l) => (LANGUAGES as readonly string[]).includes(l)))].slice(0, 6);
   if (!languages.length) return { ok: false, field: 'languages', error: 'Pick at least one language you work in.' };
   const rawRate = typeof input.rate === 'string' ? input.rate.trim() : '';
   const rate = rawRate ? Math.round(Number(rawRate) * 100) : null;
@@ -131,9 +117,7 @@ export async function saveProProfile(userId: string, input: ProInput): Promise<{
   if (hourly !== null && (!Number.isFinite(hourly) || hourly < 500 || hourly > 100_000)) return { ok: false, field: 'hourly', error: 'Your hourly rate is between $5 and $1,000 (or leave it empty).' };
   const specs = cleanSpecializations(input.specializations ?? '');
   if (specs === null) return { ok: false, field: 'specializations', error: 'Specialisations are up to 70 characters each, without links.' };
-  // Roles come from the picked titles too: each title maps to the core role it works as (used for matching).
-  const fromTitles = specs.map((t) => (Object.keys(ROLES) as RoleKey[]).find((k) => ROLES[k].name.toLowerCase() === t.toLowerCase()) ?? lensFor(t));
-  const roles = [...new Set([...input.roles.filter(isRole), ...fromTitles])].slice(0, MAX_PRO_ROLES);
+  const roles = [...new Set(input.roles.filter(isRole))].slice(0, MAX_PRO_ROLES);
   if (!roles.length && !specs.length) return { ok: false, field: 'roles', error: 'Pick at least one role or add a specialisation.' };
   await markProForReview(userId);
   const db = await getDb();

@@ -151,7 +151,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
             {r.followup ? (
               <div className="small stack" style={{ ['--gap' as string]: '4px' }}>
                 <p>
-                  <b>Follow-up ({r.followup.source === 'creator' ? 'from the client' : 'automatic'}):</b> {r.followup.question}
+                  <b>Follow-up ({r.followup.source === 'creator' ? 'from the creator' : 'automatic'}):</b> {r.followup.question}
                 </p>
                 <p className="pre">{r.followup.answer ? `“${r.followup.answer}”` : 'Not answered yet.'}</p>
               </div>
@@ -172,10 +172,10 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
           {r.dispute ? <p className="small">Appeal: {r.dispute.status === 'open' ? 'with an administrator' : r.dispute.status}{r.dispute.resolution_note ? `. ${r.dispute.resolution_note}` : ''}</p> : null}
           {quality ? (
             <p className="small">
-              <b>Client’s rubric:</b> relevance {quality.q_relevance ?? '–'}/5 · specific {quality.q_specific ?? '–'}/5 · actionable {quality.q_actionable ?? '–'}/5 · evidence {quality.q_evidence ?? '–'}/5
+              <b>Creator’s rubric:</b> relevance {quality.q_relevance ?? '–'}/5 · specific {quality.q_specific ?? '–'}/5 · actionable {quality.q_actionable ?? '–'}/5 · evidence {quality.q_evidence ?? '–'}/5
             </p>
           ) : (
-            <p className="tiny muted">No quality rubric recorded. Quality is rated separately from contribution, and never on whether the client agreed.</p>
+            <p className="tiny muted">No quality rubric recorded. Quality is rated separately from contribution, and never on whether the creator agreed.</p>
           )}
         </section>
 

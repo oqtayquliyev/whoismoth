@@ -9,7 +9,7 @@ import { duplicateInput, getProductBySlug } from '@/lib/tables.ts';
 import { isRole, cleanRoleLabel, type RoleKey } from '@/lib/roles.ts';
 import { specializationTitles } from '@/lib/humanJobs.ts';
 
-export const metadata: Metadata = { title: 'Publish a project' };
+export const metadata: Metadata = { title: 'Put a product on the table' };
 export const dynamic = 'force-dynamic';
 
 export default async function SubmitPage({ searchParams }: { searchParams: Promise<{ from?: string; role?: string }> }) {
@@ -54,9 +54,9 @@ export default async function SubmitPage({ searchParams }: { searchParams: Promi
     }
   }
   return (
-    <div className="wrap section tb-wrap">
-      {preRole ? <p className="notice notice-ok small" style={{ marginBottom: 18 }}>Added <b>{preRole}</b>. Add at least two more roles.</p> : null}
-      {initial ? <p className="notice small" style={{ marginBottom: 18 }}>Copied from your earlier project. Nothing is published until the last step.</p> : null}
+    <div className="wrap section" >
+      {preRole ? <p className="notice notice-ok small" style={{ marginBottom: 18 }}>Added <b>{preRole}</b> to your table. Add at least two more roles: a table starts with three.</p> : null}
+      {initial ? <p className="notice small" style={{ marginBottom: 18 }}>Started from your earlier table. Change anything you like; nothing is published until the last step.</p> : null}
       <SubmitWizard
         minCents={e.rewards.minCents}
         feeTiers={rules.feeTiers}

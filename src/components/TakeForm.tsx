@@ -100,7 +100,7 @@ export function TakeForm({ seatId, role, draft, mode, evidence, criteria = '' }:
         <input className="input" name="evidenceUrl" maxLength={300} defaultValue={draft?.evidence_url ?? ''} placeholder="Loom, screenshot folder, Figma…" />
         <span className="hint">{EVIDENCE[evidence].detail} Only share what you are comfortable sharing, and nothing private.</span>
       </label>
-      <ImagePicker name="evidenceImageId" purpose="evidence" label="Evidence screenshot (optional, only the client sees it)" initialId={draft?.evidence_image_id ?? null} />
+      <ImagePicker name="evidenceImageId" purpose="evidence" label="Evidence screenshot (optional, only the creator sees it)" initialId={draft?.evidence_image_id ?? null} />
       {items.length ? (
         <fieldset className="card card-mist card-tight stack" style={{ ['--gap' as string]: '8px', border: '1px solid var(--line)' }}>
           <legend className="label" style={{ padding: '0 6px' }}>Definition of done: tick each one you delivered</legend>
@@ -110,7 +110,7 @@ export function TakeForm({ seatId, role, draft, mode, evidence, criteria = '' }:
               <span>{it}</span>
             </label>
           ))}
-          <span className="hint">You cannot submit until every box is honestly ticked. The client sees this list next to your take.</span>
+          <span className="hint">You cannot submit until every box is honestly ticked. The creator sees this list next to your take.</span>
         </fieldset>
       ) : null}
       <div className="card card-mist card-tight stack" style={{ ['--gap' as string]: '10px' }}>
@@ -136,7 +136,7 @@ export function TakeForm({ seatId, role, draft, mode, evidence, criteria = '' }:
       </div>
       <label className="check">
         <input type="checkbox" name="coi" defaultChecked={Boolean(draft?.coi_declared)} />
-        <span>I have no undisclosed connection to this product or its competitors, and I only tested what the client authorized.</span>
+        <span>I have no undisclosed connection to this product or its competitors, and I only tested what the creator authorized.</span>
       </label>
       <div className="row row-wrap" style={{ ['--gap' as string]: '10px', marginTop: 22 }}>
         <button type="submit" name="intent" value="submit" className="btn btn-ember" disabled={pending} aria-busy={pending}>

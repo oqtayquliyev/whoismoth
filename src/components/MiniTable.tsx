@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 // A small round wooden table: the seats sit around it in working order, each showing what it pays,
 // coloured by profession; open seats are dashed. People working now get a green ring.
 import { ROLES, lensFor, type RoleKey } from '@/lib/roles.ts';
@@ -8,16 +9,27 @@ export interface MiniSeat {
   /** A role title (Role Market or typed); its colour comes from the core role it works as. */
   name?: string;
   cents?: number;
+=======
+// A small round table for lists: the seats sit around it in working order, each showing what it pays,
+// coloured by profession; open seats are dashed. A moth rests on the table.
+import { ROLES, type RoleKey } from '@/lib/roles.ts';
+import { MothSvg } from './Moth.tsx';
+
+export interface MiniSeat {
+  role: RoleKey;
+  cents: number;
+>>>>>>> parent of 5981b62 (redesign layout)
   open: boolean;
   working?: boolean;
 }
 
 const short = (cents: number) => {
   const d = cents / 100;
-  if (d >= 1000) return `$${(d / 1000).toFixed(d % 1000 >= 100 ? 1 : 0)}k`;
+  if (d >= 1000) return `$${(d / 1000).toFixed(d % 1000 ? 1 : 0)}k`;
   return `$${Number.isInteger(d) ? d : d.toFixed(0)}`;
 };
 
+<<<<<<< HEAD
 export const seatColor = (s: { role?: RoleKey; name?: string }) => ROLES[s.role ?? lensFor(s.name ?? '')].color;
 
 export function MiniTable({ seats, total, size = 132, label, moth = false, prices = true }: { seats: MiniSeat[]; total?: number; size?: number; label?: string; moth?: boolean; prices?: boolean }) {
@@ -27,6 +39,14 @@ export function MiniTable({ seats, total, size = 132, label, moth = false, price
   const name = (s: MiniSeat) => s.name ?? (s.role ? ROLES[s.role].name : 'Role');
   return (
     <span className="mini" style={{ width: size, height: size }} role="img" aria-label={label ?? `${seats.length} roles: ${seats.map((s) => `${name(s)}${s.cents ? ` ${short(s.cents)}` : ''}${s.open ? ' open' : ''}`).join(', ')}`}>
+=======
+export function MiniTable({ seats, total, size = 132, label, moth = true }: { seats: MiniSeat[]; total?: number; size?: number; label?: string; moth?: boolean }) {
+  const n = Math.max(1, seats.length);
+  const ring = n > 6 ? 78 : 72;
+  const r = n > 6 ? 19 : n > 4 ? 24 : 26;
+  return (
+    <span className="mini" style={{ width: size, height: size }} role="img" aria-label={label ?? `${seats.length} seats: ${seats.map((s) => `${ROLES[s.role].name} ${short(s.cents)}${s.open ? ' open' : ''}`).join(', ')}`}>
+>>>>>>> parent of 5981b62 (redesign layout)
       <svg viewBox="0 0 200 200" width={size} height={size} aria-hidden="true">
         <circle cx="100" cy="104" r="46" fill="rgba(60,28,6,.18)" />
         <circle cx="100" cy="100" r="46" fill="#6b3f1c" />
@@ -42,11 +62,16 @@ export function MiniTable({ seats, total, size = 132, label, moth = false, price
           const a = ((-90 + (360 / n) * i) * Math.PI) / 180;
           const x = 100 + ring * Math.cos(a);
           const y = 100 + ring * Math.sin(a);
+<<<<<<< HEAD
           const c = seatColor(s);
+=======
+          const c = ROLES[s.role].color;
+>>>>>>> parent of 5981b62 (redesign layout)
           return (
             <g key={i}>
               {s.working ? <circle cx={x} cy={y} r={r + 6} fill="none" stroke="#2f9e6a" strokeWidth="3.5" /> : null}
               <circle cx={x} cy={y} r={r} fill={s.open ? '#fff' : c} stroke={c} strokeWidth="3" strokeDasharray={s.open ? '5 4' : undefined} />
+<<<<<<< HEAD
               {prices && s.cents ? (
                 <text x={x} y={y + 5} textAnchor="middle" fill={s.open ? c : '#fff'} style={{ fontWeight: 800, fontSize: r >= 24 ? (s.cents >= 100000 ? 13 : 16) : r >= 16 ? 11 : 9 }}>
                   {short(s.cents)}
@@ -56,6 +81,11 @@ export function MiniTable({ seats, total, size = 132, label, moth = false, price
                   {name(s).trim()[0]?.toUpperCase()}
                 </text>
               )}
+=======
+              <text x={x} y={y + 5} textAnchor="middle" fill={s.open ? c : '#fff'} style={{ fontWeight: 800, fontSize: r >= 24 ? (s.cents >= 100000 ? 13 : 16) : 12 }}>
+                {short(s.cents)}
+              </text>
+>>>>>>> parent of 5981b62 (redesign layout)
             </g>
           );
         })}

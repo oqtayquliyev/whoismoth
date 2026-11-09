@@ -4,7 +4,6 @@ import { requireUser } from '@/lib/session.ts';
 import { listNotifications } from '@/lib/notify.ts';
 import { markReadAction } from '@/app/actions/account.ts';
 import { ago } from '@/components/ui.tsx';
-import { AppShell } from '@/components/AppShell.tsx';
 
 export const metadata: Metadata = { title: 'Inbox' };
 export const dynamic = 'force-dynamic';
@@ -14,7 +13,6 @@ export default async function Inbox() {
   const items = await listNotifications(user.id);
   const unread = items.some((n) => !n.read_at);
   return (
-    <AppShell active="messages">
     <div className="wrap wrap-narrow section">
       <div className="row spread" style={{ marginBottom: 16 }}>
         <h1 className="h2">Inbox</h1>
@@ -41,6 +39,5 @@ export default async function Inbox() {
         </div>
       )}
     </div>
-    </AppShell>
   );
 }

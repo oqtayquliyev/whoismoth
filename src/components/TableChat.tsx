@@ -109,7 +109,7 @@ export function TableChat({ productId, contributions = {}, compact = false }: { 
             <span className={s.pt}>
               <b>{m.name.split(' ')[0]}</b>
               <span className={m.side === 'client' ? s.client : s.role}>{m.role}</span>
-              <i>{m.side === 'client' ? 'owns the table' : (contributions[m.id] ?? (m.current ? 'seated' : 'former professional'))}</i>
+              <i>{m.side === 'client' ? 'owns the table' : (contributions[m.id] ?? (m.current ? 'seated' : 'former contributor'))}</i>
             </span>
           </span>
         ))}
@@ -179,7 +179,7 @@ export function TableChat({ productId, contributions = {}, compact = false }: { 
           {err}
         </p>
       ) : null}
-      <p className={s.rule}>Keep payments on WhoIsMoth so every role stays protected.</p>
+      <p className={s.rule}>Keep every deal and payment on WhoIsMoth. Paying or asking to be paid outside it is a permanent ban.</p>
     </div>
   );
 }

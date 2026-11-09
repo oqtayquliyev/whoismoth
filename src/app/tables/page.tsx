@@ -3,19 +3,15 @@ import Link from 'next/link';
 import { currentUser } from '@/lib/session.ts';
 import { getProfile } from '@/lib/users.ts';
 import { proGaps, isPro } from '@/lib/pros.ts';
-import { getMode } from '@/lib/mode.ts';
-import { connectsFor } from '@/lib/connects.ts';
-import { promotedVacancies } from '@/lib/workspace.ts';
-import { money } from '@/lib/roles.ts';
 import { TableBrowser } from '@/components/TableBrowser.tsx';
+import { Sidebar } from '@/components/Sidebar.tsx';
 import { IntentModal } from '@/components/IntentModal.tsx';
-import { Avatar } from '@/components/ui.tsx';
 import { specializationTitles } from '@/lib/humanJobs.ts';
 
-export const metadata: Metadata = { title: 'Find work' };
+export const metadata: Metadata = { title: 'Tables' };
 export const dynamic = 'force-dynamic';
 
-/** Every open project. New accounts land here first; a popup asks whether they publish or work. */
+/** Every open table. New accounts land here first; a popup asks whether they publish or work. */
 export default async function TablesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const user = await currentUser();
@@ -23,78 +19,37 @@ export default async function TablesPage({ searchParams }: { searchParams: Promi
   const undecided = Boolean(profile && profile.account_type === '' && !profile.skills.length);
   const pro = profile ? isPro(profile) : false;
   const gaps = profile && pro ? proGaps(profile) : [];
-  const client = (await getMode()) === 'creator';
-  const [connects, promoted] = await Promise.all([user ? connectsFor(user.id) : null, promotedVacancies(6)]);
-  const resets = connects ? new Date(connects.resetsAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
-
   return (
     <>
-      <div className="wrap section fw">
-        <div className="fw-main">
-          <h1 className="fw-title">Find work</h1>
-          <TableBrowser sp={sp} basePath="/tables" userId={user?.id ?? null} myRoles={profile?.skills ?? []} />
-        </div>
-        <aside className="fw-side">
-          {user && profile ? (
-            <div className="fw-box">
-              <Link href={`/u/${profile.handle}`} className="fw-me">
-                <Avatar name={profile.name} seed={profile.handle} size={44} />
-                <span>
-                  <b>{profile.name}</b>
-                  <i>{profile.headline || (client ? 'Client' : 'Professional')}</i>
-                </span>
-              </Link>
-              {gaps.length ? (
-                <Link className="fw-link" href="/pro/setup?next=%2Ftables">
-                  Complete your profile
-                </Link>
-              ) : null}
-            </div>
-          ) : (
-            <div className="fw-box">
-              <b>New here?</b>
-              <Link className="btn btn-ink btn-sm" href="/signup?as=pro" style={{ marginTop: 10 }}>
-                Join as a professional
-              </Link>
-            </div>
-          )}
-          {connects ? (
-            <div className="fw-box" id="connects">
-              <b className="fw-big">Connects: {connects.left}</b>
-              <span className="fw-sub">
-                of {connects.total} this month · refill {resets}
-              </span>
-              <span className="fw-meter">
-                <i style={{ width: `${(connects.left / connects.total) * 100}%` }} />
-              </span>
-              <span className="fw-sub">Each application uses 1 Connect.</span>
-            </div>
-          ) : null}
-          {promoted.length ? (
-            <div className="fw-box">
-              <b>Promoted roles</b>
-              <ul className="fw-promo">
-                {promoted.map((v) => (
-                  <li key={v.seatId}>
-                    <Link href={`/p/${v.slug}#table`}>
-                      <span>
-                        <b>{v.role}</b>
-                        <i>{v.company || v.product}</i>
-                      </span>
-                      <em>{v.hourlyCents ? `${money(v.hourlyCents)}/h` : money(v.cents)}</em>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          <div className="fw-box">
-            <b>Need a team?</b>
-            <Link className="btn btn-sm" href="/submit" style={{ marginTop: 10 }}>
+      <section className="tables-head">
+        <div className="wrap">
+          <h1 className="h1" style={{ fontSize: 'clamp(1.9rem, 4.6vw, 2.7rem)' }}>
+            Tables
+          </h1>
+          <p className="lead" style={{ marginTop: 8 }}>
+            Every table is one product and the 3 to 5 professionals it needs, with what each seat pays. Take an open seat, or put your own product on the table.
+          </p>
+          <div className="row row-wrap" style={{ ['--gap' as string]: '10px', marginTop: 16 }}>
+            <Link className="btn btn-ember" href="/submit">
               Publish a project
             </Link>
+            <Link className="btn" href="/spin">
+              Spin for a seat
+            </Link>
+            <Link className="btn btn-ghost" href="/pros">
+              Browse professionals
+            </Link>
           </div>
-        </aside>
+          {pro && gaps.length ? (
+            <p className="notice notice-ember small" style={{ marginTop: 16 }}>
+              Before your first seat, add your {gaps.join(', ')}. <Link className="link" href="/pro/setup?next=%2Ftables">Finish your profile</Link> (2 minutes).
+            </p>
+          ) : null}
+        </div>
+      </section>
+      <div className="wrap section grid-main">
+        <TableBrowser sp={sp} basePath="/tables" userId={user?.id ?? null} myRoles={profile?.skills ?? []} />
+        <Sidebar />
       </div>
       {undecided && profile ? <IntentModal name={profile.name} initialSide={sp.as === 'pro' || sp.as === 'client' ? sp.as : undefined} specs={specializationTitles().map((x) => x.title)} /> : null}
     </>

@@ -4,18 +4,20 @@ import { unreadCount } from '@/lib/notify.ts';
 import { logoutAction } from '@/app/actions/auth.ts';
 import { setModeAction } from '@/app/actions/account.ts';
 import { getMode } from '@/lib/mode.ts';
-import { connectsFor } from '@/lib/connects.ts';
 import { MothMark, Wordmark } from './Brand.tsx';
 import { MenuCloser } from './MenuCloser.tsx';
+<<<<<<< HEAD
 import { HeaderSearch } from './HeaderSearch.tsx';
 import { Avatar } from './ui.tsx';
 import { IArrowUpRight, IBell, IBolt, IBriefcase, IChevronDown, IChevronRight, IFlask, IGrid, ILogout, IMenu, IMessage, IPlus, ISearch, ISettings, IShield, ISwap, ITable, IUser, IUsers, IWallet } from './Icons.tsx';
+=======
+import { Avatar, IconBell, IconSearch } from './ui.tsx';
+>>>>>>> parent of 5981b62 (redesign layout)
 
-// Header and account menu. Navigation follows the mode the person is using:
-// Client → find talent, my projects, post a project. Professional → find work, my seats, connects.
 export async function Header() {
   const user = await currentUser();
   const mode = await getMode();
+<<<<<<< HEAD
   const client = mode === 'creator';
   const [unread, admin, connects] = user ? await Promise.all([unreadCount(user.id), isAdmin(user), connectsFor(user.id)]) : [0, false, null];
 
@@ -90,14 +92,18 @@ export async function Header() {
   // Phones: the account menu lists the main links once; money and settings links are already in its own group.
   const nav = navAll.filter((x) => !/^\/(earnings|settings|inbox|refunds)/.test(x.href));
 
+=======
+  const [unread, admin] = user ? await Promise.all([unreadCount(user.id), isAdmin(user)]) : [0, false];
+>>>>>>> parent of 5981b62 (redesign layout)
   return (
     <header className="header">
       <MenuCloser />
       <div className="wrap header-in">
-        <Link href="/" className="brand" aria-label="WhoIsMoth home">
-          <MothMark size={28} />
+        <Link href="/" className="brand" aria-label="WHOISMOTH home">
+          <MothMark size={34} />
           <Wordmark />
         </Link>
+<<<<<<< HEAD
         <nav className="hnav" aria-label="Main">
           {groups.map((g) =>
             g.items ? (
@@ -132,100 +138,94 @@ export async function Header() {
           <HeaderSearch defaultScope={user && client ? 'pros' : 'projects'} />
           <Link href={user && client ? '/pros' : '/tables'} className="hicon mobile-only-flex" aria-label="Search">
             <ISearch size={20} />
+=======
+        <form className="search" action="/" role="search">
+          <IconSearch />
+          <label className="sr-only" htmlFor="q">
+            Search tables
+          </label>
+          <input id="q" name="q" placeholder="Search tables" autoComplete="off" />
+        </form>
+        <nav className="nav" aria-label="Main">
+          <Link className="navlink hide-sm" href="/tables">
+            Tables
+          </Link>
+          <Link className="navlink hide-sm" href="/pros">
+            Find talent
+          </Link>
+          <Link className="navlink hide-sm" href="/human-jobs">
+            Role market
+          </Link>
+          <Link className="navlink hide-sm" href="/leaderboard">
+            Leaderboard
+>>>>>>> parent of 5981b62 (redesign layout)
           </Link>
           {user ? (
             <>
-              {client ? (
-                <Link className="btn btn-ink btn-sm hide-sm" href="/submit">
-                  <IPlus size={16} /> Post a project
+              {mode === 'creator' ? (
+                <Link className="btn btn-ember btn-sm hide-sm" href="/submit" style={{ margin: '0 6px' }}>
+                  New table
                 </Link>
-              ) : null}
-              <Link href="/inbox" className="hicon" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
-                <IBell size={20} />
+              ) : (
+                <Link className="btn btn-ember btn-sm hide-sm" href="/spin" style={{ margin: '0 6px' }}>
+                  Find a seat
+                </Link>
+              )}
+              <Link href="/inbox" className="bell" aria-label={unread ? `Inbox, ${unread} unread` : 'Inbox'}>
+                <IconBell />
                 {unread ? <span className="dot">{unread > 9 ? '9+' : unread}</span> : null}
               </Link>
               <details className="menu">
                 <summary aria-label="Account menu">
-                  <Avatar name={user.name} seed={user.handle} size={34} />
+                  <Avatar name={user.name} seed={user.handle} size={36} />
                 </summary>
                 <div className="menu-panel">
-                  <div className="mp-head">
-                    <Avatar name={user.name} seed={user.handle} size={40} />
-                    <span>
-                      <b>{user.name}</b>
-                      <i>{client ? 'Client' : 'Professional'}</i>
-                    </span>
-                  </div>
-                  <form action={setModeAction} className="mp-switch" aria-label="Use WhoIsMoth as">
+                  <p className="small" style={{ padding: '8px 12px 4px' }}>
+                    <b>{user.name}</b>
+                    <br />
+                    <span className="muted">@{user.handle}</span>
+                  </p>
+                  <hr />
+                  <form action={setModeAction} className="mode-switch" aria-label="Switch mode">
                     <input type="hidden" name="back" value="/dashboard" />
-                    <button type="submit" name="mode" value="creator" aria-pressed={client}>
-                      Client
+                    <button type="submit" name="mode" value="creator" aria-pressed={mode === 'creator'}>
+                      Creator
                     </button>
-                    <button type="submit" name="mode" value="contributor" aria-pressed={!client}>
-                      Professional
+                    <button type="submit" name="mode" value="contributor" aria-pressed={mode === 'contributor'}>
+                      Contributor
                     </button>
                   </form>
-                  <div className="mp-group mobile-only">
-                    {nav.map((n) => (
-                      <Link key={n.href} href={n.href}>
-                        {n.icon}
-                        {n.label}
-                      </Link>
-                    ))}
-                    {client ? (
-                      <Link href="/submit">
-                        <IPlus />
-                        Post a project
-                      </Link>
-                    ) : null}
-                  </div>
-                  <div className="mp-group">
-                    <Link href="/dashboard">
-                      <IGrid />
-                      Dashboard
-                    </Link>
-                    <Link href={`/u/${user.handle}`}>
-                      <IUser />
-                      Profile
-                    </Link>
-                    <Link href="/inbox">
-                      <IMessage />
-                      Messages
-                      {unread ? <em>{unread}</em> : null}
-                    </Link>
-                    <Link href="/earnings">
-                      <IWallet />
-                      Payments
-                    </Link>
-                    {!client && connects ? (
-                      <Link href="/dashboard#connects">
-                        <IBolt />
-                        Connects
-                        <em>{connects.left}</em>
-                      </Link>
-                    ) : null}
-                    <Link href="/settings">
-                      <ISettings />
-                      Settings
-                    </Link>
-                  </div>
-                  {admin ? (
-                    <div className="mp-group">
-                      <Link href="/admin">
-                        <IShield />
-                        Admin
-                      </Link>
-                      <Link href="/admin/lab">
-                        <IFlask />
-                        Test lab
-                      </Link>
-                    </div>
-                  ) : null}
-                  <form action={logoutAction} className="mp-group">
-                    <button type="submit">
-                      <ILogout />
-                      Sign out
-                    </button>
+                  <Link href="/dashboard">Dashboard</Link>
+                  <Link href="/submit" className="mobile-only">
+                    Submit a product
+                  </Link>
+                  <Link href="/spin" className="mobile-only">
+                    Spin for a seat
+                  </Link>
+                  <Link href="/tables" className="mobile-only">
+                    Tables
+                  </Link>
+                  <Link href="/pros" className="mobile-only">
+                    Find talent
+                  </Link>
+                  <Link href="/how-it-works" className="mobile-only">
+                    How it works
+                  </Link>
+                  <Link href="/human-jobs" className="mobile-only">
+                    Role market
+                  </Link>
+                  <Link href="/leaderboard" className="mobile-only">
+                    Leaderboard
+                  </Link>
+                  <Link href={`/u/${user.handle}`}>Profile</Link>
+                  <Link href="/earnings">Earnings</Link>
+                  <Link href="/settings">Settings</Link>
+                  <Link href="/pro/setup">Professional profile</Link>
+                  {admin ? <Link href="/admin">Admin</Link> : null}
+                  {admin ? <Link href="/admin/lab">Test lab</Link> : null}
+                  <hr />
+                  <form action={logoutAction}>
+                    <button type="submit">Sign out</button>
                   </form>
                 </div>
               </details>
@@ -233,11 +233,12 @@ export async function Header() {
           ) : (
             <>
               <Link className="btn btn-ghost btn-sm" href="/login">
-                Log in
+                Sign in
               </Link>
-              <Link className="btn btn-ink btn-sm" href="/signup">
+              <Link className="btn btn-ember btn-sm" href="/signup">
                 Sign up
               </Link>
+<<<<<<< HEAD
               <details className="menu mobile-only-flex">
                 <summary aria-label="Menu" className="hicon">
                   <IMenu size={20} />
@@ -253,9 +254,11 @@ export async function Header() {
                   </div>
                 </div>
               </details>
+=======
+>>>>>>> parent of 5981b62 (redesign layout)
             </>
           )}
-        </div>
+        </nav>
       </div>
     </header>
   );

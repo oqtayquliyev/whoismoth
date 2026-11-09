@@ -32,6 +32,9 @@ export default async function ProsPage({ searchParams }: { searchParams: Promise
       <h1 className="h1" style={{ fontSize: 'clamp(1.9rem, 4.6vw, 2.6rem)' }}>
         Find talent
       </h1>
+      <p className="lead" style={{ marginTop: 6 }}>
+        Professionals in every role from the <Link className="link" href="/human-jobs">role market</Link>. Every profile is reviewed by WhoIsMoth and every payment is protected.
+      </p>
 
       <form action="/pros" method="get" className="tl-search" role="search">
         <label className="tl-q">

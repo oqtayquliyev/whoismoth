@@ -12,7 +12,6 @@ import { env } from '@/lib/env.ts';
 import { payoutRoom } from '@/lib/payouts.ts';
 import { trustFor } from '@/lib/trust.ts';
 import { RefundRequestForm } from '@/components/AccountForms.tsx';
-import { AppShell } from '@/components/AppShell.tsx';
 
 export const metadata: Metadata = { title: 'Earnings' };
 export const dynamic = 'force-dynamic';
@@ -26,7 +25,6 @@ export default async function Earnings() {
   const trust = await trustFor(user.id);
   const room = await payoutRoom(user.id);
   return (
-    <AppShell active="payments">
     <div className="wrap section stack" style={{ ['--gap' as string]: '28px' }}>
       <h1 className="h2" id="overview">Payments overview</h1>
       <div className="stats">
@@ -40,7 +38,7 @@ export default async function Earnings() {
         </div>
         <div className="stat">
           <b>{money(b.pendingCents)}</b>
-          <span>Waiting for client approval</span>
+          <span>Waiting for creator approval</span>
         </div>
         <div className="stat">
           <b>{money(b.earnedCents)}</b>
@@ -157,6 +155,5 @@ export default async function Earnings() {
         </section>
       ) : null}
     </div>
-    </AppShell>
   );
 }
