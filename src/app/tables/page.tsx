@@ -12,7 +12,11 @@ import { IntentModal } from '@/components/IntentModal.tsx';
 import { Avatar } from '@/components/ui.tsx';
 import { specializationTitles } from '@/lib/humanJobs.ts';
 
-export const metadata: Metadata = { title: 'Find work' };
+export const metadata: Metadata = {
+  title: 'Find remote freelance work: open projects and seats',
+  description: 'Browse funded remote projects and their open roles. Each seat has its own brief and pay, and the money is held until the work is approved.',
+  alternates: { canonical: '/tables' },
+};
 export const dynamic = 'force-dynamic';
 
 /** Every open project. New accounts land here first; a popup asks whether they publish or work. */

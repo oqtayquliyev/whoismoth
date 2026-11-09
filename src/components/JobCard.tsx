@@ -13,15 +13,25 @@ const k = (cents: number) => {
   return `$${Math.round(d)}`;
 };
 
-export function JobCard({ job, applyHref }: { job: JobView; applyHref?: string }) {
+/** locked: signed-out visitors see the table, seats and roles; the project details are blurred behind a sign-up link. */
+export function JobCard({ job, applyHref, locked = false }: { job: JobView; applyHref?: string; locked?: boolean }) {
   const open = job.roles.filter((r) => r.open).length;
   const hourly = job.roles.some((r) => r.hourly);
   const fixed = job.roles.some((r) => !r.hourly);
   const pricing = hourly && fixed ? 'Fixed + hourly' : hourly ? 'Hourly' : 'Fixed-price';
   const c = job.client;
   return (
-    <article className="jc">
+    <article className={`jc${locked ? ' jc-locked' : ''}`}>
       <div className="jc-main">
+        <div className="jc-head">
+        {locked ? (
+          <Link className="jc-lock" href="/signup?as=pro">
+            <b>Sign up free to see this project</b>
+            <span>Title, brief and client details are for professionals. 60 free Connects every month.</span>
+            <i>Join as a professional →</i>
+          </Link>
+        ) : null}
+        <div className="jc-blur" aria-hidden={locked || undefined}>
         <p className="jc-meta">
           {job.example ? <span className="jc-ex">Example</span> : null}
           Posted {job.posted}
@@ -29,7 +39,7 @@ export function JobCard({ job, applyHref }: { job: JobView; applyHref?: string }
           <span className="jc-cat">{job.category}</span>
         </p>
         <h3 className="jc-title">
-          <Link href={job.href}>{job.title}</Link>
+          {locked ? <span>Remote project with {job.roles.length} open roles on WhoIsMoth</span> : <Link href={job.href}>{job.title}</Link>}
         </h3>
         <p className="jc-facts">
           <span>{pricing}</span>
@@ -37,7 +47,9 @@ export function JobCard({ job, applyHref }: { job: JobView; applyHref?: string }
           <span>{job.sequential ? 'In order' : 'Flexible order'}</span>
           {job.duration ? <span>{job.duration}</span> : null}
         </p>
-        <p className="jc-desc">{job.description}</p>
+        <p className="jc-desc">{locked ? 'The brief, deliverables and the client’s main question are shown to signed-in professionals. Create a free account to read the full project and apply for a seat.' : job.description}</p>
+        </div>
+        </div>
         <ul className="jc-roles" aria-label="Roles">
           {job.roles.map((r, i) => (
             <li key={i} className={r.open ? 'open' : r.working ? 'working' : 'filled'}>
@@ -58,7 +70,7 @@ export function JobCard({ job, applyHref }: { job: JobView; applyHref?: string }
             ))}
           </ul>
         ) : null}
-        <p className="jc-client">
+        <p className={`jc-client${locked ? ' jc-blur' : ''}`} aria-hidden={locked || undefined}>
           {c.paymentVerified ? (
             <span>
               <IVerified size={15} /> Payment verified
@@ -93,7 +105,11 @@ export function JobCard({ job, applyHref }: { job: JobView; applyHref?: string }
             <b>{open}</b> of {job.roles.length} roles open
           </span>
         </div>
-        {open && !applyHref && !job.example ? (
+        {locked ? (
+          <Link className="btn btn-ink btn-sm jc-apply" href="/signup?as=pro">
+            Sign up to apply
+          </Link>
+        ) : open && !applyHref && !job.example ? (
           <a className="btn btn-ink btn-sm jc-apply" href={`${job.href}/apply`} target="_blank" rel="noopener">
             Apply
           </a>

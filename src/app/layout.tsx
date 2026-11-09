@@ -7,6 +7,7 @@ import { LabBanner } from '@/components/LabBanner.tsx';
 import { Analytics } from '@vercel/analytics/next';
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.APP_URL || 'http://localhost:3000'),
   title: { default: 'WhoIsMoth · Build a team around your project', template: '%s · WhoIsMoth' },
   description: 'Publish a project, add the roles it needs, give each role its own brief and budget, and pay each professional when their work is approved.',
 };

@@ -8,7 +8,7 @@ import { DEMO_PROJECTS } from '@/lib/demoProjects.ts';
 import { JobCard } from './JobCard.tsx';
 import { ISearch } from './Icons.tsx';
 
-export async function TableBrowser({ sp, basePath, myRoles = [] }: { sp: Record<string, string | undefined>; basePath: '/' | '/tables'; userId?: string | null; myRoles?: RoleKey[]; heading?: string }) {
+export async function TableBrowser({ sp, basePath, myRoles = [], userId }: { sp: Record<string, string | undefined>; basePath: '/' | '/tables'; userId?: string | null; myRoles?: RoleKey[]; heading?: string }) {
   const sort = sp.sort === 'new' ? 'new' : 'top';
   const category = CATEGORIES.includes(sp.cat as never) ? sp.cat : undefined;
   const q = sp.q?.trim().slice(0, 60) || undefined;
@@ -68,7 +68,7 @@ export async function TableBrowser({ sp, basePath, myRoles = [] }: { sp: Record<
       {tables.length ? (
         <div className="jc-list">
           {tables.map((t) => (
-            <JobCard key={t.product.id} job={jobFromTable(t, facts.get(t.product.owner_id))} />
+            <JobCard key={t.product.id} job={jobFromTable(t, facts.get(t.product.owner_id))} locked={userId === null} />
           ))}
         </div>
       ) : !anyTables ? (

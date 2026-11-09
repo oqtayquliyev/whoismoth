@@ -9,8 +9,9 @@ import { Spark } from '@/components/Spark.tsx';
 import { IArrowUpRight, ISearch, IUsers } from '@/components/Icons.tsx';
 
 export const metadata: Metadata = {
-  title: 'Role market',
-  description: 'Remote-friendly roles by industry, their demand outlook, and the projects and professionals on WhoIsMoth for each.',
+  title: 'Most in-demand remote jobs 2026–2027 · Role market',
+  description: 'The remote roles growing fastest in 2026 and 2027, by industry: demand outlook to 2030, open projects and professionals for each role.',
+  alternates: { canonical: '/human-jobs' },
 };
 export const dynamic = 'force-dynamic';
 

@@ -7,7 +7,11 @@ import { money } from '@/lib/roles.ts';
 import { Avatar } from '@/components/ui.tsx';
 import { TrustStrip } from '@/components/TrustStrip.tsx';
 
-export const metadata: Metadata = { title: 'Find talent' };
+export const metadata: Metadata = {
+  title: 'Find freelance talent: remote professionals by role',
+  description: 'Browse reviewed remote professionals by role, with their approved work, earnings and Job Success. Hire them for a seat on your project.',
+  alternates: { canonical: '/pros' },
+};
 export const dynamic = 'force-dynamic';
 
 const SORTS: [ProSort, string][] = [
