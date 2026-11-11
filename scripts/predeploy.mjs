@@ -14,4 +14,10 @@ if (process.env.SKIP_MIGRATE === '1' || process.env.SKIP_MIGRATE === 'true') {
     console.error('predeploy: migrations failed, so the build is stopped instead of shipping code the database cannot run.');
     process.exit(r.status ?? 1);
   }
+  // Seed the Human Advantage data now, so the first visitor does not wait for it.
+  const seed = spawnSync(process.execPath, ['--experimental-strip-types', '--disable-warning=ExperimentalWarning', 'scripts/seed-human.ts'], { stdio: 'inherit', env: process.env });
+  if (seed.status !== 0) {
+    console.error('predeploy: seeding the Human Advantage data failed, so the build is stopped.');
+    process.exit(seed.status ?? 1);
+  }
 }

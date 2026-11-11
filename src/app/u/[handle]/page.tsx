@@ -21,7 +21,7 @@ import { shortName } from '@/lib/pros.ts';
 import { money } from '@/lib/roles.ts';
 import type { Profile } from '@/lib/users.ts';
 import { SkillChips, SkillExpand } from '@/components/human/SkillChips.tsx';
-import { capLabel, hxIndex, roleOwnsSync, skillChipsFor } from '@/lib/human/store.ts';
+import { capLabel, roleOwnsSync, skillChipsFor } from '@/lib/human/store.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +34,6 @@ const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { maximumFracti
 
 export default async function ProfilePage({ params, searchParams }: { params: Promise<{ handle: string }>; searchParams: Promise<{ tab?: string }> }) {
   const p = await getProfileByHandle((await params).handle);
-  await hxIndex();
   const tabParam = (await searchParams).tab;
   const tab = (['work', 'reviews', 'services', 'about'] as const).find((t) => t === tabParam) ?? 'work';
   if (!p || p.is_test) notFound();

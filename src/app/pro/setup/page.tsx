@@ -17,7 +17,7 @@ import { ProSetupForm } from '@/components/ProSetupForm.tsx';
 const flag = (code: string) => (/^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : '');
 import { LinkedInIcon } from '@/components/ProBits.tsx';
 import { HumanSkillPicker } from '@/components/human/HumanSkillPicker.tsx';
-import { capLabel, hxIndex, suggestForSpecs } from '@/lib/human/store.ts';
+import { capLabel, hxIndex, suggestForSpecs, within } from '@/lib/human/store.ts';
 
 export const metadata: Metadata = { title: 'Your professional profile', robots: { index: false } };
 export const dynamic = 'force-dynamic';
@@ -29,7 +29,7 @@ export default async function ProSetup({ searchParams }: { searchParams: Promise
   const p = (await getProfile(user.id))!;
   const gaps = proGaps(p);
   const langs = p.languages ? p.languages.split(',') : ['English'];
-  await hxIndex();
+  await within(hxIndex(), 4000);
   const myTitles = p.specializations.length ? p.specializations : p.skills.map((r) => ROLES[r].name);
   const seen = new Set<string>();
   const roleTitles = [...ROLE_KEYS.map((k) => ROLES[k].name), ...specializationTitles().map((x) => x.title)]

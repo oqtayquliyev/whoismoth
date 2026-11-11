@@ -18,7 +18,8 @@ export const SEED_VERSION = `2026-11-11.2:${CAPABILITY_SEED.length}:${RESEARCH.l
 // ---------- seeding ----------
 
 async function insertMany(db: Db, table: string, cols: string[], rows: unknown[][], tail: string) {
-  const size = Math.max(1, Math.floor(800 / cols.length));
+  // SQLite allows 999 parameters per statement on older builds; Postgres allows 65,535. Fewer round trips matter on a remote database.
+  const size = Math.max(1, Math.floor((db.kind === 'postgres' ? 20000 : 800) / cols.length));
   for (let i = 0; i < rows.length; i += size) {
     const chunk = rows.slice(i, i + size);
     const ph = chunk.map(() => `(${cols.map(() => '?').join(', ')})`).join(', ');
@@ -110,7 +111,13 @@ export function ensureHuman(): Promise<void> {
       const db = await getDb();
       const v = await db.get<{ value: string }>("SELECT value FROM hx_meta WHERE key = 'seed'");
       if (v?.value === SEED_VERSION) return;
-      await db.tx((t) => seed(t));
+      await db.tx(async (t) => {
+        // Only one instance seeds at a time; the others wait, then see the new version and skip.
+        if (t.kind === 'postgres') await t.run('SELECT pg_advisory_xact_lock(4207311)');
+        const again = await t.get<{ value: string }>("SELECT value FROM hx_meta WHERE key = 'seed'");
+        if (again?.value === SEED_VERSION) return;
+        await seed(t);
+      });
     })();
     g.__hxReady.catch(() => {
       g.__hxReady = undefined;
@@ -742,8 +749,15 @@ export async function suggestSkills(title: string): Promise<{ auto: string[]; su
 
 /** Keep only published capability ids. */
 export async function validSkills(raw: unknown, max = MAX_SEAT_SKILLS): Promise<string[]> {
-  const idx = await hxIndex();
-  return cleanSkillIds(raw, max).filter((id) => idx.caps.get(id)?.status === 'published');
+  const ids = cleanSkillIds(raw, max);
+  const idx = await within(hxIndex(), 4000);
+  // Database not ready or slow: validate against the built-in taxonomy instead of making the person wait.
+  return idx ? ids.filter((id) => idx.caps.get(id)?.status === 'published') : ids.filter((id) => CAP_SEED_BY_ID.has(id));
+}
+
+/** Resolve within `ms`, or give null (and keep the work running in the background). Errors also give null. */
+export function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([p.catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
 }
 
 /** Human skills for a role title without touching the database (seed + lens defaults). Used for demo cards. */
@@ -868,6 +882,7 @@ export function roleOwnsSync(title: string): string {
 
 /** Suggested human skills for a professional, from the roles they work as. */
 export async function suggestForSpecs(specs: string[], have: string[] = [], limit = 10): Promise<{ id: string; name: string }[]> {
+  if (!(await within(hxIndex(), 4000))) return [];
   const out: string[] = [];
   for (const t of specs.slice(0, 6)) {
     const s = await suggestSkills(t);
