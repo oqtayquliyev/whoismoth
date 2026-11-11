@@ -118,7 +118,9 @@ export function toPg(sql: string): string {
 // behind when Vercel paused a function mid-query, or a query waiting on a lock) makes every later request on that
 // instance wait until Vercel kills it with a 504. On timeout we cancel the query; if it still hasn't settled shortly
 // after, the connection is dead, so the whole pool is closed and the next request opens fresh connections.
-//   WM_DB_TIMEOUT_MS  per-query limit in ms (default 8000; 0 disables, which the build scripts use)
+//   WM_DB_TIMEOUT_MS  per-query limit in ms (default 4000; 0 disables, which the build scripts use)
+// A read (SELECT) outside a transaction that hits a dead connection is retried once on a fresh pool, so the person
+// never sees it. Writes are never retried automatically.
 export class DbTimeoutError extends Error {
   constructor(ms: number, text: string) {
     super(`Database query took longer than ${ms} ms: ${text.replace(/\s+/g, ' ').slice(0, 80)}`);
@@ -127,8 +129,8 @@ export class DbTimeoutError extends Error {
 }
 
 function limitMs(): number {
-  const v = Number(process.env.WM_DB_TIMEOUT_MS ?? 8000);
-  return Number.isFinite(v) && v >= 0 ? v : 8000;
+  const v = Number(process.env.WM_DB_TIMEOUT_MS ?? 4000);
+  return Number.isFinite(v) && v >= 0 ? v : 4000;
 }
 
 function resetPool(root: Sql, why: string) {
@@ -154,10 +156,8 @@ function guard<T>(q: Promise<T> & { cancel?: () => void }, ms: number, text: str
       } catch {
         /* ignore */
       }
-      // A healthy connection answers the cancel at once; a dead one never does.
-      setTimeout(() => {
-        if (!settled) resetPool(root, `query did not respond to cancel: ${text.slice(0, 60)}`);
-      }, 1500);
+      // A query this slow almost always sits on a dead socket (a paused function's). Start over with fresh connections.
+      if (!settled) resetPool(root, `query timed out after ${ms} ms: ${text.replace(/\s+/g, ' ').slice(0, 60)}`);
       reject(new DbTimeoutError(ms, text));
     }, ms);
   });
@@ -165,17 +165,37 @@ function guard<T>(q: Promise<T> & { cancel?: () => void }, ms: number, text: str
   return Promise.race([done, timeout]);
 }
 
+const CONN_ERRORS = new Set(['CONNECTION_ENDED', 'CONNECTION_CLOSED', 'CONNECTION_DESTROYED', 'CONNECT_TIMEOUT', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT', '57P01', '08006', '08003']);
+const isRead = (text: string) => /^\s*(select|with)\b/i.test(text) && !/\b(insert|update|delete|for\s+update)\b/i.test(text);
+const retryable = (err: unknown) =>
+  err instanceof DbTimeoutError || CONN_ERRORS.has(String((err as { code?: unknown })?.code ?? '')) || /write after end|connection.*(closed|ended|terminated)/i.test(String((err as Error)?.message ?? ''));
+
+type Rows = import('postgres').RowList<Record<string, unknown>[]>;
+
 function pgAdapter(sql: Sql | TxSql, root: Sql): Db {
+  const inTx = sql !== root;
   // No parameters → simple protocol, which also allows multi-statement migrations.
-  const exec = (text: string, params: unknown[]) =>
+  const once = (text: string, params: unknown[]) =>
     guard(
       (params.length ? sql.unsafe(toPg(text), params.map((p) => (p === undefined ? null : p)) as never[]) : sql.unsafe(text)) as never,
       limitMs(),
       text,
       root,
-    ) as Promise<import('postgres').RowList<Record<string, unknown>[]>>;
-  return {
+    ) as Promise<Rows>;
+  const exec = async (text: string, params: unknown[]): Promise<Rows> => {
+    try {
+      return await once(text, params);
+    } catch (err) {
+      if (inTx || !limitMs() || !isRead(text) || !retryable(err)) throw err;
+      resetPool(root, `retrying a read on fresh connections (${(err as Error).message.slice(0, 80)})`);
+      const fresh = (await getDb()) as Db & { __once?: (t: string, p: unknown[]) => Promise<Rows> };
+      if (!fresh.__once) throw err;
+      return fresh.__once(text, params);
+    }
+  };
+  const db: Db & { __once: typeof once } = {
     kind: 'postgres',
+    __once: once,
     async all<T>(text: string, params: unknown[] = []) {
       return (await exec(text, params)) as unknown as T[];
     },
@@ -194,7 +214,7 @@ function pgAdapter(sql: Sql | TxSql, root: Sql): Db {
       // A transaction left open holds its locks and blocks every page touching those tables. If one runs far too
       // long, close the pool: the server then rolls the transaction back and releases the locks.
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const limit = ms * 3;
+      const limit = ms * 5;
       return Promise.race([
         p.finally(() => timer && clearTimeout(timer)),
         new Promise<never>((_, reject) => {
@@ -206,6 +226,7 @@ function pgAdapter(sql: Sql | TxSql, root: Sql): Db {
       ]);
     },
   };
+  return db;
 }
 
 async function openPostgres(url: string): Promise<Db> {
@@ -214,7 +235,7 @@ async function openPostgres(url: string): Promise<Db> {
   const options: Record<string, unknown> = {
     ssl: local ? false : 'require',
     prepare: false, // required by Supabase's transaction pooler (port 6543)
-    max: 3,
+    max: 5,
     idle_timeout: 10, // drop idle sockets quickly: a paused function's sockets are often dead when it wakes up
     max_lifetime: 60 * 5,
     connect_timeout: 5,

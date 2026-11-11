@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { unstable_rethrow } from 'next/navigation';
 import { currentUser, isAdmin } from '@/lib/session.ts';
 import { unreadCount } from '@/lib/notify.ts';
 import { logoutAction } from '@/app/actions/auth.ts';
@@ -14,11 +15,21 @@ import { IArrowUpRight, IBell, IBolt, IBriefcase, IChevronDown, IChevronRight, I
 // Header and account menu. Navigation follows the mode the person is using:
 // Client → find talent, my projects, post a project. Professional → find work, my seats, connects.
 export async function Header() {
-  const user = await currentUser();
+  // The header is on every page, so a slow or failed lookup here must never take the page down with it:
+  // each one falls back (signed-out look, no badge) and the page itself still loads.
+  const soft = <T,>(p: Promise<T>, fallback: T): Promise<T> =>
+    p.catch((err) => {
+      unstable_rethrow(err); // Next.js's own signals (dynamic rendering, redirects) must pass through
+      console.error('[header] lookup failed:', err instanceof Error ? err.message : err);
+      return fallback;
+    });
+  const user = await soft(currentUser(), null);
   const mode = await getMode();
   const client = mode === 'creator';
-  const side = await registeredSide();
-  const [unread, admin, connects] = user ? await Promise.all([unreadCount(user.id), isAdmin(user), connectsFor(user.id)]) : [0, false, null];
+  const side = await registeredSide(); // already falls back on its own
+  const [unread, admin, connects] = user
+    ? await Promise.all([soft(unreadCount(user.id), 0), isAdmin(user), soft<Awaited<ReturnType<typeof connectsFor>> | null>(connectsFor(user.id), null)])
+    : [0, false, null];
 
   type Item = { href: string; label: string; icon: React.ReactNode; hint?: string; section?: string };
   type Group = { label: string; href?: string; items?: Item[] };
