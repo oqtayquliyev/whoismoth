@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getDb, nowIso } from '../src/lib/db.ts';
 
+process.env.WM_DB_TIMEOUT_MS = '0'; // long-running script: no per-query limit
 const db = await getDb();
 if (db.kind === 'sqlite') {
   console.log('Local SQLite database is migrated automatically.');
@@ -27,6 +28,9 @@ if (db.kind === 'sqlite') {
     if (applied.has(file)) continue;
     const sql = fs.readFileSync(path.join(dir, file), 'utf8');
     await db.tx(async (t) => {
+      // Fail fast instead of queueing behind a busy table: a waiting ALTER TABLE blocks every request on that table.
+      await t.run("SET LOCAL lock_timeout = '10s'");
+      await t.run("SET LOCAL statement_timeout = '300s'");
       await t.run(sql);
       await t.run('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?) ON CONFLICT (name) DO NOTHING', [file, nowIso()]);
     });

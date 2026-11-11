@@ -7,6 +7,7 @@ if (!mirrorConfigured()) {
   console.error('Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY first.');
   process.exit(1);
 }
+process.env.WM_DB_TIMEOUT_MS = '0'; // long-running script: no per-query limit
 const db = await getDb();
 const users = await db.all<{ id: string; email: string; name: string; email_verified_at: string | null }>('SELECT id, email, name, email_verified_at FROM users ORDER BY created_at');
 const tally: Record<string, number> = {};

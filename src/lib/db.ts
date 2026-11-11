@@ -104,6 +104,8 @@ export function migrateSqlite(raw: DatabaseSync, dir = path.join(process.cwd(), 
 
 // ---------- Postgres (Supabase) ----------
 
+const g = globalThis as unknown as { __wmDb?: Promise<Db>; __wmDbRoot?: import('postgres').Sql };
+
 type Sql = import('postgres').Sql;
 type TxSql = import('postgres').TransactionSql;
 
@@ -112,10 +114,66 @@ export function toPg(sql: string): string {
   return sql.replace(/\?/g, () => `$${++i}`);
 }
 
+// Every Postgres query has a hard time limit. Without one, a single dead connection (for example a socket left
+// behind when Vercel paused a function mid-query, or a query waiting on a lock) makes every later request on that
+// instance wait until Vercel kills it with a 504. On timeout we cancel the query; if it still hasn't settled shortly
+// after, the connection is dead, so the whole pool is closed and the next request opens fresh connections.
+//   WM_DB_TIMEOUT_MS  per-query limit in ms (default 8000; 0 disables, which the build scripts use)
+export class DbTimeoutError extends Error {
+  constructor(ms: number, text: string) {
+    super(`Database query took longer than ${ms} ms: ${text.replace(/\s+/g, ' ').slice(0, 80)}`);
+    this.name = 'DbTimeoutError';
+  }
+}
+
+function limitMs(): number {
+  const v = Number(process.env.WM_DB_TIMEOUT_MS ?? 8000);
+  return Number.isFinite(v) && v >= 0 ? v : 8000;
+}
+
+function resetPool(root: Sql, why: string) {
+  if (g.__wmDbRoot !== root) return; // already replaced
+  console.error(`[db] closing the connection pool and reconnecting: ${why}`);
+  g.__wmDb = undefined;
+  g.__wmDbRoot = undefined;
+  root.end({ timeout: 0 }).catch(() => undefined);
+}
+
+function guard<T>(q: Promise<T> & { cancel?: () => void }, ms: number, text: string, root: Sql): Promise<T> {
+  if (!ms) return q;
+  let settled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const done = q.finally(() => {
+    settled = true;
+    if (timer) clearTimeout(timer);
+  });
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      try {
+        q.cancel?.();
+      } catch {
+        /* ignore */
+      }
+      // A healthy connection answers the cancel at once; a dead one never does.
+      setTimeout(() => {
+        if (!settled) resetPool(root, `query did not respond to cancel: ${text.slice(0, 60)}`);
+      }, 1500);
+      reject(new DbTimeoutError(ms, text));
+    }, ms);
+  });
+  done.catch(() => undefined);
+  return Promise.race([done, timeout]);
+}
+
 function pgAdapter(sql: Sql | TxSql, root: Sql): Db {
   // No parameters → simple protocol, which also allows multi-statement migrations.
   const exec = (text: string, params: unknown[]) =>
-    params.length ? sql.unsafe(toPg(text), params.map((p) => (p === undefined ? null : p)) as never[]) : sql.unsafe(text);
+    guard(
+      (params.length ? sql.unsafe(toPg(text), params.map((p) => (p === undefined ? null : p)) as never[]) : sql.unsafe(text)) as never,
+      limitMs(),
+      text,
+      root,
+    ) as Promise<import('postgres').RowList<Record<string, unknown>[]>>;
   return {
     kind: 'postgres',
     async all<T>(text: string, params: unknown[] = []) {
@@ -130,7 +188,22 @@ function pgAdapter(sql: Sql | TxSql, root: Sql): Db {
       return res.count;
     },
     async tx<T>(fn: (d: Db) => Promise<T>): Promise<T> {
-      return (await root.begin((t) => fn(pgAdapter(t, root)))) as T;
+      const ms = limitMs();
+      const p = root.begin((t) => fn(pgAdapter(t, root))) as Promise<T>;
+      if (!ms) return p;
+      // A transaction left open holds its locks and blocks every page touching those tables. If one runs far too
+      // long, close the pool: the server then rolls the transaction back and releases the locks.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const limit = ms * 3;
+      return Promise.race([
+        p.finally(() => timer && clearTimeout(timer)),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            resetPool(root, `transaction ran longer than ${limit} ms`);
+            reject(new DbTimeoutError(limit, 'transaction'));
+          }, limit);
+        }),
+      ]);
     },
   };
 }
@@ -142,20 +215,21 @@ async function openPostgres(url: string): Promise<Db> {
     ssl: local ? false : 'require',
     prepare: false, // required by Supabase's transaction pooler (port 6543)
     max: 3,
-    idle_timeout: 20,
-    connect_timeout: 10,
+    idle_timeout: 10, // drop idle sockets quickly: a paused function's sockets are often dead when it wakes up
+    max_lifetime: 60 * 5,
+    connect_timeout: 5,
     // Counts and sums come back as int8/numeric; parse them as JS numbers.
     types: {
       bigint: { to: 20, from: [20, 1700], serialize: (x: number) => String(x), parse: (x: string) => Number(x) },
     },
   };
   const sql = postgres(url, options as never) as unknown as Sql;
+  g.__wmDbRoot = sql;
   return pgAdapter(sql, sql);
 }
 
 // ---------- Singleton ----------
 
-const g = globalThis as unknown as { __wmDb?: Promise<Db> };
 
 export function getDb(): Promise<Db> {
   if (!g.__wmDb) {

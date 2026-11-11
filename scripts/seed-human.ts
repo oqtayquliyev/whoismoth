@@ -7,6 +7,7 @@ import { getDb } from '../src/lib/db.ts';
 import { seedHuman, SEED_VERSION } from '../src/lib/human/store.ts';
 
 const t = Date.now();
+process.env.WM_DB_TIMEOUT_MS = '0'; // long-running script: no per-query limit
 const db = await getDb();
 if (db.kind === 'postgres') {
   const stuck = await db.all<{ pid: number; ok: boolean }>(
