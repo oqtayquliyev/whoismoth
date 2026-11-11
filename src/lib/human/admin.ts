@@ -4,7 +4,7 @@ import { getDb, nowIso } from '../db.ts';
 import { audit } from '../audit.ts';
 import { slugify } from './capabilitySeed.ts';
 import { FAMILY_BY_ID, IMPORTANCE, type Importance } from './families.ts';
-import { ensureHuman, invalidateHuman, recomputeRoleAttrs } from './store.ts';
+import { ensureHuman, invalidateHuman, recomputeRoleAttrs, seedHuman } from './store.ts';
 
 type Ok = { ok: true; id?: string } | { ok: false; error: string };
 const BASES = ['assist', 'simulate', 'relation', 'presence', 'authority', 'accountable', 'context'];
@@ -176,7 +176,7 @@ export async function reseed(adminId: string): Promise<Ok> {
   const db = await getDb();
   await db.run("DELETE FROM hx_meta WHERE key = 'seed'");
   invalidateHuman(true);
-  await ensureHuman();
+  await seedHuman();
   await audit('human.reseeded', adminId, {}, db);
   return { ok: true };
 }

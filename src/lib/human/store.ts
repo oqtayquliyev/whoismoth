@@ -104,20 +104,34 @@ async function seed(db: Db) {
 
 const g = globalThis as unknown as { __hxReady?: Promise<void>; __hxIndex?: { at: number; data: Promise<HxIndex> } };
 
-/** Make sure the Human Advantage tables are seeded for this build. Cheap after the first call. */
+/** Seed now (used by scripts/seed-human.ts at deploy, by local SQLite, and by tests). Never waits forever on a lock. */
+export async function seedHuman(): Promise<'seeded' | 'current'> {
+  const db = await getDb();
+  const v = await db.get<{ value: string }>("SELECT value FROM hx_meta WHERE key = 'seed'");
+  if (v?.value === SEED_VERSION) return 'current';
+  return db.tx(async (t) => {
+    if (t.kind === 'postgres') {
+      // Give up instead of hanging if another session holds the tables; only one seeder runs at a time.
+      await t.run("SET LOCAL lock_timeout = '15s'");
+      await t.run("SET LOCAL statement_timeout = '120s'");
+      await t.run('SELECT pg_advisory_xact_lock(4207311)');
+    }
+    const again = await t.get<{ value: string }>("SELECT value FROM hx_meta WHERE key = 'seed'");
+    if (again?.value === SEED_VERSION) return 'current' as const;
+    await seed(t);
+    return 'seeded' as const;
+  });
+}
+
+/** Requests never fill the database on Postgres (that happens at deploy, scripts/seed-human.ts): a page must not wait
+ *  on, or lock, thousands of rows. With an older seed version they serve the data that is there. Local SQLite and tests
+ *  seed on first use. Set HX_SEED_ON_REQUEST=1 to allow it on Postgres. */
 export function ensureHuman(): Promise<void> {
   if (!g.__hxReady) {
     g.__hxReady = (async () => {
       const db = await getDb();
-      const v = await db.get<{ value: string }>("SELECT value FROM hx_meta WHERE key = 'seed'");
-      if (v?.value === SEED_VERSION) return;
-      await db.tx(async (t) => {
-        // Only one instance seeds at a time; the others wait, then see the new version and skip.
-        if (t.kind === 'postgres') await t.run('SELECT pg_advisory_xact_lock(4207311)');
-        const again = await t.get<{ value: string }>("SELECT value FROM hx_meta WHERE key = 'seed'");
-        if (again?.value === SEED_VERSION) return;
-        await seed(t);
-      });
+      if (db.kind === 'postgres' && process.env.HX_SEED_ON_REQUEST !== '1') return;
+      await seedHuman();
     })();
     g.__hxReady.catch(() => {
       g.__hxReady = undefined;
@@ -194,6 +208,7 @@ let lastIndex: HxIndex | null = null;
 
 export function invalidateHuman(reseed = false) {
   g.__hxIndex = undefined;
+  memo.clear();
   if (reseed) g.__hxReady = undefined;
 }
 
@@ -889,4 +904,15 @@ export async function suggestForSpecs(specs: string[], have: string[] = [], limi
     for (const id of [...s.auto, ...s.suggested.slice(0, 3)]) if (!out.includes(id) && !have.includes(id)) out.push(id);
   }
   return out.slice(0, limit).map((id) => ({ id, name: capLabel(id) }));
+}
+
+/** Small per-process cache for results that only change when the data changes (cleared by admin edits). */
+const memo = new Map<string, { at: number; v: Promise<unknown> }>();
+export function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<T> {
+  const hit = memo.get(key);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.v as Promise<T>;
+  const v = fn();
+  memo.set(key, { at: Date.now(), v });
+  v.catch(() => memo.delete(key));
+  return v;
 }

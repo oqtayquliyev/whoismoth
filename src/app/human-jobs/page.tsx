@@ -12,7 +12,7 @@ import { HxIcon } from '@/components/human/HxIcon.tsx';
 import { CapTag } from '@/components/human/CapTag.tsx';
 import { SkillChips } from '@/components/human/SkillChips.tsx';
 import { IndustryCard } from '@/components/human/IndustryCard.tsx';
-import { capsForRoles, hxIndex, industryCaps, listFutures, matchRoles, roleBrief, roleCaps, similarRoles } from '@/lib/human/store.ts';
+import { cached, capsForRoles, hxIndex, industryCaps, listFutures, matchRoles, roleBrief, roleCaps, similarRoles } from '@/lib/human/store.ts';
 import { COMBOS } from '@/lib/human/discover.ts';
 import { CLASS_LABEL, OUTLOOK_LABEL } from '@/lib/human/mapping.ts';
 import { IMPORTANCE, type Importance } from '@/lib/human/families.ts';
@@ -56,7 +56,7 @@ async function Overview({ live }: { live: Live }) {
   const [idx, futures] = await Promise.all([hxIndex(), listFutures()]);
   const inds = industries(live);
   const roleCount = new Set(MARKET.filter((r) => r.type !== 'Reclassified').map((r) => r.title)).size;
-  const combos = await Promise.all(COMBOS.map(async (c) => ({ ...c, m: await matchRoles({ caps: [...c.caps], limit: 3 }) })));
+  const combos = await cached('overview-combos', 10 * 60_000, () => Promise.all(COMBOS.map(async (c) => ({ ...c, m: await matchRoles({ caps: [...c.caps], limit: 3 }) }))));
   const topInd = [...inds].sort((a, b) => change(b.series) - change(a.series)).slice(0, 6);
   return (
     <>
