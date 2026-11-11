@@ -48,3 +48,29 @@ export async function markAllRead(userId: string): Promise<void> {
   const db = await getDb();
   await db.run('UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL', [nowIso(), userId]);
 }
+
+/**
+ * Tells every admin (the accounts whose email is in ADMIN_EMAILS) about something that happened: a new sign-up, a new
+ * project. In-app always; by email too when the admin has email notifications on. Best effort, never throws, and uses
+ * its own connection so it can't break (or be rolled back with) the action that triggered it.
+ */
+export async function notifyAdmins(text: string, href: string, subject?: string): Promise<void> {
+  try {
+    const { env } = await import('./env.ts');
+    const emails = env().adminEmails;
+    if (!emails.length) return;
+    const db = await getDb();
+    const admins = await db.all<{ id: string }>(
+      `SELECT id FROM users WHERE LOWER(email) IN (${emails.map(() => '?').join(', ')}) AND deleted_at IS NULL`,
+      emails,
+    );
+    for (const a of admins) await notify(a.id, text, href, db, subject ? { email: subject } : {});
+  } catch (err) {
+    console.error('[notify] admin alert failed:', err instanceof Error ? err.message : err);
+  }
+}
+
+/** Waits for a best-effort side task, but never longer than `ms`. */
+export function capped(p: Promise<unknown>, ms = 3000): Promise<void> {
+  return Promise.race([p.then(() => undefined, () => undefined), new Promise<void>((r) => setTimeout(r, ms))]);
+}

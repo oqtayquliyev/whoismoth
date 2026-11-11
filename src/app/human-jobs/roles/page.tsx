@@ -32,7 +32,7 @@ export default async function RolesPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const f = parseRoleFilters(sp);
   const data = await budget('role market', Promise.all([hxIndex(), industryList(), searchRoles({ ...f, size: 20 }), marketFacets(f), currentUser()]), 9000);
-  if (!data) return <HxSlow active="roles" href="/human-jobs/roles" />;
+  if (!data) return <HxSlow active="roles" href="/human-jobs/roles" rail />;
   const [idx, inds, res, facets, user] = data;
   const saved = user ? ((await budget('saved filters', getProfile(user.id), 3000))?.filters ?? null) || null : null;
   const capNames = Object.fromEntries((f.caps ?? []).map((c) => [c, idx.caps.get(c)?.name ?? c]));

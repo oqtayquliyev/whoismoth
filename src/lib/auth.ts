@@ -99,6 +99,9 @@ async function insertUser(db: Db, u: { email: string; name: string; passwordHash
     [id, u.email, u.verified ? nowIso(now) : null, u.passwordHash, u.name, handle, nowIso(now)],
   );
   await mirrorUser({ id, email: u.email, name: u.name, verified: u.verified });
+  // Admin alert after the sign-up itself; capped so a slow email can't hold up the person signing up.
+  const { notifyAdmins, capped } = await import('./notify.ts');
+  await capped(notifyAdmins(`New user: ${u.name || handle} (@${handle}, ${u.email}) signed up${u.passwordHash ? ' with email' : ' with Google'}.`, `/admin/users/${id}`, 'new user signed up'));
   return id;
 }
 

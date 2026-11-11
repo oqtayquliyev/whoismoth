@@ -26,8 +26,11 @@ export async function adminStats() {
 export async function adminUsers(q = '') {
   const db = await getDb();
   const like = `%${q.toLowerCase().replace(/[%_]/g, '')}%`;
-  return db.all<{ id: string; email: string; name: string; handle: string; email_verified_at: string | null; banned_at: string | null; created_at: string; has_google: number; has_password: number; email_flag: string | null; identity_verified_at: string | null; creator_warned_at: string | null; totp_enabled_at: string | null; linked: number }>(
+  return db.all<{ id: string; email: string; name: string; handle: string; email_verified_at: string | null; banned_at: string | null; created_at: string; has_google: number; has_password: number; email_flag: string | null; identity_verified_at: string | null; creator_warned_at: string | null; totp_enabled_at: string | null; linked: number; account_type: string | null; country: string | null; headline: string | null; projects: number; last_seen: string | null }>(
     `SELECT u.id, u.email, u.name, u.handle, u.email_verified_at, u.banned_at, u.created_at, u.email_flag, u.identity_verified_at, u.creator_warned_at, u.totp_enabled_at,
+       u.account_type, u.country, u.headline,
+       (SELECT COUNT(*) FROM products p WHERE p.owner_id = u.id) AS projects,
+       (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen,
        (SELECT COUNT(*) FROM account_links l WHERE l.user_a = u.id OR l.user_b = u.id) AS linked,
        CASE WHEN EXISTS (SELECT 1 FROM auth_accounts a WHERE a.user_id = u.id AND a.provider = 'google') THEN 1 ELSE 0 END AS has_google,
        CASE WHEN u.password_hash IS NULL THEN 0 ELSE 1 END AS has_password
@@ -151,4 +154,133 @@ export async function confirmSaleManually(adminId: string, ref: string, saleId: 
   const outcome = await fulfilOrder(ref, v.sale);
   await audit('payment.manual_confirm', adminId, { ref, outcome });
   return { ok: outcome === 'funded' || outcome === 'already_funded', message: outcome.replace(/_/g, ' ') };
+}
+
+// ---------- one user, everything an admin may need ----------
+// Secrets are never selected: password hash, TOTP secret, payout details and the encrypted tax ID stay out of
+// this read model (only their presence or last four digits are shown).
+const USER_SAFE_COLS = [
+  'id', 'email', 'email_verified_at', 'name', 'handle', 'bio', 'skills', 'portfolio_url', 'payout_method', 'notify_email', 'banned_at',
+  'created_at', 'onboarded_at', 'identity_verified_at', 'legal_name', 'country', 'tax_form_at', 'payout_last4', 'signup_key', 'email_flag',
+  'match_alerts', 'creator_warned_at', 'totp_enabled_at', 'deleted_at', 'account_type', 'headline', 'linkedin_url', 'years_experience',
+  'languages', 'rate_cents', 'available', 'company', 'client_goal', 'is_test', 'hourly_rate_cents', 'specializations', 'pro_review',
+  'pro_review_note', 'avatar_id', 'client_kind', 'client_site', 'tax_form', 'tax_name', 'tax_country', 'tax_id_last4', 'tax_signed_at', 'human_skills',
+];
+
+export type AdminUserRecord = Record<string, string | number | null>;
+
+export interface AdminUserDetail {
+  user: AdminUserRecord;
+  signIn: { google: boolean; password: boolean; providers: { provider: string; created_at: string }[] };
+  sessions: { active: number; lastSignIn: string | null; total: number };
+  counts: Record<string, number>;
+  money: { ledgerCents: number; creditCents: number; paidOutCents: number; fundedCents: number };
+  projects: { id: string; slug: string; name: string; status: string; review_status: string; budget_cents: number; created_at: string; seats: number }[];
+  seats: { id: string; role_label: string; role: string; status: string; product: string; slug: string; claimed_at: string | null; reward_cents: number }[];
+  linked: { id: string; handle: string; email: string; kind: string; created_at: string }[];
+  reportsAgainst: { reason: string; status: string; created_at: string }[];
+  badges: string[];
+  xp: number;
+  audit: { action: string; created_at: string; metadata_json: string }[];
+}
+
+export async function adminUserDetail(id: string): Promise<AdminUserDetail | null> {
+  if (typeof id !== 'string' || id.length > 64) return null;
+  const db = await getDb();
+  const cols = await db.all<{ name: string }>(
+    db.kind === 'postgres'
+      ? "SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users'"
+      : "SELECT name FROM pragma_table_info('users')",
+  );
+  const have = new Set(cols.map((c) => c.name));
+  const sel = USER_SAFE_COLS.filter((c) => have.has(c));
+  const user = await db.get<AdminUserRecord>(`SELECT ${sel.join(', ')} FROM users WHERE id = ?`, [id]);
+  if (!user) return null;
+  // Each block is independent: one failing (for example a table missing on an older database) leaves the rest.
+  const safe = async <T,>(p: Promise<T>, fallback: T): Promise<T> => {
+    try {
+      return await p;
+    } catch {
+      return fallback;
+    }
+  };
+  const n = (sql: string, p: unknown[] = [id]) => safe(db.get<{ n: number }>(sql, p).then((r) => Number(r?.n ?? 0)), 0);
+
+  const [providers, hasPw, sess, projects, seats, linked, reportsAgainst, badges, xp, auditRows] = await Promise.all([
+    safe(db.all<{ provider: string; created_at: string }>('SELECT provider, created_at FROM auth_accounts WHERE user_id = ? ORDER BY created_at', [id]), []),
+    safe(db.get<{ n: number }>('SELECT CASE WHEN password_hash IS NULL THEN 0 ELSE 1 END AS n FROM users WHERE id = ?', [id]), undefined),
+    safe(
+      db.get<{ active: number; last: string | null; total: number }>(
+        'SELECT SUM(CASE WHEN expires_at > ? THEN 1 ELSE 0 END) AS active, MAX(created_at) AS last, COUNT(*) AS total FROM sessions WHERE user_id = ?',
+        [nowIso(), id],
+      ),
+      undefined,
+    ),
+    safe(
+      db.all<AdminUserDetail['projects'][number]>(
+        `SELECT p.id, p.slug, p.name, p.status, p.review_status, p.budget_cents, p.created_at,
+           (SELECT COUNT(*) FROM seats s WHERE s.product_id = p.id) AS seats
+         FROM products p WHERE p.owner_id = ? ORDER BY p.created_at DESC LIMIT 50`,
+        [id],
+      ),
+      [],
+    ),
+    safe(
+      db.all<AdminUserDetail['seats'][number]>(
+        `SELECT s.id, s.role_label, s.role, s.status, p.name AS product, p.slug, s.claimed_at, s.reward_cents
+         FROM seats s JOIN products p ON p.id = s.product_id WHERE s.judge_id = ? ORDER BY s.claimed_at DESC LIMIT 50`,
+        [id],
+      ),
+      [],
+    ),
+    safe(
+      db.all<AdminUserDetail['linked'][number]>(
+        `SELECT u.id, u.handle, u.email, l.kind, l.created_at FROM account_links l
+         JOIN users u ON u.id = CASE WHEN l.user_a = ? THEN l.user_b ELSE l.user_a END
+         WHERE l.user_a = ? OR l.user_b = ? ORDER BY l.created_at DESC LIMIT 20`,
+        [id, id, id],
+      ),
+      [],
+    ),
+    safe(db.all<AdminUserDetail['reportsAgainst'][number]>("SELECT reason, status, created_at FROM reports WHERE target_kind = 'user' AND target_id = ? ORDER BY created_at DESC LIMIT 20", [id]), []),
+    safe(db.all<{ role: string }>('SELECT role FROM role_badges WHERE user_id = ? ORDER BY earned_at', [id]).then((r) => r.map((x) => x.role)), [] as string[]),
+    n('SELECT COALESCE(SUM(points), 0) AS n FROM xp_events WHERE user_id = ?'),
+    safe(db.all<AdminUserDetail['audit'][number]>('SELECT action, created_at, metadata_json FROM audit_events WHERE actor_id = ? ORDER BY created_at DESC LIMIT 30', [id]), []),
+  ]);
+
+  const [takes, messages, uploads, reportsFiled, disputes, views, upvotes, requests, timeEntries, notifications, unread, ledger, credit, paidOut, funded] = await Promise.all([
+    n('SELECT COUNT(*) AS n FROM takes WHERE judge_id = ?'),
+    n('SELECT COUNT(*) AS n FROM table_messages WHERE user_id = ?'),
+    n('SELECT COUNT(*) AS n FROM uploads WHERE owner_id = ?'),
+    n('SELECT COUNT(*) AS n FROM reports WHERE reporter_id = ?'),
+    n('SELECT COUNT(*) AS n FROM disputes WHERE judge_id = ?'),
+    n('SELECT COUNT(*) AS n FROM table_views WHERE user_id = ?'),
+    n('SELECT COUNT(*) AS n FROM upvotes WHERE user_id = ?'),
+    n('SELECT COUNT(*) AS n FROM seat_requests WHERE user_id = ?'),
+    n('SELECT COALESCE(SUM(minutes), 0) AS n FROM time_entries WHERE user_id = ?'),
+    n('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ?'),
+    n('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL'),
+    n('SELECT COALESCE(SUM(amount_cents), 0) AS n FROM ledger_entries WHERE user_id = ?'),
+    n('SELECT COALESCE(SUM(amount_cents), 0) AS n FROM credit_entries WHERE user_id = ?'),
+    n("SELECT COALESCE(SUM(amount_cents), 0) AS n FROM payouts WHERE user_id = ? AND status <> 'failed'"),
+    n("SELECT COALESCE(SUM(o.amount_cents), 0) AS n FROM orders o JOIN products p ON p.id = o.product_id WHERE p.owner_id = ? AND o.status = 'paid'"),
+  ]);
+
+  return {
+    user,
+    signIn: { google: providers.some((p) => p.provider === 'google'), password: Number(hasPw?.n ?? 0) === 1, providers },
+    sessions: { active: Number(sess?.active ?? 0), lastSignIn: sess?.last ?? null, total: Number(sess?.total ?? 0) },
+    counts: {
+      projects: projects.length, seats: seats.length, takes, messages, uploads, reportsFiled, disputes, views, upvotes, requests,
+      minutesLogged: timeEntries, notifications, unread,
+    },
+    money: { ledgerCents: ledger, creditCents: credit, paidOutCents: paidOut, fundedCents: funded },
+    projects,
+    seats,
+    linked,
+    reportsAgainst,
+    badges,
+    xp,
+    audit: auditRows,
+  };
 }

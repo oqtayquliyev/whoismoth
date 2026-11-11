@@ -2864,3 +2864,25 @@
   min-width: 0;
   width: 100%;
 }
+
+/* ---------- admin: one user ---------- */
+.au-head { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+.au-who { flex: 1; min-width: 240px; display: grid; gap: 6px; }
+.au-who .h2 { margin: 0; }
+.au-act { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.au-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.au-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.au-stat { display: grid; gap: 4px; padding: 14px 16px; }
+.au-stat strong { font-size: 22px; letter-spacing: -0.01em; }
+.au-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
+.au-card { display: grid; gap: 12px; }
+.au-card .h4 { margin: 0; }
+.au-grid { display: grid; gap: 0; margin: 0; }
+.au-f { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; padding: 9px 0; border-top: 1px solid var(--line, rgba(0,0,0,.07)); font-size: 14px; }
+.au-f:first-child { border-top: 0; }
+.au-f dt { color: var(--muted, #6b6b6b); }
+.au-f dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.au-line { display: block; }
+.au-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.au-log li { display: flex; justify-content: space-between; gap: 12px; }
+@media (max-width: 640px) { .au-cols { grid-template-columns: 1fr; } .au-f { grid-template-columns: 1fr; gap: 2px; } }

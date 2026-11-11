@@ -350,7 +350,7 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
     return picked.length ? picked : defaultSkillsSync(x.label || ROLES[x.role].name);
   }));
   const deposit = input.payFull === true ? 0 : depositFor(t.budget_cents, rules);
-  return (await getDb()).tx(async (db) => {
+  const created = await (await getDb()).tx(async (db) => {
     const gate = await createGate(db, ownerId, t, e, now, Boolean(opts.isAdmin));
     if (gate) return gate;
     if (t.imageId) {
@@ -420,6 +420,20 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
     await audit('table.created', ownerId, { productId: id, poolCents: t.reward_pool_cents, budgetCents: t.budget_cents, depositCents: deposit }, db);
     return { ok: true as const, id, slug, needsFunding };
   });
+  // Admin alert once the project is saved (test-lab projects are skipped).
+  if (created.ok && !opts.isTest) {
+    const review = e.reviewRequired ? ' It is waiting in the review queue.' : '';
+    const { notifyAdmins, capped } = await import('./notify.ts');
+    await capped((async () => {
+      const owner = await (await getDb()).get<{ handle: string }>('SELECT handle FROM users WHERE id = ?', [ownerId]).catch(() => undefined);
+      await notifyAdmins(
+        `New project: "${t.name}" by @${owner?.handle ?? 'unknown'} · ${t.seats.length} role${t.seats.length === 1 ? '' : 's'}.${review}`,
+        e.reviewRequired ? '/admin/review' : `/p/${created.slug}`,
+        'new project published',
+      );
+    })());
+  }
+  return created;
 }
 
 // ---------- read ----------
