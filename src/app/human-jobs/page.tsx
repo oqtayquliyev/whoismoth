@@ -16,6 +16,8 @@ import { FAMILIES } from '@/lib/human/families.ts';
 import { CAPABILITY_SEED } from '@/lib/human/capabilitySeed.ts';
 import { FUTURE_SEED } from '@/lib/human/futureSeed.ts';
 import { COMBOS } from '@/lib/human/discover.ts';
+import { ExploreGraph } from '@/components/human/ExploreGraph.tsx';
+import { graphView, parseFocus } from '@/lib/human/graph.ts';
 import { CLASS_LABEL, OUTLOOK_LABEL } from '@/lib/human/mapping.ts';
 import { IMPORTANCE, type Importance } from '@/lib/human/families.ts';
 
@@ -50,14 +52,20 @@ export default async function HumanJobsPage({ searchParams }: { searchParams: Pr
   const all = industries(live);
   const industry = sp.industry ? all.find((i) => i.slug === sp.industry) : undefined;
   if (industry) return <IndustryView ind={industry} live={live} />;
-  return <Overview live={live} />;
+  return <Overview live={live} sp={sp} />;
 }
 
 // ---------- overview: the Human Advantage Explorer ----------
 
-async function Overview({ live }: { live: Live }) {
-  // The overview never waits long on the database: if it is slow, it shows the built-in taxonomy and forecasts.
-  const db = await budget('overview data', Promise.all([hxIndex(), listFutures()]), 3000);
+async function Overview({ live, sp }: { live: Live; sp: Record<string, string | undefined> }) {
+  // The explorer comes first: the whole market (or a shared view, ?x=role.60&b=caps&p=2), walkable in place.
+  const start = { ...parseFocus(sp.x), branch: (sp.b ?? '').slice(0, 20) || undefined, page: Math.max(1, Number(sp.p) || 1) };
+  // The overview never waits long on the database: if it is slow, it shows the built-in taxonomy and forecasts,
+  // and the explorer loads itself in the browser.
+  const [db, graph] = await Promise.all([
+    budget('overview data', Promise.all([hxIndex(), listFutures()]), 3000),
+    budget('overview graph', graphView(start.kind, start.id, start.branch, start.page), 3000),
+  ]);
   const families = db
     ? db[0].families
     : FAMILIES.map((f) => ({ ...f, count: CAPABILITY_SEED.filter((c) => c.familyId === f.id).length }));
@@ -71,6 +79,7 @@ async function Overview({ live }: { live: Live }) {
   return (
     <>
       <div className="ha">
+        <ExploreGraph initial={graph ?? null} start={start} sync />
         <section className="ha-hero">
           <div>
             <p className="ha-eyebrow">The future of human work</p>

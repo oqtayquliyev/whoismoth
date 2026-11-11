@@ -7,11 +7,8 @@ import {
   CompareProvider,
   Pager,
 } from "@/components/human/RoleFilters.tsx";
-import {
-  MarketRoots,
-  type RootItem,
-  type RootNode,
-} from "@/components/human/MarketRoots.tsx";
+import { ExploreGraph } from "@/components/human/ExploreGraph.tsx";
+import { graphView, type GKind } from "@/lib/human/graph.ts";
 import {
   ExposureBand,
   OutlookTrend,
@@ -31,7 +28,6 @@ import {
   TIMELINE_LABEL,
   type Outlook,
 } from "@/lib/human/mapping.ts";
-import { HORIZONS } from "@/lib/human/futureSeed.ts";
 import { IMPORTANCE } from "@/lib/human/families.ts";
 
 export const metadata: Metadata = {
@@ -60,21 +56,12 @@ const LABELS = {
   edu: { nodegree: "No degree required", degree: "Degree or licence typical" },
 } as Record<string, Record<string, string>>;
 
-const tone = (o: Outlook): RootItem["tone"] =>
+const tone = (o: Outlook): "up" | "flat" | "down" =>
   o === "growing" || o === "specialized"
     ? "up"
     : o === "shrinking" || o === "displaced"
       ? "down"
       : "flat";
-const level = (o: Outlook) =>
-  o === "growing"
-    ? 3
-    : o === "specialized"
-      ? 3
-      : o === "stable" || o === "unclear"
-        ? 2
-        : 1;
-
 export default async function RolesPage({
   searchParams,
 }: {
@@ -82,13 +69,19 @@ export default async function RolesPage({
 }) {
   const sp = await searchParams;
   const f = parseRoleFilters(sp);
-  // Growing roles are looked up on their own (not taken from this page of results), so the branch is never empty
-  // when the count says there are some.
-  const up = (
-    f.outlook?.length
-      ? f.outlook.filter((o) => o === "growing" || o === "specialized")
-      : ["growing", "specialized"]
-  ) as typeof f.outlook;
+  // The explorer starts from what the filters point at: one industry, capability or family on its own becomes the
+  // focus; anything else is "this selection" of the market. From there it can be walked in place.
+  const keys = Object.entries(sp).filter(([k, v]) => v && !["page", "sort"].includes(k));
+  const only = keys.length === 1 ? keys[0] : null;
+  const single = only && !String(only[1]).includes(",") ? only : null;
+  const start: { kind: GKind; id: string } =
+    single?.[0] === "ind"
+      ? { kind: "industry", id: String(single[1]) }
+      : single?.[0] === "c"
+        ? { kind: "capability", id: String(single[1]) }
+        : single?.[0] === "fam"
+          ? { kind: "family", id: String(single[1]) }
+          : { kind: "market", id: new URLSearchParams(keys.map(([k, v]) => [k, String(v)]).sort()).toString() };
   const data = await budget(
     "role market",
     Promise.all([
@@ -96,14 +89,12 @@ export default async function RolesPage({
       industryList(),
       searchRoles({ ...f, size: 20 }),
       marketFacets(f),
-      up?.length
-        ? searchRoles({ ...f, outlook: up, page: 1, sort: "growth", size: 16 })
-        : Promise.resolve(null),
+      graphView(start.kind, start.id).catch(() => null),
     ]),
     9000,
   );
   if (!data) return <HxSlow href="/human-jobs/roles" />;
-  const [idx, inds, res, facets, growingRes] = data;
+  const [idx, inds, res, facets, graph] = data;
   const capNames = Object.fromEntries(
     (f.caps ?? []).map((c) => [c, idx.caps.get(c)?.name ?? c]),
   );
@@ -147,75 +138,6 @@ export default async function RolesPage({
               ? { eyebrow: "Outlook", title: OUTLOOK_LABEL[f.outlook[0]] }
               : { eyebrow: "Role market", title: "All roles" };
 
-  const growingRoles = growingRes?.items ?? [];
-  const roleItem = (r: (typeof res.items)[number]): RootItem => {
-    const g = roleGrowth(r.id);
-    return {
-      label: r.title,
-      href: `/human-jobs?role=${r.id}`,
-      meta: `${g > 0 ? "+" : ""}${g}%`,
-      tone: tone(r.outlook),
-      level: level(r.outlook),
-    };
-  };
-  const nodes: RootNode[] = [
-    {
-      key: "roles",
-      label: facets.total === 1 ? "Role" : "Roles",
-      count: facets.total,
-      icon: "briefcase",
-      items: res.items.slice(0, 16).map(roleItem),
-    },
-    {
-      key: "industries",
-      label: facets.industryCount === 1 ? "Industry" : "Industries",
-      count: facets.industryCount,
-      icon: "layers",
-      items: facets.industries.map((i) => ({
-        label: i.name,
-        href: href({ ind: i.slug }),
-        meta: `${i.n} ${i.n === 1 ? "role" : "roles"}`,
-        tone: i.growing ? "up" : "flat",
-        level: Math.max(1, Math.min(3, Math.ceil((i.growing / i.n) * 3))),
-      })),
-    },
-    {
-      key: "caps",
-      label: "Capabilities",
-      count: facets.capCount,
-      icon: "heart",
-      items: facets.caps.map((c) => ({
-        label: c.name,
-        href: addCap(c.id),
-        meta: `${c.n} ${c.n === 1 ? "role" : "roles"}`,
-        tone: c.essential ? "up" : "flat",
-        level: Math.max(
-          1,
-          Math.min(3, Math.ceil((c.essential / Math.max(1, c.n)) * 3)),
-        ),
-      })),
-    },
-    {
-      key: "growing",
-      label: "Growing",
-      count: facets.growing,
-      icon: "barChart",
-      items: growingRoles.slice(0, 16).map(roleItem),
-    },
-    {
-      key: "future",
-      label: "Future jobs",
-      count: facets.futures.length,
-      icon: "telescope",
-      items: facets.futures.map((x) => ({
-        label: x.title,
-        href: `/human-jobs/future/${x.id}`,
-        meta: HORIZONS.find((h) => h.key === x.horizon)?.label ?? x.horizon,
-        tone: "spec",
-        level: Math.min(3, x.n),
-      })),
-    },
-  ];
   const pages = Math.max(1, Math.ceil(res.total / res.size));
 
   return (
@@ -242,12 +164,10 @@ export default async function RolesPage({
       </header>
 
       {facets.total ? (
-        <MarketRoots
-          eyebrow={focus.eyebrow}
-          title={focus.title}
-          total={facets.total}
-          nodes={nodes}
-          initial={f.industry?.length === 1 ? "caps" : "roles"}
+        <ExploreGraph
+          key={`${start.kind}.${start.id}`}
+          initial={graph}
+          start={start}
         />
       ) : null}
 

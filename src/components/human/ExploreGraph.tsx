@@ -1,0 +1,357 @@
+'use client';
+// The explorer graph. The focus is the glowing orb on the left; its branches sit in the middle; the chosen
+// branch fans out into items on the right. Every item can be opened in place: it flies into the orb and becomes
+// the new focus with branches of its own, so the whole dataset can be walked without leaving the page.
+// Pages of a branch (1, 2, 3 …) and the trail back are handled here too, with no page reload.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { GItem, GKind, GView } from '@/lib/human/graph.ts';
+import { HxIcon } from './HxIcon.tsx';
+
+type Step = { kind: GKind; id: string; title: string; branch?: string; page?: number };
+type Anim = 'drill' | 'back' | 'branch' | 'page' | 'none';
+
+const W = 1000;
+const H = 560;
+const ORB = { x: 150, y: H / 2 };
+const TONE: Record<GItem['tone'], string> = { up: '#3ddc97', flat: '#f5b041', down: '#ff6b6b', spec: '#a78bfa' };
+
+/** Where an item's own full page lives (ctrl/cmd-click, or the "Open" link for the focus). */
+export function pageHref(kind: GKind, id: string): string {
+  switch (kind) {
+    case 'role':
+      return `/human-jobs?role=${encodeURIComponent(id)}`;
+    case 'industry':
+      return `/human-jobs/roles?ind=${encodeURIComponent(id)}`;
+    case 'capability':
+      return `/human-jobs/capabilities/${encodeURIComponent(id)}`;
+    case 'family':
+      return `/human-jobs/capabilities?f=${encodeURIComponent(id)}`;
+    case 'future':
+      return `/human-jobs/future/${encodeURIComponent(id)}`;
+    default:
+      return `/human-jobs/roles${id ? `?${id}` : ''}`;
+  }
+}
+
+const apiUrl = (kind: GKind, id: string, branch?: string, page?: number) => {
+  const q = new URLSearchParams({ x: id ? `${kind}.${id}` : kind });
+  if (branch) q.set('b', branch);
+  if (page && page > 1) q.set('p', String(page));
+  return `/api/human/graph?${q}`;
+};
+
+function pageList(page: number, pages: number): (number | '…')[] {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
+  const set = new Set([1, pages, page - 1, page, page + 1].filter((p) => p >= 1 && p <= pages));
+  const out: (number | '…')[] = [];
+  [...set].sort((a, b) => a - b).forEach((p, i, arr) => {
+    if (i && p - arr[i - 1] > 1) out.push('…');
+    out.push(p);
+  });
+  return out;
+}
+
+export function ExploreGraph({ initial, start, sync = false }: { initial: GView | null; start: { kind: GKind; id: string; branch?: string; page?: number }; sync?: boolean }) {
+  const [view, setView] = useState<GView | null>(initial);
+  const [trail, setTrail] = useState<Step[]>(() => [{ ...start, title: initial?.focus.title ?? '…', branch: initial?.branch, page: initial?.page }]);
+  const [busy, setBusy] = useState<string | null>(initial ? null : 'start');
+  const [error, setError] = useState('');
+  const [anim, setAnim] = useState<Anim>('none');
+  const [gen, setGen] = useState(0);
+  const [from, setFrom] = useState({ x: 0, y: 0 });
+  const cache = useRef(new Map<string, GView>());
+  const latest = useRef(0);
+
+  const load = useCallback(async (kind: GKind, id: string, branch?: string, page?: number): Promise<GView | null> => {
+    const url = apiUrl(kind, id, branch, page);
+    const hit = cache.current.get(url);
+    if (hit) return hit;
+    const ticket = ++latest.current;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await fetch(url);
+        if (ticket !== latest.current) return null; // a newer click won
+        if (r.ok) {
+          const v = (await r.json()) as GView;
+          cache.current.set(url, v);
+          return v;
+        }
+        if (r.status === 404) {
+          setError('That item is no longer available.');
+          return null;
+        }
+      } catch {
+        /* retry once */
+      }
+    }
+    if (ticket === latest.current) setError('Could not load this view. Try again in a moment.');
+    return null;
+  }, []);
+
+  if (initial && !cache.current.size) cache.current.set(apiUrl(start.kind, start.id, start.branch, start.page), initial);
+
+  // No server data (slow database): fetch on the client.
+  useEffect(() => {
+    if (initial) return;
+    let live = true;
+    load(start.kind, start.id, start.branch, start.page).then((v) => {
+      if (!live || !v) return setBusy(null);
+      setView(v);
+      setTrail([{ ...start, title: v.focus.title, branch: v.branch, page: v.page }]);
+      setBusy(null);
+      setAnim('drill');
+      setGen((g) => g + 1);
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Keep the address in step (no navigation, no reload), so the view can be shared or bookmarked.
+  useEffect(() => {
+    if (!sync || !view) return;
+    try {
+      const u = new URL(window.location.href);
+      const f = view.focus;
+      if (f.kind === 'market' && !f.id) u.searchParams.delete('x');
+      else u.searchParams.set('x', f.id ? `${f.kind}.${f.id}` : f.kind);
+      if (view.branch && view.branch !== view.branches.find((b) => b.count)?.key) u.searchParams.set('b', view.branch);
+      else u.searchParams.delete('b');
+      if (view.page > 1) u.searchParams.set('p', String(view.page));
+      else u.searchParams.delete('p');
+      window.history.replaceState(window.history.state, '', u.toString());
+    } catch {
+      /* ignore */
+    }
+  }, [sync, view]);
+
+  const show = (v: GView, a: Anim) => {
+    setView(v);
+    setAnim(a);
+    setGen((g) => g + 1);
+    setBusy(null);
+    setError('');
+  };
+
+  const nodes = view?.branches ?? [];
+  const items = view?.items ?? [];
+  const ny = (i: number) => (nodes.length <= 1 ? H / 2 : 92 + i * ((H - 184) / (nodes.length - 1)));
+  const selIndex = Math.max(0, nodes.findIndex((n) => n.key === view?.branch));
+  const nodeY = ny(selIndex);
+  const iy = (i: number) => (items.length === 1 ? H / 2 : 58 + i * ((H - 104) / Math.max(1, items.length - 1)));
+  const ix = (i: number) => 640 + Math.sin((items.length === 1 ? 0.5 : i / Math.max(1, items.length - 1)) * Math.PI) * 90;
+
+  async function drill(it: GItem, i: number) {
+    if (busy) return;
+    setBusy(`i${i}`);
+    setFrom({ x: ix(i) - ORB.x, y: iy(i) - ORB.y });
+    const v = await load(it.kind, it.id);
+    if (!v) return setBusy(null);
+    setTrail((t) => [...t, { kind: it.kind, id: it.id, title: v.focus.title, branch: v.branch, page: v.page }]);
+    show(v, 'drill');
+  }
+  async function back(index: number) {
+    if (busy || index >= trail.length - 1) return;
+    const s = trail[index];
+    setBusy('back');
+    const v = await load(s.kind, s.id, s.branch, s.page);
+    if (!v) return setBusy(null);
+    setTrail((t) => t.slice(0, index + 1));
+    show(v, 'back');
+  }
+  async function branch(key: string) {
+    if (busy || !view || key === view.branch) return;
+    setBusy(`b${key}`);
+    const v = await load(view.focus.kind, view.focus.id, key, 1);
+    if (!v) return setBusy(null);
+    setTrail((t) => t.map((s, i) => (i === t.length - 1 ? { ...s, branch: v.branch, page: 1 } : s)));
+    show(v, 'branch');
+  }
+  async function goPage(p: number) {
+    if (busy || !view || p === view.page) return;
+    setBusy(`p${p}`);
+    const v = await load(view.focus.kind, view.focus.id, view.branch, p);
+    if (!v) return setBusy(null);
+    setTrail((t) => t.map((s, i) => (i === t.length - 1 ? { ...s, page: v.page } : s)));
+    show(v, 'page');
+  }
+
+  const onItem = (e: React.MouseEvent, it: GItem, i: number) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return; // open the full page in a new tab
+    e.preventDefault();
+    void drill(it, i);
+  };
+
+  if (!view) {
+    return (
+      <section className="mr gx gx-empty" aria-busy={Boolean(busy)}>
+        <div className="gx-wait">{error || 'Loading the explorer…'}</div>
+      </section>
+    );
+  }
+
+  const f = view.focus;
+  const style = { ['--fx' as string]: `${from.x}px`, ['--fy' as string]: `${from.y}px` } as React.CSSProperties;
+  return (
+    <section className={`mr gx gx-${anim}${busy ? ' gx-busy' : ''}`} aria-label={`${f.title}: explorer`} aria-busy={Boolean(busy)} style={style}>
+      <nav className="gx-trail" aria-label="Your path">
+        {trail.map((s, i) =>
+          i < trail.length - 1 ? (
+            <span key={`${s.kind}${s.id}${i}`}>
+              <button type="button" onClick={() => back(i)}>
+                {s.title}
+              </button>
+              <HxIcon name="chevronRight" size={12} />
+            </span>
+          ) : (
+            <span key={`${s.kind}${s.id}${i}`} aria-current="location">
+              {f.title}
+            </span>
+          ),
+        )}
+      </nav>
+      <a className="gx-open" href={f.href}>
+        Open <HxIcon name="arrowRight" size={13} />
+      </a>
+
+      <svg className="mr-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${f.title}, ${f.total} ${f.unit}`}>
+        <defs>
+          <radialGradient id="gx-orb" cx="40%" cy="35%" r="70%">
+            <stop offset="0%" stopColor="#ffd2bd" />
+            <stop offset="45%" stopColor="#ff7a3d" />
+            <stop offset="100%" stopColor="#7a2a0a" />
+          </radialGradient>
+          <radialGradient id="gx-halo" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="rgba(255,106,43,0.28)" />
+            <stop offset="100%" stopColor="rgba(255,106,43,0)" />
+          </radialGradient>
+        </defs>
+        <g key={`c${gen}`} className="gx-core">
+          <circle cx={ORB.x} cy={ORB.y} r="150" fill="url(#gx-halo)" className="gx-halo" />
+          <circle cx={ORB.x} cy={ORB.y} r="118" fill="none" stroke="rgba(255,255,255,0.06)" />
+          {nodes.map((n, i) => (
+            <path
+              key={n.key}
+              pathLength={1}
+              className="gx-trunk"
+              style={{ animationDelay: `${0.12 + i * 0.05}s` }}
+              d={`M 205 ${ORB.y} C 260 ${ORB.y}, 270 ${ny(i)}, 330 ${ny(i)}`}
+              fill="none"
+              stroke={n.key === view.branch ? '#ff8a5c' : 'rgba(255,255,255,0.18)'}
+              strokeWidth={n.key === view.branch ? 1.6 : 1}
+            />
+          ))}
+          <g className="gx-orbg">
+            <circle cx={ORB.x} cy={ORB.y} r="44" fill="url(#gx-orb)" className="mr-orb" />
+            <circle cx={ORB.x} cy={ORB.y} r="52" fill="none" stroke="rgba(255,138,92,0.45)" strokeDasharray="2 5" className="gx-ring" />
+          </g>
+          <text x={ORB.x} y={ORB.y + 86} textAnchor="middle" className="mr-total">
+            {f.total.toLocaleString('en-US')}
+          </text>
+          <text x={ORB.x} y={ORB.y + 106} textAnchor="middle" className="mr-total-k">
+            {f.unit}
+          </text>
+        </g>
+        <g key={`r${gen}`} className="gx-roots">
+          {items.map((it, i) => (
+            <path
+              key={i}
+              pathLength={1}
+              className="gx-root"
+              style={{ animationDelay: `${0.2 + i * 0.025}s` }}
+              d={`M 486 ${nodeY} C 560 ${nodeY}, ${ix(i) - 90} ${iy(i)}, ${ix(i) - 6} ${iy(i)}`}
+              fill="none"
+              stroke={i % 2 ? 'rgba(255,214,196,0.32)' : 'rgba(255,170,130,0.5)'}
+              strokeWidth="1.1"
+            />
+          ))}
+          {items.map((it, i) => (
+            <a
+              key={`i${i}`}
+              href={pageHref(it.kind, it.id)}
+              className={`mr-item gx-item${busy === `i${i}` ? ' gx-picked' : ''}`}
+              style={{ animationDelay: `${0.28 + i * 0.03}s` }}
+              onClick={(e) => onItem(e, it, i)}
+              aria-label={`${it.label}, ${it.meta}. Explore`}
+            >
+              <circle cx={ix(i)} cy={iy(i)} r="3.2" fill="#ffd2bd" className="gx-dot" />
+              <text x={ix(i) + 12} y={iy(i) - 2} className="mr-item-t">
+                {it.label.length > 34 ? `${it.label.slice(0, 33)}…` : it.label}
+              </text>
+              <text x={ix(i) + 12} y={iy(i) + 12} className="mr-item-m">
+                {it.meta.length > 30 ? `${it.meta.slice(0, 29)}…` : it.meta}
+              </text>
+              {[0, 1, 2].map((k) => (
+                <rect key={k} x={ix(i) + 12 + Math.min(30, it.meta.length) * 6.2 + 8 + k * 9} y={iy(i) + 5} width="7" height="6" rx="1.5" fill={k < it.level ? TONE[it.tone] : 'rgba(255,255,255,0.14)'} />
+              ))}
+            </a>
+          ))}
+        </g>
+      </svg>
+
+      <div className="mr-nodes" key={`n${gen}`}>
+        {nodes.map((n, i) => (
+          <button
+            key={n.key}
+            type="button"
+            className={`mr-node gx-node${n.key === view.branch ? ' on' : ''}${busy === `b${n.key}` ? ' gx-picked' : ''}`}
+            style={{ top: `${(ny(i) / H) * 100}%`, animationDelay: `${0.1 + i * 0.05}s` }}
+            onClick={() => branch(n.key)}
+            disabled={!n.count}
+            aria-pressed={n.key === view.branch}
+          >
+            <HxIcon name={n.icon} size={14} />
+            <b>{n.count.toLocaleString('en-US')}</b>
+            <span>{n.label}</span>
+          </button>
+        ))}
+      </div>
+
+      <h2 className="mr-title gx-title" key={`t${gen}`}>
+        <span>{f.eyebrow}</span>
+        {f.title}
+        {f.facts.length ? <small>{f.facts.join(' · ')}</small> : null}
+      </h2>
+
+      {view.pages > 1 ? (
+        <nav className="gx-pager" aria-label="Pages">
+          <button type="button" onClick={() => goPage(view.page - 1)} disabled={view.page <= 1} aria-label="Previous page">
+            <HxIcon name="chevronRight" size={13} className="gx-flip" />
+          </button>
+          {pageList(view.page, view.pages).map((p, i) =>
+            p === '…' ? (
+              <span key={`e${i}`}>…</span>
+            ) : (
+              <button key={p} type="button" onClick={() => goPage(p)} aria-current={p === view.page ? 'page' : undefined}>
+                {p}
+              </button>
+            ),
+          )}
+          <button type="button" onClick={() => goPage(view.page + 1)} disabled={view.page >= view.pages} aria-label="Next page">
+            <HxIcon name="chevronRight" size={13} />
+          </button>
+        </nav>
+      ) : null}
+
+      {error ? (
+        <p className="gx-err" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {/* phones: the same data as a list */}
+      <ul className="mr-list" key={`l${gen}`}>
+        {items.map((it, i) => (
+          <li key={i}>
+            <a href={pageHref(it.kind, it.id)} onClick={(e) => onItem(e, it, i)}>
+              <b>{it.label}</b>
+              <span>{it.meta}</span>
+              <i className={it.tone} />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

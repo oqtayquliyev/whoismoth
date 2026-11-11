@@ -2912,3 +2912,145 @@
   opacity: 0.45;
   cursor: default;
 }
+
+/* ---------- explorer graph (drill-down, in place) ---------- */
+.gx { min-height: 120px; }
+.gx-empty { display: grid; place-items: center; min-height: 360px; }
+.gx-wait { color: rgba(255, 255, 255, 0.6); font-size: 0.9rem; }
+.gx-trail {
+  position: absolute;
+  z-index: 3;
+  left: 18px;
+  top: 14px;
+  right: 110px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.74rem;
+  color: rgba(255, 255, 255, 0.85);
+  pointer-events: none; /* only its own chips take clicks, never the graph underneath */
+}
+.gx-trail button { pointer-events: auto; }
+.gx-trail > span { display: inline-flex; align-items: center; gap: 4px; }
+.gx-trail button {
+  font: inherit;
+  color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  padding: 3px 10px;
+  cursor: pointer;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.15s, border-color 0.15s;
+}
+.gx-trail button:hover { color: #fff; border-color: rgba(255, 179, 143, 0.6); }
+.gx-trail [aria-current] { padding: 3px 10px; border-radius: 999px; background: rgba(255, 122, 61, 0.18); color: #ffd2bd; font-weight: 600; }
+.gx-trail svg { opacity: 0.4; }
+.gx-open {
+  position: absolute;
+  z-index: 3;
+  right: 16px;
+  top: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #141416;
+  background: #fff;
+  text-decoration: none;
+  transition: transform 0.15s;
+}
+.gx-open:hover { transform: translateY(-1px); }
+.gx .mr-title { top: 13%; }
+.gx-title small {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: rgba(255, 255, 255, 0.55);
+}
+.gx-pager {
+  position: absolute;
+  z-index: 3;
+  right: 16px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(6px);
+}
+.gx-pager button,
+.gx-pager span {
+  min-width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.7);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.gx-pager button { cursor: pointer; }
+.gx-pager button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.gx-pager button[aria-current] { background: #ff7a3d; color: #fff; }
+.gx-pager button:disabled { opacity: 0.3; cursor: default; }
+.gx-flip { transform: rotate(180deg); }
+.gx-err { position: absolute; z-index: 3; left: 18px; bottom: 12px; margin: 0; font-size: 0.78rem; color: #ffb3a1; }
+
+/* busy: the picked element glows, the rest dims a little */
+.gx-busy { cursor: progress; }
+.gx-busy .gx-item:not(.gx-picked), .gx-busy .gx-root { opacity: 0.45; transition: opacity 0.2s; }
+.gx-picked .gx-dot { animation: gxpulse 0.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.gx-picked .mr-item-t { fill: #ffb38f; }
+.mr-node.gx-picked { border-color: #ffb38f; }
+@keyframes gxpulse { 50% { transform: scale(2.4); fill: #ff7a3d; } }
+
+/* entrances */
+.gx-trunk, .gx-root { stroke-dasharray: 1; animation: gxdraw 0.7s cubic-bezier(0.3, 0.7, 0.2, 1) both; }
+@keyframes gxdraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.gx-item { animation: gxitem 0.45s ease both; }
+@keyframes gxitem { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+.gx-node { animation: gxnode 0.45s ease both; }
+@keyframes gxnode { from { opacity: 0; transform: translate(-18px, -50%); } to { opacity: 1; transform: translate(0, -50%); } }
+.gx-title { animation: gxfade 0.5s ease both; }
+@keyframes gxfade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.gx-orbg, .gx-halo { transform-box: fill-box; transform-origin: center; }
+/* drilling in: the picked item travels into the orb and grows into the new focus */
+.gx-drill .gx-orbg { animation: gxfly 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes gxfly { from { transform: translate(var(--fx), var(--fy)) scale(0.12); opacity: 0.6; } 70% { opacity: 1; } to { transform: none; } }
+.gx-drill .gx-halo { animation: gxhalo 0.9s ease both; }
+@keyframes gxhalo { from { transform: scale(0.3); opacity: 0; } to { transform: none; opacity: 1; } }
+.gx-back .gx-orbg { animation: gxback 0.5s ease both; }
+@keyframes gxback { from { transform: scale(1.35); opacity: 0.4; } to { transform: none; opacity: 1; } }
+/* branch or page change: only the fan redraws */
+.gx-branch .gx-trunk, .gx-page .gx-trunk, .gx-branch .gx-node, .gx-page .gx-node, .gx-branch .gx-title, .gx-page .gx-title { animation: none; }
+.gx-none .gx-trunk, .gx-none .gx-root, .gx-none .gx-item, .gx-none .gx-node, .gx-none .gx-title { animation-duration: 0.35s; }
+.gx-ring { transform-box: fill-box; transform-origin: center; animation: gxspin 40s linear infinite; }
+@keyframes gxspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .gx *, .gx { animation: none !important; transition: none !important; }
+}
+@media (max-width: 960px) {
+  .gx-trail, .gx-open, .gx-pager { position: static; }
+  .gx { gap: 10px; }
+  .gx-trail { order: -3; }
+  .gx-open { order: -3; align-self: flex-start; }
+  .gx-pager { order: 5; align-self: center; margin-top: 10px; }
+  .gx .mr-node { animation: none; }
+}
