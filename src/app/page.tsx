@@ -1,278 +1,136 @@
-import type { Metadata } from 'next';
-import { requireUser } from '@/lib/session.ts';
-import { getProfile } from '@/lib/users.ts';
-import { ROLES, ROLE_KEYS } from '@/lib/roles.ts';
-import { profileAction, passwordAction } from '@/app/actions/account.ts';
-import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
-import { TwoFactorForms, DeleteAccountForm } from '@/components/AccountForms.tsx';
-import { trustFor, badgesFor, LEVELS } from '@/lib/trust.ts';
-import { isAdmin } from '@/lib/session.ts';
-import { COUNTRIES } from '@/lib/countries.ts';
-import { AvatarForm, SideSwitch, TaxForm } from '@/components/SettingsExtras.tsx';
-import { taxInfo } from '@/lib/tax.ts';
-import { AppShell } from '@/components/AppShell.tsx';
-import { SpecializationsInput } from '@/components/SpecializationsInput.tsx';
-import { PortfolioPicker } from '@/components/PortfolioPicker.tsx';
-import { portfolioImages } from '@/lib/portfolio.ts';
-import { specializationTitles } from '@/lib/humanJobs.ts';
-import { suggestRoles } from '@/lib/roleMarket.ts';
-import { getMode } from '@/lib/mode.ts';
-import { PayoutFields } from '@/components/PayoutFields.tsx';
-import { HumanSkillPicker } from '@/components/human/HumanSkillPicker.tsx';
-import { capLabel, hxIndex, suggestForSpecs, within } from '@/lib/human/store.ts';
+import Link from 'next/link';
+import { currentUser } from '@/lib/session.ts';
+import { HeroStory } from '@/components/HeroStory.tsx';
+import { HERO_SCENARIOS } from '@/lib/people.ts';
+import { hasPhoto } from '@/lib/photos.ts';
+import { listTables } from '@/lib/tables.ts';
+import { clientFacts, jobFromTable, type JobView } from '@/lib/jobView.ts';
+import { DEMO_PROJECTS } from '@/lib/demoProjects.ts';
+import { ProjectBox } from '@/components/ProjectBox.tsx';
+import { IArrowUpRight, IBriefcase, ISearch } from '@/components/Icons.tsx';
+import { SkillChips } from '@/components/human/SkillChips.tsx';
+import { capLabel } from '@/lib/human/store.ts';
 
-export const metadata: Metadata = { title: 'Settings' };
+// What different professionals contribute to one project. Wording adapts to the profession; capabilities link to their pages.
+const CONTRIBUTIONS = [
+  { role: 'Researcher', text: 'Identifies weak assumptions, evaluates evidence, and brings context to important decisions.', caps: ['challenging-assumptions', 'evaluating-source-credibility'] },
+  { role: 'Designer', text: 'Understands user needs, challenges visual assumptions, and turns complex requirements into clear experiences.', caps: ['understanding-unmet-user-needs', 'aesthetic-judgment'] },
+  { role: 'Developer', text: 'Evaluates architecture, security, integration and how the system behaves in the real world.', caps: ['making-architecture-tradeoffs', 'taking-responsibility-for-system-reliability'] },
+  { role: 'Project manager', text: 'Coordinates people, resolves conflicts, manages uncertainty, and takes responsibility for delivery.', caps: ['coordinating-multidisciplinary-teams', 'conflict-resolution'] },
+];
+
 export const dynamic = 'force-dynamic';
 
-export default async function Settings({ searchParams }: { searchParams: Promise<{ welcome?: string }> }) {
-  const { welcome } = await searchParams;
-  const user = await requireUser('/settings');
-  const p = (await getProfile(user.id))!;
-  await within(hxIndex(), 4000);
-  const myTitles = p.specializations.length ? p.specializations : p.skills.map((r) => ROLES[r].name);
-  const seen = new Set<string>();
-  const roleTitles = [...ROLE_KEYS.map((k) => ROLES[k].name), ...specializationTitles().map((x) => x.title)].filter((t) => (seen.has(t.toLowerCase()) ? false : (seen.add(t.toLowerCase()), true))).sort((a, b) => a.localeCompare(b));
-  const suggested = suggestRoles(myTitles);
-  const portfolio = await portfolioImages(user.id);
-  const trust = await trustFor(user.id);
-  const badges = await badgesFor(user.id);
-  const admin = await isAdmin(user);
-  const taxRecord = await taxInfo(user.id);
-  const client = (await getMode()) === 'creator';
-  const save = <SubmitButton pendingText="Saving…">Save</SubmitButton>;
-
-  const photo = (
-    <section className="card stack" id="photo">
-      <h2 className="h3">Profile photo</h2>
-      <AvatarForm name={p.name} avatarId={p.avatar_id} />
-    </section>
-  );
-  const side = (
-    <section className="card stack" id="side">
-      <h2 className="h3">Professional or client</h2>
-      <SideSwitch current={p.account_type} />
-      {p.account_type === 'pro' && p.pro_review !== 'approved' ? (
-        <p className="notice small">{p.pro_review === 'rejected' ? 'Your professional profile needs changes before it can be listed. Check your notifications, then update your profile.' : 'Your professional profile is waiting for a WhoIsMoth review. You can take seats once it is approved.'}</p>
-      ) : null}
-    </section>
-  );
-  const basics = (
-    <ActionForm action={profileAction} className="card stack">
-      <h2 className="h3">{client ? 'Client profile' : 'Profile'}</h2>
-      <label className="field">
-        <span className="label">Name</span>
-        <input className="input" name="name" defaultValue={p.name} maxLength={60} />
-        {client ? <span className="hint">Professionals see you as {p.name.split(' ')[0]} {p.name.split(' ')[1]?.[0] ? `${p.name.split(' ')[1][0]}.` : ''}</span> : null}
-      </label>
-      <label className="field">
-        <span className="label">Handle</span>
-        <input className="input" name="handle" defaultValue={p.handle} maxLength={24} />
-        <span className="hint">Your profile lives at /u/{p.handle}</span>
-      </label>
-      {client ? (
-        <label className="field">
-          <span className="label">Company or team (private)</span>
-          <input className="input" name="company" defaultValue={p.company} maxLength={80} placeholder="e.g. Northwind Studio" />
-          <span className="hint">Used on receipts. Professionals do not see it.</span>
-        </label>
-      ) : (
-        <label className="field">
-          <span className="label">Title</span>
-          <input className="input" name="headline" defaultValue={p.headline} maxLength={90} placeholder="e.g. Product Designer for SaaS onboarding" />
-        </label>
-      )}
-      <label className="field">
-        <span className="label">{client ? 'About you or your team' : 'Description'}</span>
-        <textarea className="textarea" name="bio" defaultValue={p.bio} maxLength={280} style={{ minHeight: 90 }} placeholder={client ? 'What you build and the kind of people you like to hire.' : 'What you do best, in a few lines.'} />
-      </label>
-      <label className="field">
-        <span className="label">Country</span>
-        <select className="select" name="country" defaultValue={p.country ?? ''}>
-          <option value="">Not set</option>
-          {COUNTRIES.map(([code, name]) => (
-            <option key={code} value={code}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div style={{ marginTop: 16 }}>{save}</div>
-    </ActionForm>
-  );
-  const roles = (
-    <ActionForm action={profileAction} className="card stack" id="roles">
-      <h2 className="h3">Roles and portfolio</h2>
-      <div className="field">
-        <span className="label">Roles you are good at</span>
-        <SpecializationsInput name="specializations" initial={myTitles} specs={roleTitles} suggestions={suggested} />
-      </div>
-      <div className="field" style={{ marginTop: 16 }}>
-        <span className="label">Human strengths you bring</span>
-        <HumanSkillPicker initial={p.human_skills.map((id) => ({ id, name: capLabel(id) }))} suggestions={await suggestForSpecs(myTitles, p.human_skills)} />
-      </div>
-      <div className="field" id="portfolio" style={{ marginTop: 16 }}>
-        <span className="label">Portfolio images</span>
-        <PortfolioPicker initial={portfolio} />
-      </div>
-      <label className="field">
-        <span className="label">Portfolio link (optional)</span>
-        <input className="input" name="portfolioUrl" defaultValue={p.portfolio_url ?? ''} maxLength={300} />
-      </label>
-      <p className="small">
-        <a className="link" href="/pro/setup">
-          {p.linkedin_url ? 'Edit LinkedIn, experience and rates' : 'Add your LinkedIn and experience'}
-        </a>
-      </p>
-      <div style={{ marginTop: 12 }}>{save}</div>
-    </ActionForm>
-  );
-  const level = (
-    <section className="card card-mist small stack" style={{ ['--gap' as string]: '4px' }}>
-      <p className="strong">Your level: {trust.label}</p>
-      <p className="muted">
-        {LEVELS[trust.level].blurb} You can hold {trust.limits.maxHolds} seats at once; money clears in {trust.limits.clearingDays} days.
-      </p>
-      {trust.next ? <p className="muted">For {trust.next.label}: {trust.next.needs.join('; ')}.</p> : null}
-      {badges.length ? <p>Role badges: {badges.map((b) => ROLES[b as keyof typeof ROLES]?.name ?? b).join(', ')}</p> : null}
-    </section>
-  );
-  const payouts = (
-    <ActionForm action={profileAction} className="card stack" id="payout">
-      <h2 className="h3">Payouts</h2>
-      <PayoutFields method={p.payout_method ?? ''} saved={p.payout_details} />
-      <label className="field">
-        <span className="label">Legal name (for tax records)</span>
-        <input className="input" name="legalName" defaultValue={p.legal_name ?? ''} maxLength={120} autoComplete="name" />
-        <span className="hint">Needed before your first payout. Only the team sees it.</span>
-      </label>
-      <div style={{ marginTop: 16 }}>{save}</div>
-    </ActionForm>
-  );
-  const notifications = (
-    <ActionForm action={profileAction} className="card stack" id="notifications">
-      <h2 className="h3">Notifications</h2>
-      <input type="hidden" name="_notifyEmail" value="1" />
-      {client ? null : (
-        <label className="check">
-          <input type="hidden" name="_matchAlerts" value="1" />
-          <input type="checkbox" name="matchAlerts" defaultChecked={Boolean(p.match_alerts)} />
-          <span>Email me when a new project matches my roles (at most one a day)</span>
-        </label>
-      )}
-      <label className="check">
-        <input type="checkbox" name="notifyEmail" defaultChecked={Boolean(p.notify_email)} />
-        <span>{client ? 'Email me about my projects: applications, submissions and payments' : 'Email me about my seats: approvals, milestones and payments'}</span>
-      </label>
-      <p className="hint">The in-app inbox is always on.</p>
-      <div style={{ marginTop: 12 }}>{save}</div>
-    </ActionForm>
-  );
-  const password = (
-    <ActionForm action={passwordAction} className="card stack">
-      <h2 className="h3">{p.has_password ? 'Change password' : 'Add a password'}</h2>
-      <p className="small muted">
-        Signed in with {p.has_google ? 'Google' : ''}
-        {p.has_google && p.has_password ? ' and ' : ''}
-        {p.has_password ? 'email and password' : ''} as {p.email}.
-      </p>
-      {p.has_password ? (
-        <label className="field">
-          <span className="label">Current password</span>
-          <input className="input" type="password" name="current" autoComplete="current-password" maxLength={200} />
-        </label>
-      ) : null}
-      <label className="field">
-        <span className="label">New password</span>
-        <input className="input" type="password" name="next" autoComplete="new-password" minLength={10} maxLength={200} />
-        <span className="hint">At least 10 characters.</span>
-      </label>
-      <div style={{ marginTop: 16 }}>
-        <SubmitButton className="btn" pendingText="Saving…">
-          Save password
-        </SubmitButton>
-      </div>
-    </ActionForm>
-  );
-  const security = (
-    <section className="card stack" id="security">
-      <h2 className="h3">Two-factor authentication</h2>
-      <TwoFactorForms enabled={p.totp_enabled} />
-      {admin && !p.totp_enabled ? <p className="notice notice-warn small">You are an admin: turn this on before you handle payouts.</p> : null}
-    </section>
-  );
-  const data = (
-    <section className="card stack" id="data">
-      <h2 className="h3">Your data</h2>
-      <p className="small muted">Download everything we hold about you as a file, or delete your account.</p>
-      <a className="btn btn-sm" href="/account/export" style={{ alignSelf: 'flex-start' }}>
-        Download my data (JSON)
-      </a>
-      <DeleteAccountForm />
-    </section>
-  );
-  const privacy = (
-    <section className="card card-mist small stack" style={{ ['--gap' as string]: '6px' }}>
-      <p className="strong">Privacy</p>
-      <p style={{ color: 'var(--ink-2)' }}>
-        {client
-          ? 'Professionals see your first name and last initial, your country and your hiring record. Your company, email and payment details stay private.'
-          : 'Your name, title, roles, portfolio and approved work show on your public profile. Work contents are visible only to you, the client, people they share the report with, and admins.'}
-      </p>
-    </section>
-  );
-  const tax = (
-    <section className="card stack" id="tax">
-      <h2 className="h3">Tax information</h2>
-      <TaxForm info={taxRecord} countries={COUNTRIES as unknown as [string, string][]} />
-    </section>
-  );
+export default async function Home() {
+  const user = await currentUser();
+  // Three projects: real ones first, topped up with clearly marked examples until there are enough.
+  const real = await listTables({ sort: 'top', limit: 3 });
+  const facts = await clientFacts(real.map((t) => t.product.owner_id));
+  const jobs: JobView[] = [...real.map((t) => jobFromTable(t, facts.get(t.product.owner_id))), ...DEMO_PROJECTS].slice(0, 3);
+  const clientHref = user ? '/submit' : '/signup?as=client&next=%2Fsubmit';
+  const proHref = user ? '/tables?start=1&as=pro' : '/signup?as=pro';
 
   return (
-    <AppShell active="settings">
-      <div className="wrap wrap-narrow section">
-        <h1 className="h2">Settings</h1>
-        <p className="muted small" style={{ marginTop: 4 }}>
-          {client ? 'Client settings. Switch to Professional in the account menu to edit your professional profile.' : 'Professional settings. Switch to Client in the account menu to edit your client profile.'}
-        </p>
-        {welcome ? <p className="notice notice-ember">Welcome to WhoIsMoth.</p> : null}
-        <div className="st-cols">
-          {client ? (
-            <>
-              <div className="st-col">
-                {basics}
-                {notifications}
-                {privacy}
-              </div>
-              <div className="st-col">
-                {photo}
-                {side}
-                {password}
-                {security}
-                {data}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="st-col">
-                {basics}
-                {roles}
-                {level}
-                {notifications}
-                {data}
-                {privacy}
-              </div>
-              <div className="st-col">
-                {photo}
-                {side}
-                {payouts}
-                {tax}
-                {password}
-                {security}
-              </div>
-            </>
-          )}
+    <>
+      <section className="lp-hero">
+        <div className="wrap lp-hero-in">
+          <div className="lp-text">
+            <h1 className="lp-title">
+              Build the <em>team</em> your project deserves.
+            </h1>
+            <p className="lp-lead">Bring different professionals together. Every person contributes their expertise, challenges assumptions, and helps make the final result better.</p>
+            <div className="lp-paths">
+              <Link href={clientHref} className="lp-path lp-path-main">
+                <IBriefcase size={20} />
+                <span>
+                  <b>Publish a project</b>
+                  <i>and build your team</i>
+                </span>
+                <IArrowUpRight size={18} />
+              </Link>
+              <Link href={proHref} className="lp-path">
+                <ISearch size={20} />
+                <span>
+                  <b>Find a project</b>
+                  <i>and start earning</i>
+                </span>
+                <IArrowUpRight size={18} />
+              </Link>
+            </div>
+            <ul className="lp-points">
+              <li>
+                <b>Different expertise, one project</b>
+                <span>A researcher, a designer, a developer, a reviewer: each sees what the others miss.</span>
+              </li>
+              <li>
+                <b>Each person owns their part</b>
+                <span>Every role has its own brief, budget and the human skills it needs.</span>
+              </li>
+              <li>
+                <b>You approve every contribution</b>
+                <span>Money is held, then released role by role when the work is right.</span>
+              </li>
+            </ul>
+          </div>
+          <div className="lp-art">
+            <HeroStory scenarios={HERO_SCENARIOS.map((s) => ({ ...s, photos: s.seats.map((x) => hasPhoto(x.name)) }))} />
+          </div>
         </div>
-      </div>
-    </AppShell>
+      </section>
+
+      <section className="wrap lp-section" aria-labelledby="pj-title">
+        <div className="lp-section-head">
+          <h2 id="pj-title" className="lp-h2">
+            Projects on the table
+          </h2>
+          <Link href="/tables" className="lp-more">
+            See all projects
+          </Link>
+        </div>
+        <div className="pb-grid">
+          {jobs.map((j) => (
+            <ProjectBox key={j.id} job={j} applyHref={j.example ? proHref : undefined} />
+          ))}
+        </div>
+      </section>
+
+      <section className="wrap lp-section" aria-labelledby="hv-title">
+        <div className="lp-section-head">
+          <h2 id="hv-title" className="lp-h2">
+            One project. Different expertise. Better decisions.
+          </h2>
+          <Link href="/human-jobs" className="lp-more">
+            Explore human capabilities
+          </Link>
+        </div>
+        <p className="lp-hv-lead">AI can help produce the work. People bring the judgment, experience, collaboration and responsibility that make the work worth trusting.</p>
+        <ul className="lp-hv">
+          {CONTRIBUTIONS.map((c) => (
+            <li key={c.role}>
+              <b>{c.role}</b>
+              <p>{c.text}</p>
+              <SkillChips skills={c.caps.map((id) => ({ id, name: capLabel(id) }))} size="xs" />
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="wrap lp-section">
+        <div className="lp-seat">
+          <div>
+            <h2 className="lp-h2">There is a seat for your expertise.</h2>
+            <p>Find a project that needs your role and your judgment. Own your part, work alongside other professionals, and get paid when it is approved.</p>
+          </div>
+          <div className="lp-seat-cta">
+            <Link href="/tables" className="btn btn-ink btn-lg">
+              Find a project and start earning
+            </Link>
+            <Link href="/submit" className="btn btn-lg">
+              Publish your own project
+            </Link>
+          </div>
+        </div>
+      </section>
+    </>
   );
 }

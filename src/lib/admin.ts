@@ -1,154 +1,182 @@
-// Read models and actions for the admin dashboard. Every caller must have
-// passed the server-side admin gate (ADMIN_EMAILS) first.
-import { getDb, nowIso } from './db.ts';
-import { audit } from './audit.ts';
-import { proofHost, isHostVerified } from './ownership.ts';
-import { balances } from './takes.ts';
-import { verifySale, fulfilOrder } from './payments.ts';
-import type { AppEnv } from './env.ts';
-import { allowedProductIds, getPricing } from './settings.ts';
+// Admin writes for the Human Advantage data. Every change is audited and marks the record as admin-owned,
+// so re-seeding from the research files never overwrites it.
+import { getDb, nowIso } from '../db.ts';
+import { audit } from '../audit.ts';
+import { slugify } from './capabilitySeed.ts';
+import { FAMILY_BY_ID, IMPORTANCE, type Importance } from './families.ts';
+import { ensureHuman, invalidateHuman, recomputeRoleAttrs, seedHuman } from './store.ts';
 
-export async function adminStats() {
-  const db = await getDb();
-  const one = async (sql: string, p: unknown[] = []) => Number((await db.get<{ n: number }>(sql, p))?.n ?? 0);
-  return {
-    users: await one('SELECT COUNT(*) AS n FROM users'),
-    openTables: await one("SELECT COUNT(*) AS n FROM products WHERE status = 'open'"),
-    awaitingFunding: await one("SELECT COUNT(*) AS n FROM products WHERE status = 'awaiting_funding'"),
-    takesToDecide: await one("SELECT COUNT(*) AS n FROM seats WHERE status = 'submitted'"),
-    openDisputes: await one("SELECT COUNT(*) AS n FROM disputes WHERE status = 'open'"),
-    flagged: await one("SELECT COUNT(*) AS n FROM takes WHERE flags <> ''"),
-    fundedCents: await one("SELECT COALESCE(SUM(amount_cents), 0) AS n FROM orders WHERE status = 'paid'"),
-    owedCents: await one('SELECT COALESCE(SUM(amount_cents), 0) AS n FROM ledger_entries'),
-  };
+type Ok = { ok: true; id?: string } | { ok: false; error: string };
+const BASES = ['assist', 'simulate', 'relation', 'presence', 'authority', 'accountable', 'context'];
+const STATUSES = ['published', 'draft', 'archived'];
+const IMPS: Importance[] = ['essential', 'valuable', 'complementary'];
+const t = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\r/g, '').trim().slice(0, max) : '');
+
+export interface CapInput {
+  id?: string;
+  name: unknown;
+  family: unknown;
+  basis: unknown;
+  definition: unknown;
+  why: unknown;
+  ai: unknown;
+  human: unknown;
+  industries: unknown;
+  status: unknown;
 }
 
-export async function adminUsers(q = '') {
+export async function saveCapability(adminId: string, input: CapInput): Promise<Ok> {
+  await ensureHuman();
+  const name = t(input.name, 90);
+  if (name.length < 3) return { ok: false, error: 'Give the capability a name (3–90 characters).' };
+  const family = t(input.family, 60);
+  if (!FAMILY_BY_ID.has(family)) return { ok: false, error: 'Pick a capability family.' };
+  const basis = BASES.includes(String(input.basis)) ? String(input.basis) : 'assist';
+  const status = STATUSES.includes(String(input.status)) ? String(input.status) : 'published';
+  const definition = t(input.definition, 400);
+  if (definition.length < 10) return { ok: false, error: 'Write a definition of at least 10 characters.' };
   const db = await getDb();
-  const like = `%${q.toLowerCase().replace(/[%_]/g, '')}%`;
-  return db.all<{ id: string; email: string; name: string; handle: string; email_verified_at: string | null; banned_at: string | null; created_at: string; has_google: number; has_password: number; email_flag: string | null; identity_verified_at: string | null; creator_warned_at: string | null; totp_enabled_at: string | null; linked: number }>(
-    `SELECT u.id, u.email, u.name, u.handle, u.email_verified_at, u.banned_at, u.created_at, u.email_flag, u.identity_verified_at, u.creator_warned_at, u.totp_enabled_at,
-       (SELECT COUNT(*) FROM account_links l WHERE l.user_a = u.id OR l.user_b = u.id) AS linked,
-       CASE WHEN EXISTS (SELECT 1 FROM auth_accounts a WHERE a.user_id = u.id AND a.provider = 'google') THEN 1 ELSE 0 END AS has_google,
-       CASE WHEN u.password_hash IS NULL THEN 0 ELSE 1 END AS has_password
-     FROM users u WHERE LOWER(u.email) LIKE ? OR LOWER(u.handle) LIKE ? ORDER BY u.created_at DESC LIMIT 200`,
-    [like, like],
-  );
-}
-
-export async function setBanned(adminId: string, userId: string, banned: boolean): Promise<void> {
-  const db = await getDb();
-  await db.run('UPDATE users SET banned_at = ? WHERE id = ?', [banned ? nowIso() : null, userId]);
-  if (banned) await db.run('DELETE FROM sessions WHERE user_id = ?', [userId]);
-  await audit(banned ? 'user.banned' : 'user.unbanned', adminId, { userId });
-}
-
-export interface AdminTableRow {
-  id: string;
-  slug: string;
-  name: string;
-  status: string;
-  reward_pool_cents: number;
-  fee_cents: number;
-  funded_at: string | null;
-  created_at: string;
-  owner_email: string;
-  owner_id: string;
-  url: string;
-  filled: number;
-  flags: string[];
-}
-
-/** Automated first look at every table, so a human reads the ones worth reading: a creator's first paid table, the same link posted by two accounts, a security seat nobody has proven ownership for. */
-export async function adminTables(): Promise<AdminTableRow[]> {
-  const db = await getDb();
-  const rows = await db.all<Omit<AdminTableRow, 'flags'>>(
-    `SELECT p.id, p.slug, p.name, p.status, p.reward_pool_cents, p.fee_cents, p.funded_at, p.created_at, p.url, p.owner_id, u.email AS owner_email,
-       (SELECT COUNT(*) FROM seats s WHERE s.product_id = p.id AND s.status IN ('submitted','approved','rejected','revision')) AS filled
-     FROM products p JOIN users u ON u.id = p.owner_id ORDER BY p.created_at DESC LIMIT 200`,
-  );
-  const out: AdminTableRow[] = [];
-  for (const r of rows) {
-    const flags: string[] = [];
-    const earlier = await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM products WHERE owner_id = ? AND created_at < ?', [r.owner_id, r.created_at]);
-    if (Number(earlier?.n ?? 0) === 0 && r.reward_pool_cents > 0) flags.push('first paid table');
-    if (r.url) {
-      const dup = await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM products WHERE url = ? AND owner_id <> ?', [r.url, r.owner_id]);
-      if (Number(dup?.n ?? 0) > 0) flags.push('same link as another account');
-    }
-    const sec = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM seats WHERE product_id = ? AND role = 'breaker'", [r.id]);
-    if (Number(sec?.n ?? 0) > 0) {
-      const host = proofHost(r.url);
-      if (!(await isHostVerified(r.owner_id, host))) flags.push('security seat, ownership unproven');
-    }
-    out.push({ ...r, flags });
+  const id = input.id ? String(input.id) : slugify(name);
+  if (!/^[a-z0-9-]{2,80}$/.test(id)) return { ok: false, error: 'That name cannot be turned into an id.' };
+  const exists = await db.get<{ id: string }>('SELECT id FROM hx_capabilities WHERE id = ?', [id]);
+  if (!input.id && exists) return { ok: false, error: 'A capability with this name already exists. Edit it instead.' };
+  const dupName = await db.get<{ id: string }>('SELECT id FROM hx_capabilities WHERE LOWER(name) = ? AND id <> ?', [name.toLowerCase(), id]);
+  if (dupName) return { ok: false, error: `Another capability already has this name (${dupName.id}).` };
+  const fields = [name, family, basis, definition, t(input.why, 600), t(input.ai, 600), t(input.human, 600), t(input.industries, 1200).split(/[\n,]/).map((x) => x.trim()).filter(Boolean).join('\n'), status, `${name} ${definition}`.toLowerCase(), nowIso()];
+  if (exists)
+    await db.run(
+      "UPDATE hx_capabilities SET name = ?, family_id = ?, basis = ?, definition = ?, why_value = ?, ai_assist = ?, human_remains = ?, industries = ?, status = ?, search = ?, updated_at = ?, origin = 'admin' WHERE id = ?",
+      [...fields, id],
+    );
+  else {
+    const num = Number((await db.get<{ n: number }>('SELECT MAX(num) AS n FROM hx_capabilities'))?.n ?? 0) + 1;
+    await db.run(
+      "INSERT INTO hx_capabilities (name, family_id, basis, definition, why_value, ai_assist, human_remains, industries, status, search, updated_at, origin, id, num) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'admin', ?, ?)",
+      [...fields, id, num],
+    );
   }
-  return out;
+  await audit(exists ? 'human.capability.updated' : 'human.capability.created', adminId, { id, status }, db);
+  invalidateHuman();
+  return { ok: true, id };
 }
 
-export async function adminDisputes() {
+export async function saveFamily(adminId: string, id: string, input: { name: unknown; summary: unknown; why: unknown; ai: unknown; human: unknown; color: unknown }): Promise<Ok> {
+  await ensureHuman();
+  const name = t(input.name, 60);
+  if (name.length < 3) return { ok: false, error: 'Name the family.' };
+  const color = /^#[0-9a-fA-F]{6}$/.test(String(input.color)) ? String(input.color) : null;
   const db = await getDb();
-  return db.all<{ id: string; seat_id: string; reason: string; status: string; created_at: string; judge_handle: string; product_name: string; product_slug: string; decision_reason: string | null; resolution_note: string; stage: string; settle_until: string | null; creator_reply: string; proposal: string; proposal_until: string | null; judge_accepts: number | null; owner_accepts: number | null }>(
-    `SELECT d.id, d.seat_id, d.reason, d.status, d.created_at, d.resolution_note, d.stage, d.settle_until, d.creator_reply, d.proposal, d.proposal_until, d.judge_accepts, d.owner_accepts, u.handle AS judge_handle, p.name AS product_name, p.slug AS product_slug, s.decision_reason
-     FROM disputes d JOIN seats s ON s.id = d.seat_id JOIN products p ON p.id = s.product_id JOIN users u ON u.id = d.judge_id
-     ORDER BY CASE WHEN d.status = 'open' THEN 0 ELSE 1 END, d.created_at DESC LIMIT 200`,
+  const n = await db.run('UPDATE hx_families SET name = ?, summary = ?, why = ?, ai_assist = ?, human_remains = ?, color = COALESCE(?, color), updated_at = ? WHERE id = ?', [
+    name, t(input.summary, 200), t(input.why, 600), t(input.ai, 600), t(input.human, 600), color, nowIso(), id,
+  ]);
+  if (!n) return { ok: false, error: 'Family not found.' };
+  await audit('human.family.updated', adminId, { id }, db);
+  invalidateHuman();
+  return { ok: true, id };
+}
+
+export async function saveRoleMeta(adminId: string, roleId: number, input: { status: unknown; classification: unknown }): Promise<Ok> {
+  await ensureHuman();
+  const db = await getDb();
+  const status = STATUSES.includes(String(input.status)) ? String(input.status) : 'published';
+  const cls = ['existing', 'evolved', 'new', 'emerging', 'speculative'].includes(String(input.classification)) ? String(input.classification) : null;
+  const n = await db.run('UPDATE hx_roles SET status = ?, classification_override = ?, updated_at = ? WHERE id = ?', [status, cls, nowIso(), roleId]);
+  if (!n) return { ok: false, error: 'Role not found.' };
+  await audit('human.role.updated', adminId, { roleId, status, classification: cls }, db);
+  invalidateHuman();
+  return { ok: true };
+}
+
+/** Add or change a role ↔ capability link (curated: never overwritten by a re-seed). */
+export async function saveRoleCap(adminId: string, roleId: number, input: { capability: unknown; importance: unknown; explanation: unknown; evidence: unknown }): Promise<Ok> {
+  await ensureHuman();
+  const db = await getDb();
+  const cap = t(input.capability, 80).toLowerCase();
+  if (!(await db.get('SELECT id FROM hx_capabilities WHERE id = ?', [cap]))) return { ok: false, error: 'Unknown capability id. Use the id shown in the capability list.' };
+  if (!(await db.get('SELECT id FROM hx_roles WHERE id = ?', [roleId]))) return { ok: false, error: 'Role not found.' };
+  const imp = IMPS.includes(input.importance as Importance) ? (input.importance as Importance) : 'valuable';
+  const explanation = t(input.explanation, 400);
+  if (explanation.length < 10) return { ok: false, error: 'Explain why this capability matters in the role (10+ characters).' };
+  await db.run(
+    `INSERT INTO hx_role_caps (role_id, capability_id, importance, weight, source, evidence, explanation, updated_at) VALUES (?, ?, ?, ?, 'admin', ?, ?, ?)
+     ON CONFLICT (role_id, capability_id) DO UPDATE SET importance = excluded.importance, weight = excluded.weight, source = 'admin', evidence = excluded.evidence, explanation = excluded.explanation, updated_at = excluded.updated_at`,
+    [roleId, cap, imp, IMPORTANCE[imp].weight, t(input.evidence, 120) || 'Editor review', explanation, nowIso()],
   );
+  await recomputeRoleAttrs(db, roleId);
+  await audit('human.mapping.saved', adminId, { roleId, capability: cap, importance: imp }, db);
+  invalidateHuman();
+  return { ok: true };
 }
 
-export async function adminFlagged() {
+export async function deleteRoleCap(adminId: string, roleId: number, cap: string): Promise<Ok> {
   const db = await getDb();
-  return db.all<{ seat_id: string; flags: string; headline: string; judge_handle: string; product_name: string; product_slug: string; status: string }>(
-    `SELECT t.seat_id, t.flags, t.headline, u.handle AS judge_handle, p.name AS product_name, p.slug AS product_slug, s.status
-     FROM takes t JOIN seats s ON s.id = t.seat_id JOIN products p ON p.id = s.product_id JOIN users u ON u.id = t.judge_id
-     WHERE t.flags <> '' ORDER BY t.updated_at DESC LIMIT 100`,
-  );
+  await db.run('DELETE FROM hx_role_caps WHERE role_id = ? AND capability_id = ?', [roleId, cap]);
+  await recomputeRoleAttrs(db, roleId);
+  await audit('human.mapping.deleted', adminId, { roleId, capability: cap }, db);
+  invalidateHuman();
+  return { ok: true };
 }
 
-export async function payableJudges() {
+const PROFILE_KEYS = ['why', 'problem', 'hirers', 'work', 'aiDoes', 'humanOwns', 'whyPay', 'skills', 'entry', 'evidence', 'uncertainties', 'alternative'] as const;
+export const FUTURE_FIELDS = PROFILE_KEYS;
+
+export async function saveFuture(adminId: string, input: Record<string, unknown> & { id?: string }): Promise<Ok> {
+  await ensureHuman();
+  const title = t(input.title, 100);
+  if (title.length < 4) return { ok: false, error: 'Give the profession a title.' };
+  const cls = ['existing', 'evolved', 'emerging', 'new', 'speculative'].includes(String(input.classification)) ? String(input.classification) : 'speculative';
+  const horizon = ['2027-2028', '2029-2030', '2031-2035', '2036-2040', '2041+'].includes(String(input.horizon)) ? String(input.horizon) : '2031-2035';
+  const conf = ['High', 'Medium', 'Low'].includes(String(input.confidence)) ? String(input.confidence) : 'Low';
+  const status = STATUSES.includes(String(input.status)) ? String(input.status) : 'draft';
+  const profile: Record<string, string> = {};
+  for (const k of PROFILE_KEYS) profile[k] = t(input[k], 1200);
+  if (status === 'published' && PROFILE_KEYS.some((k) => profile[k].length < 10)) return { ok: false, error: 'Fill in every profile field before publishing (evidence, uncertainties and the alternative outcome included).' };
+  if (/\$\s?\d|\d+\s?%/.test(Object.values(profile).join(' '))) return { ok: false, error: 'Remove salary, money or percentage figures: future profiles do not publish demand or pay numbers.' };
+  const id = input.id ? String(input.id) : slugify(title);
   const db = await getDb();
-  const rows = await db.all<{ id: string; name: string; handle: string; email: string; payout_method: string | null; payout_details: string | null }>(
-    'SELECT DISTINCT u.id, u.name, u.handle, u.email, u.payout_method, u.payout_details FROM users u JOIN ledger_entries l ON l.user_id = u.id ORDER BY u.handle',
-  );
-  const out = [];
-  for (const r of rows) out.push({ ...r, ...(await balances(r.id)) });
-  return out;
+  const exists = await db.get('SELECT id FROM hx_future_roles WHERE id = ?', [id]);
+  if (!input.id && exists) return { ok: false, error: 'A future profession with this title exists.' };
+  const sources = t(input.sources, 400).split(/[\n,]/).map((x) => x.trim()).filter(Boolean).join('\n');
+  const vals = [title, t(input.industry, 80), t(input.theme, 80), cls, horizon, conf, JSON.stringify(profile), sources, status, nowIso().slice(0, 10), nowIso()];
+  if (exists) await db.run('UPDATE hx_future_roles SET title = ?, industry = ?, theme = ?, classification = ?, horizon = ?, confidence = ?, profile = ?, sources = ?, status = ?, reviewed_at = ?, updated_at = ? WHERE id = ?', [...vals, id]);
+  else await db.run('INSERT INTO hx_future_roles (title, industry, theme, classification, horizon, confidence, profile, sources, status, reviewed_at, updated_at, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [...vals, id]);
+  // Capabilities: "id:importance" per line.
+  const caps = t(input.caps, 2000).split('\n').map((l) => l.trim()).filter(Boolean);
+  if (caps.length) {
+    await db.run('DELETE FROM hx_future_caps WHERE future_id = ?', [id]);
+    for (const l of caps.slice(0, 20)) {
+      const [cid, imp] = l.split(':').map((x) => x.trim());
+      const importance = IMPS.includes(imp as Importance) ? (imp as Importance) : 'valuable';
+      if (await db.get('SELECT id FROM hx_capabilities WHERE id = ?', [cid]))
+        await db.run('INSERT INTO hx_future_caps (future_id, capability_id, importance, weight) VALUES (?, ?, ?, ?) ON CONFLICT (future_id, capability_id) DO NOTHING', [id, cid, importance, IMPORTANCE[importance].weight]);
+    }
+  }
+  await audit(exists ? 'human.future.updated' : 'human.future.created', adminId, { id, status }, db);
+  invalidateHuman();
+  return { ok: true, id };
 }
 
-export async function payoutHistory(userId?: string) {
+export async function saveSource(adminId: string, input: Record<string, unknown> & { id?: string }): Promise<Ok> {
+  await ensureHuman();
+  const title = t(input.title, 300);
+  if (title.length < 4) return { ok: false, error: 'Give the source a title.' };
+  const url = t(input.url, 400);
+  if (url && !/^(https:\/\/|\/)/.test(url)) return { ok: false, error: 'Links must start with https://.' };
+  const id = input.id ? String(input.id) : slugify(title).slice(0, 60);
   const db = await getDb();
-  return db.all<{ id: string; user_id: string; handle: string; amount_cents: number; method: string; reference: string; status: string; note: string; created_at: string }>(
-    `SELECT po.id, po.user_id, u.handle, po.amount_cents, po.method, po.reference, po.status, po.note, po.created_at
-     FROM payouts po JOIN users u ON u.id = po.user_id ${userId ? 'WHERE po.user_id = ?' : ''} ORDER BY po.created_at DESC LIMIT 200`,
-    userId ? [userId] : [],
-  );
+  const exists = await db.get('SELECT id FROM hx_sources WHERE id = ?', [id]);
+  const vals = [title, t(input.publisher, 200), t(input.published, 20), t(input.geography, 120), t(input.type, 60), url, t(input.note, 600), ['High', 'Medium', 'Low'].includes(String(input.confidence)) ? String(input.confidence) : 'Medium', t(input.reviewed, 10) || nowIso().slice(0, 10), nowIso()];
+  if (exists) await db.run('UPDATE hx_sources SET title = ?, publisher = ?, published = ?, geography = ?, evidence_type = ?, url = ?, note = ?, confidence = ?, reviewed_at = ?, updated_at = ? WHERE id = ?', [...vals, id]);
+  else await db.run('INSERT INTO hx_sources (title, publisher, published, geography, evidence_type, url, note, confidence, reviewed_at, updated_at, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [...vals, id]);
+  await audit(exists ? 'human.source.updated' : 'human.source.created', adminId, { id }, db);
+  return { ok: true, id };
 }
 
-export async function paymentLog() {
+export async function reseed(adminId: string): Promise<Ok> {
   const db = await getDb();
-  const orders = await db.all<{ id: string; ref: string; amount_cents: number; status: string; external_sale_id: string | null; is_test: number; created_at: string; paid_at: string | null; product_name: string; product_slug: string }>(
-    `SELECT o.id, o.ref, o.amount_cents, o.status, o.external_sale_id, o.is_test, o.created_at, o.paid_at, p.name AS product_name, p.slug AS product_slug
-     FROM orders o JOIN products p ON p.id = o.product_id ORDER BY o.created_at DESC LIMIT 100`,
-  );
-  const events = await db.all<{ id: string; external_sale_id: string | null; outcome: string; error_code: string | null; received_at: string }>(
-    'SELECT id, external_sale_id, outcome, error_code, received_at FROM payment_events ORDER BY received_at DESC LIMIT 100',
-  );
-  return { orders, events };
-}
-
-export async function auditLog() {
-  const db = await getDb();
-  return db.all<{ id: string; actor_id: string | null; action: string; metadata_json: string; created_at: string }>('SELECT * FROM audit_events ORDER BY created_at DESC LIMIT 300');
-}
-
-/** For a ping that never arrived: confirm a sale id with Gumroad and attach it to an order ref. */
-export async function confirmSaleManually(adminId: string, ref: string, saleId: string, e: AppEnv, fetchImpl: typeof fetch = fetch): Promise<{ ok: boolean; message: string }> {
-  if (!/^[A-Za-z0-9_=-]{4,80}$/.test(saleId)) return { ok: false, message: 'That does not look like a Gumroad sale id.' };
-  const db = await getDb();
-  const order = await db.get<{ allow_test: number }>('SELECT allow_test FROM orders WHERE ref = ?', [ref]);
-  const v = await verifySale(saleId, e, fetchImpl, { productIds: allowedProductIds(await getPricing(e)), allowTest: Boolean(order?.allow_test) });
-  if (!v.ok) return { ok: false, message: `Gumroad did not confirm this sale (${v.error}).` };
-  if (v.sale.refunded || v.sale.disputed) return { ok: false, message: 'That sale was refunded or disputed.' };
-  const outcome = await fulfilOrder(ref, v.sale);
-  await audit('payment.manual_confirm', adminId, { ref, outcome });
-  return { ok: outcome === 'funded' || outcome === 'already_funded', message: outcome.replace(/_/g, ' ') };
+  await db.run("DELETE FROM hx_meta WHERE key = 'seed'");
+  invalidateHuman(true);
+  await seedHuman();
+  await audit('human.reseeded', adminId, {}, db);
+  return { ok: true };
 }

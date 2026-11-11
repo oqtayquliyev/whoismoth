@@ -19,7 +19,7 @@ import { suggestRoles } from '@/lib/roleMarket.ts';
 import { getMode } from '@/lib/mode.ts';
 import { PayoutFields } from '@/components/PayoutFields.tsx';
 import { HumanSkillPicker } from '@/components/human/HumanSkillPicker.tsx';
-import { capLabel, hxIndex, suggestForSpecs } from '@/lib/human/store.ts';
+import { capLabel, hxIndex, suggestForSpecs, within } from '@/lib/human/store.ts';
 
 export const metadata: Metadata = { title: 'Settings' };
 export const dynamic = 'force-dynamic';
@@ -28,7 +28,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const { welcome } = await searchParams;
   const user = await requireUser('/settings');
   const p = (await getProfile(user.id))!;
-  await hxIndex();
+  await within(hxIndex(), 4000);
   const myTitles = p.specializations.length ? p.specializations : p.skills.map((r) => ROLES[r].name);
   const seen = new Set<string>();
   const roleTitles = [...ROLE_KEYS.map((k) => ROLES[k].name), ...specializationTitles().map((x) => x.title)].filter((t) => (seen.has(t.toLowerCase()) ? false : (seen.add(t.toLowerCase()), true))).sort((a, b) => a.localeCompare(b));
