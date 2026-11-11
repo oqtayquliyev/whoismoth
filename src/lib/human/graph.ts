@@ -2,7 +2,7 @@
 // profession) with its branches, and one page of the chosen branch's items. Every item is itself a focus, so the
 // graph can be walked as deep as the data goes. Server-only.
 import { getDb } from '../db.ts';
-import { buildRoleWhere, capabilityDetail, hxIndex, listFutures, roleBrief, roleCaps, roleGrowth, searchRoles, similarRoles, type RoleFilters } from './store.ts';
+import { buildRoleWhere, capabilityDetail, hxIndex, industryList, listFutures, marketFacets, roleBrief, roleCaps, roleGrowth, roleSeries, searchRoles, similarRoles, type RoleFilters } from './store.ts';
 import { parseRoleFilters } from './params.ts';
 import { HORIZONS } from './futureSeed.ts';
 import { IMPORTANCE } from './families.ts';
@@ -26,8 +26,17 @@ export interface GBranch {
   count: number;
   icon: string;
 }
+export interface GStats {
+  expoOf: string; // "AI exposure of …"
+  trendOf: string; // "Outlook trend of …"
+  total: number;
+  growing: number;
+  exposure: { level: string; n: number; growing: number }[];
+  trend: { label: string; values: number[] }[];
+}
 export interface GView {
-  focus: { kind: GKind; id: string; title: string; eyebrow: string; href: string; total: number; unit: string; facts: string[] };
+  focus: { kind: GKind; id: string; title: string; eyebrow: string; href: string; total: number; unit: string; facts: string[]; tone: GTone };
+  stats: GStats | null;
   branches: GBranch[];
   branch: string;
   items: GItem[];
@@ -36,6 +45,24 @@ export interface GView {
 }
 
 export const G_PAGE = 16;
+
+/** The colour of a group: green when growth clearly outweighs decline, red when decline does, amber otherwise. */
+function groupTone(o: Record<string, number>, total: number): GTone {
+  if (!total) return 'flat';
+  const up = (o.growing ?? 0) + (o.specialized ?? 0);
+  const down = (o.shrinking ?? 0) + (o.displaced ?? 0);
+  const score = (up - down) / total;
+  return score >= 0.15 ? 'up' : score <= -0.1 ? 'down' : 'flat';
+}
+
+/** Exposure spread and outlook trend for a set of role filters, titled for the focus. */
+async function statsFor(f: RoleFilters, of: string): Promise<{ stats: GStats; tone: GTone }> {
+  const m = await marketFacets(f);
+  return {
+    stats: { expoOf: of, trendOf: of, total: m.total, growing: m.growing, exposure: m.exposure, trend: m.trend.map((t) => (t.label === 'This view' ? { ...t, label: of } : t)) },
+    tone: groupTone(m.outlook, m.total),
+  };
+}
 const UP: Outlook[] = ['growing', 'specialized'];
 const tone = (o: Outlook): GTone => (o === 'growing' || o === 'specialized' ? 'up' : o === 'shrinking' || o === 'displaced' ? 'down' : 'flat');
 const level = (o: Outlook) => (o === 'growing' || o === 'specialized' ? 3 : o === 'stable' || o === 'unclear' ? 2 : 1);
@@ -173,7 +200,7 @@ export async function graphView(kind: GKind, id: string, want?: string, page = 1
   if (kind === 'market' || kind === 'industry' || kind === 'family') {
     const f: RoleFilters =
       kind === 'market' ? { ...parseRoleFilters(Object.fromEntries(new URLSearchParams(id))), page: 1 } : kind === 'industry' ? { industry: [id] } : { family: [id] };
-    const parts = await marketParts(f);
+    const [parts, facts] = await Promise.all([marketParts(f), statsFor(f, '')]);
     let extra: GBranch[] = [];
     let extraItems: (key: string, p: number) => { items: GItem[]; total: number } | null = () => null;
     let focus: GView['focus'];
@@ -198,30 +225,32 @@ export async function graphView(kind: GKind, id: string, want?: string, page = 1
               items: slice(near, clampPage(p, near.length)).map((i) => ({ kind: 'industry' as const, id: i.industry_slug, label: i.industry, meta: plural(Number(i.n), 'role'), tone: Number(i.g) ? ('up' as const) : ('flat' as const), level: 2 })),
             }
           : null;
-      focus = { kind, id, title: name, eyebrow: 'Industry', href: `/human-jobs/roles?ind=${encodeURIComponent(id)}`, total: parts.total, unit: parts.total === 1 ? 'role' : 'roles', facts: [plural(parts.growing, 'growing role')] };
+      focus = { kind, id, title: name, eyebrow: 'Industry', href: `/human-jobs/roles?ind=${encodeURIComponent(id)}`, total: parts.total, unit: parts.total === 1 ? 'role' : 'roles', facts: [plural(parts.growing, 'growing role')], tone: 'flat' };
     } else if (kind === 'family') {
       const fam = idx.families.find((x) => x.id === id);
       if (!fam) return null;
       const famCaps = idx.list.filter((c) => c.family_id === id).sort((a, b) => b.roles - a.roles || a.name.localeCompare(b.name));
       extra = [{ key: 'members', label: 'In this family', count: famCaps.length, icon: 'sparkles' }];
       extraItems = (key, p) => (key === 'members' ? { total: famCaps.length, items: slice(famCaps, clampPage(p, famCaps.length)).map(capItem) } : null);
-      focus = { kind, id, title: fam.name, eyebrow: 'Capability family', href: `/human-jobs/capabilities?f=${encodeURIComponent(id)}`, total: parts.total, unit: parts.total === 1 ? 'role' : 'roles', facts: [plural(famCaps.length, 'capability', 'capabilities')] };
+      focus = { kind, id, title: fam.name, eyebrow: 'Capability family', href: `/human-jobs/capabilities?f=${encodeURIComponent(id)}`, total: parts.total, unit: parts.total === 1 ? 'role' : 'roles', facts: [plural(famCaps.length, 'capability', 'capabilities')], tone: 'flat' };
     } else {
       const filtered = id.length > 0;
-      focus = { kind, id, title: filtered ? 'This selection' : 'All roles', eyebrow: 'Role market', href: `/human-jobs/roles${id ? `?${id}` : ''}`, total: parts.total, unit: parts.total === 1 ? 'role' : 'roles', facts: [`${parts.total ? Math.round((parts.growing / parts.total) * 100) : 0}% growing`] };
+      focus = { kind, id, title: filtered ? 'This selection' : 'All roles', eyebrow: 'Role market', href: `/human-jobs/roles${id ? `?${id}` : ''}`, total: parts.total, unit: parts.total === 1 ? 'role' : 'roles', facts: [`${parts.total ? Math.round((parts.growing / parts.total) * 100) : 0}% growing`], tone: 'flat' };
     }
     const order = kind === 'family' ? ['members'] : [];
     const branches = [...marketBranches(parts, extra, kind === 'industry' ? ['industries'] : [])].sort((a, b) => (order.includes(b.key) ? 1 : 0) - (order.includes(a.key) ? 1 : 0));
     const branch = pick(branches, want);
     const got = extraItems(branch, page) ?? (await marketBranch(f, parts, branch, page));
-    return { focus, branches, branch, items: got.items, page: clampPage(page, got.total), pages: pages(got.total) };
+    const of = focus.title === 'This selection' ? 'this selection' : focus.title;
+    const stats = { ...facts.stats, expoOf: of, trendOf: of, trend: facts.stats.trend.map((t) => (t.label === '' ? { ...t, label: of } : t)) };
+    return { focus: { ...focus, tone: facts.tone }, stats, branches, branch, items: got.items, page: clampPage(page, got.total), pages: pages(got.total) };
   }
 
   if (kind === 'capability') {
     const d = await capabilityDetail(id);
     if (!d) return null;
     const f: RoleFilters = { caps: [id] };
-    const parts = await marketParts(f);
+    const [parts, facts] = await Promise.all([marketParts(f), statsFor(f, d.cap.name)]);
     const related = [...d.related, ...d.sameFamily].map((c) => ({ id: c.id, name: c.name, roles: c.roles, essential: c.essential }));
     const extra: GBranch[] = [
       { key: 'related', label: 'Related', count: related.length, icon: 'link' },
@@ -234,7 +263,8 @@ export async function graphView(kind: GKind, id: string, want?: string, page = 1
     else if (branch === 'family') got = { total: 1, items: [{ kind: 'family', id: d.family.id, label: d.family.name, meta: plural(d.family.count, 'capability', 'capabilities'), tone: 'flat', level: 2 }] };
     else got = await marketBranch(f, parts, branch, page);
     return {
-      focus: { kind, id, title: d.cap.name, eyebrow: 'Capability', href: `/human-jobs/capabilities/${id}`, total: parts.total, unit: parts.total === 1 ? 'role' : 'roles', facts: [d.family.name] },
+      focus: { kind, id, title: d.cap.name, eyebrow: 'Capability', href: `/human-jobs/capabilities/${id}`, total: parts.total, unit: parts.total === 1 ? 'role' : 'roles', facts: [d.family.name], tone: facts.tone },
+      stats: facts.stats,
       branches,
       branch,
       items: got.items,
@@ -248,7 +278,20 @@ export async function graphView(kind: GKind, id: string, want?: string, page = 1
     if (!Number.isInteger(rid) || rid <= 0) return null;
     const r = await roleBrief(rid);
     if (!r || r.status !== 'published') return null;
-    const [caps, similar, alt, futures] = await Promise.all([roleCaps(rid), similarRoles(rid, { limit: 48 }), similarRoles(rid, { otherGroups: true, limit: 32 }), listFutures()]);
+    const [caps, similar, alt, futures, ind] = await Promise.all([
+      roleCaps(rid),
+      similarRoles(rid, { limit: 48 }),
+      similarRoles(rid, { otherGroups: true, limit: 32 }),
+      listFutures(),
+      statsFor({ industry: [r.industry_slug] }, r.industry),
+    ]);
+    // The role's own line leads the trend, against its industry and the whole market; exposure shows its industry.
+    const roleStats: GStats = {
+      ...ind.stats,
+      expoOf: r.industry,
+      trendOf: r.title,
+      trend: [{ label: r.title, values: roleSeries(rid) }, ...ind.stats.trend.filter((t) => t.label === r.industry || t.label === 'All roles')],
+    };
     const mine = new Set(caps.map((c) => c.capability_id));
     const fut = futures
       .map((x) => ({ x, n: x.caps.filter((c) => mine.has(c.id)).length }))
@@ -285,7 +328,8 @@ export async function graphView(kind: GKind, id: string, want?: string, page = 1
       got = { total: fut.length, items: slice(fut, clampPage(page, fut.length)).map(futureItem) };
     }
     return {
-      focus: { kind, id, title: r.title, eyebrow: r.industry, href: `/human-jobs?role=${rid}`, total: caps.length, unit: caps.length === 1 ? 'capability' : 'capabilities', facts: [OUTLOOK_LABEL[r.outlook], growthMeta(rid), r.level] },
+      focus: { kind, id, title: r.title, eyebrow: r.industry, href: `/human-jobs?role=${rid}`, total: caps.length, unit: caps.length === 1 ? 'capability' : 'capabilities', facts: [OUTLOOK_LABEL[r.outlook], growthMeta(rid), r.level], tone: tone(r.outlook) },
+      stats: roleStats,
       branches,
       branch,
       items: got.items,
@@ -325,7 +369,8 @@ export async function graphView(kind: GKind, id: string, want?: string, page = 1
       got = { total: others.length, items: slice(others, clampPage(page, others.length)).map(futureItem) };
     }
     return {
-      focus: { kind, id, title: x.title, eyebrow: 'Future profession · forecast', href: `/human-jobs/future/${id}`, total: x.caps.length, unit: x.caps.length === 1 ? 'capability' : 'capabilities', facts: [horizonLabel(x.horizon), x.industry].filter(Boolean) },
+      focus: { kind, id, title: x.title, eyebrow: 'Future profession · forecast', href: `/human-jobs/future/${id}`, total: x.caps.length, unit: x.caps.length === 1 ? 'capability' : 'capabilities', facts: [horizonLabel(x.horizon), x.industry].filter(Boolean), tone: 'spec' },
+      stats: null,
       branches,
       branch,
       items: got.items,
@@ -344,4 +389,62 @@ export function parseFocus(raw: string | undefined | null): { kind: GKind; id: s
   const id = dot < 0 ? '' : s.slice(dot + 1);
   if (!G_KINDS.includes(kind) || (kind !== 'market' && !id) || id.length > 400) return { kind: 'market', id: '' };
   return { kind, id };
+}
+
+// ---------- search (the big bar above the graph, and the search boxes' suggestion lists) ----------
+
+export interface GHit {
+  kind: GKind;
+  id: string;
+  label: string;
+  meta: string;
+}
+
+/** Roles, capabilities, industries and future professions matching the text; popular ones when it is empty. */
+export async function searchAll(raw: string, kinds: GKind[] = ['role', 'capability', 'industry', 'future', 'family'], per = 5): Promise<GHit[]> {
+  const q = raw.trim().toLowerCase().slice(0, 60);
+  const has = (k: GKind) => kinds.includes(k);
+  const words = q.split(/\s+/).filter(Boolean);
+  const match = (s: string) => words.every((w) => s.toLowerCase().includes(w));
+  const rank = (s: string) => (s.toLowerCase().startsWith(q) ? 0 : 1);
+  const [idx, inds, futures, roles] = await Promise.all([
+    hxIndex(),
+    has('industry') ? industryList() : Promise.resolve([]),
+    has('future') ? listFutures() : Promise.resolve([]),
+    has('role') ? searchRoles({ q: q || undefined, sort: q ? 'relevance' : 'growth', page: 1, size: per }) : Promise.resolve({ items: [] }),
+  ]);
+  const out: GHit[] = [];
+  if (has('role')) for (const r of roles.items.slice(0, per)) out.push({ kind: 'role', id: String(r.id), label: r.title, meta: r.industry });
+  if (has('capability'))
+    out.push(
+      ...idx.list
+        .filter((c) => !q || match(c.name))
+        .sort((a, b) => (q ? rank(a.name) - rank(b.name) : 0) || b.roles - a.roles || a.name.localeCompare(b.name))
+        .slice(0, per)
+        .map((c) => ({ kind: 'capability' as const, id: c.id, label: c.name, meta: idx.families.find((f) => f.id === c.family_id)?.name ?? 'Capability' })),
+    );
+  if (has('industry')) {
+    const seen = new Map<string, { slug: string; name: string; n: number }>();
+    for (const i of inds) {
+      const cur = seen.get(i.industry_slug);
+      seen.set(i.industry_slug, { slug: i.industry_slug, name: i.industry, n: (cur?.n ?? 0) + Number(i.n) });
+    }
+    out.push(
+      ...[...seen.values()]
+        .filter((i) => !q || match(i.name))
+        .sort((a, b) => (q ? rank(a.name) - rank(b.name) : 0) || b.n - a.n)
+        .slice(0, per)
+        .map((i) => ({ kind: 'industry' as const, id: i.slug, label: i.name, meta: plural(i.n, 'role') })),
+    );
+  }
+  if (has('family') && q)
+    out.push(...idx.families.filter((f) => match(f.name)).slice(0, 3).map((f) => ({ kind: 'family' as const, id: f.id, label: f.name, meta: 'Capability family' })));
+  if (has('future'))
+    out.push(
+      ...futures
+        .filter((x) => !q || match(`${x.title} ${x.industry}`))
+        .slice(0, q ? per : 3)
+        .map((x) => ({ kind: 'future' as const, id: x.id, label: x.title, meta: `Future job · ${horizonLabel(x.horizon)}` })),
+    );
+  return out;
 }

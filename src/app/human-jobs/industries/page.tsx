@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SuggestBox } from '@/components/human/SuggestBox.tsx';
 import { IndustryCard } from '@/components/human/IndustryCard.tsx';
 import { GROUP_COLOR, change, industries, liveCounts, outlook, remoteRoles } from '@/lib/roleMarket.ts';
 import { budget, industryComparison } from '@/lib/human/store.ts';
-import { ISearch } from '@/components/Icons.tsx';
 import { Spark } from '@/components/Spark.tsx';
 import { ROLES as CORE, lensFor } from '@/lib/roles.ts';
 
@@ -152,10 +152,7 @@ export default async function IndustriesPage({ searchParams }: { searchParams: P
             </div>
           </div>
           <form className="rm-bar" action="/human-jobs/industries" method="get" role="search">
-            <label className="rm-search">
-              <ISearch size={17} />
-              <input name="q" defaultValue={q} placeholder="Search industries or roles" aria-label="Search industries" />
-            </label>
+            <SuggestBox name="q" defaultValue={q} kinds={['industry', 'role']} per={6} placeholder="Search industries or roles" ariaLabel="Search industries" className="rm-search-sg" />
             {group ? <input type="hidden" name="group" value={group} /> : null}
             <label className="rm-sort">
               <span>Sort</span>

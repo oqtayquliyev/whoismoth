@@ -9,7 +9,7 @@ function smooth(pts: [number, number][]): string {
   return pts.map(([x, y], i) => (i ? `C ${(pts[i - 1][0] + x) / 2} ${pts[i - 1][1]}, ${(pts[i - 1][0] + x) / 2} ${y}, ${x} ${y}` : `M ${x} ${y}`)).join(' ');
 }
 
-export function ExposureBand({ total, growing, exposure }: { total: number; growing: number; exposure: { level: string; n: number; growing: number }[] }) {
+export function ExposureBand({ total, growing, exposure, of }: { total: number; growing: number; exposure: { level: string; n: number; growing: number }[]; of?: string }) {
   const W = 520;
   const H = 260;
   const mid = 150;
@@ -23,7 +23,10 @@ export function ExposureBand({ total, growing, exposure }: { total: number; grow
   return (
     <figure className="mc">
       <figcaption className="mc-head">
-        <b>AI exposure</b>
+        <b>
+          AI exposure{of ? <span className="mc-of"> of {of}</span> : null}
+        </b>
+        <span className="mc-sub">Share of roles by level</span>
       </figcaption>
       <dl className="mc-kpis">
         <div>
@@ -84,13 +87,13 @@ export function ExposureBand({ total, growing, exposure }: { total: number; grow
   );
 }
 
-export function OutlookTrend({ trend }: { trend: { label: string; values: number[] }[] }) {
+export function OutlookTrend({ trend, of }: { trend: { label: string; values: number[] }[]; of?: string }) {
   // Hide a line that duplicates another (e.g. "This view" when nothing is filtered).
   const lines = trend.filter((t, i) => !trend.slice(0, i).some((o) => o.values.join() === t.values.join()));
   const W = 560;
-  const H = 300;
+  const H = 410;
   const L = 44;
-  const R = 170;
+  const R = 156;
   const T = 24;
   const B = 34;
   const all = lines.flatMap((l) => l.values);
@@ -109,7 +112,9 @@ export function OutlookTrend({ trend }: { trend: { label: string; values: number
   return (
     <figure className="mc">
       <figcaption className="mc-head">
-        <b>Outlook trend</b>
+        <b>
+          Outlook trend{of ? <span className="mc-of"> of {of}</span> : null}
+        </b>
         <span className="mc-sub">Index, 2026 = 100</span>
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} className="mc-svg" role="img" aria-label={`Outlook index 2026 to 2030: ${lines.map((l) => `${l.label} ${l.values[4]}`).join(', ')}`}>
@@ -164,7 +169,7 @@ export function OutlookTrend({ trend }: { trend: { label: string; values: number
           <g key={`e${l.label}`} transform={`translate(${W - R + 26}, ${endY.get(i)! - 15})`}>
             <rect width={R - 30} height="30" rx="15" className={i === 0 ? 'mc-end-on' : 'mc-end'} />
             <text x={(R - 30) / 2} y="20" textAnchor="middle" className={i === 0 ? 'mc-end-t-on' : 'mc-end-t'}>
-              {l.label.length > 20 ? `${l.label.slice(0, 19)}…` : l.label}
+              {l.label.length > 17 ? `${l.label.slice(0, 16)}…` : l.label}
             </text>
           </g>
         ))}

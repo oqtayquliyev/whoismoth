@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useContext, useEffect, useMemo, useState, useTransition, type ReactNode } from 'react';
 import { HxIcon } from './HxIcon.tsx';
+import { SuggestBox } from './SuggestBox.tsx';
+import { pageHref } from './graphLinks.ts';
 import { CapSearch } from './CapSearch.tsx';
 
 type Opt = { v: string; label: string; n?: number };
@@ -100,6 +102,7 @@ function FGroup({ q, k, title, opts }: { q: Q; k: string; title: string; opts: O
 
 export function RoleFilterPanel({ options, signedIn, saved, nav }: { options: FilterOptions; signedIn: boolean; saved: string | null; nav?: ReactNode }) {
   const q = useQuery();
+  const router = useRouter();
   const [text, setText] = useState(q.local.get('q') ?? '');
   useEffect(() => {
     const t = setTimeout(() => {
@@ -127,15 +130,23 @@ export function RoleFilterPanel({ options, signedIn, saved, nav }: { options: Fi
   return (
     <div className="mk-rail-f" role="search" aria-label="Filter roles">
       {nav}
-      <label className="ha-search mk-search">
-        <HxIcon name="search" size={16} />
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search roles or skills" aria-label="Search roles" />
-        {text ? (
-          <button type="button" onClick={() => setText('')} aria-label="Clear search">
-            <HxIcon name="x" size={14} />
-          </button>
-        ) : null}
-      </label>
+      <SuggestBox
+        value={text}
+        onChange={setText}
+        onSubmit={(t) => setText(t)}
+        placeholder="Search roles or skills"
+        ariaLabel="Search roles, capabilities or industries"
+        per={4}
+        onPick={(h) => {
+          // A capability, family or industry narrows the market; a role or future job opens its page.
+          if (h.kind === 'capability') {
+            setNames((n) => ({ ...n, [h.id]: h.label }));
+            q.set('c', [...new Set([...caps, h.id])]);
+          } else if (h.kind === 'family') q.set('fam', [...new Set([...q.get('fam'), h.id])]);
+          else if (h.kind === 'industry') q.set('ind', [...new Set([...q.get('ind'), h.id])]);
+          else router.push(pageHref(h.kind, h.id));
+        }}
+      />
       <div className="mk-fhead">
         <button type="button" className="mk-ftoggle" onClick={() => setOpen(!open)} aria-expanded={open}>
           <HxIcon name="sliders" size={15} /> Filters {nFilters ? <em>{nFilters}</em> : null}

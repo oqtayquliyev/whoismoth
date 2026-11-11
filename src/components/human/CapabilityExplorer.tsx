@@ -4,6 +4,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HxIcon } from './HxIcon.tsx';
+import { SuggestBox } from './SuggestBox.tsx';
 
 export interface FamilyLite {
   id: string;
@@ -231,15 +232,15 @@ export function CapabilityExplorer({ families, initial, total }: { families: Fam
 
       <section ref={topRef} aria-label="Capabilities" style={{ scrollMarginTop: 80 }}>
         <div className="ha-main-head">
-          <label className="ha-search">
-            <HxIcon name="search" size={17} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search 570+ capabilities, e.g. negotiation, triage, provenance" aria-label="Search capabilities" />
-            {q ? (
-              <button type="button" onClick={() => setQ('')} aria-label="Clear search">
-                <HxIcon name="x" size={15} />
-              </button>
-            ) : null}
-          </label>
+          <SuggestBox
+            value={q}
+            onChange={setQ}
+            onSubmit={setQ}
+            kinds={['capability', 'family']}
+            per={8}
+            placeholder="Search 570+ capabilities, e.g. negotiation, triage, provenance"
+            ariaLabel="Search capabilities"
+          />
           <div className="ha-main-bar">
             <span className="ha-count">
               <b>{items ? count : '…'}</b> {fam ? `in ${fam.name}` : 'capabilities'}

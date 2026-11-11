@@ -10,10 +10,6 @@ import {
 import { ExploreGraph } from "@/components/human/ExploreGraph.tsx";
 import { graphView, type GKind } from "@/lib/human/graph.ts";
 import {
-  ExposureBand,
-  OutlookTrend,
-} from "@/components/human/MarketCharts.tsx";
-import {
   budget,
   hxIndex,
   industryList,
@@ -171,16 +167,7 @@ export default async function RolesPage({
         />
       ) : null}
 
-      {facets.total ? (
-        <div className="mk-charts">
-          <ExposureBand
-            total={facets.total}
-            growing={facets.growing}
-            exposure={facets.exposure}
-          />
-          <OutlookTrend trend={facets.trend} />
-        </div>
-      ) : null}
+
 
       <section aria-label="Roles" className="mk-results">
         <ActiveFilters labels={labels} total={res.total} />

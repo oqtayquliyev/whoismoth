@@ -1065,6 +1065,12 @@ export async function marketFacets(f: RoleFilters): Promise<MarketFacets> {
   };
 }
 
+/** A role's outlook index 2026–2030 (2026 = 100), from the research forecast. */
+export function roleSeries(id: number): number[] {
+  const r = researchById().get(id);
+  return r ? outlookSeries(r) : [100, 100, 100, 100, 100];
+}
+
 /** Outlook growth 2026→2030 for a role, in percent (from the research forecast). */
 export function roleGrowth(id: number): number {
   const r = researchById().get(id);

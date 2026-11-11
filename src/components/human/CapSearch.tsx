@@ -19,26 +19,24 @@ export function CapSearch({ onPick, exclude = [], placeholder = 'Search any huma
   const [items, setItems] = useState<CapPick[]>([]);
   const [loading, setLoading] = useState(false);
   const id = useId();
+  // As soon as the box is opened it lists capabilities (the most used first); typing narrows the list.
   useEffect(() => {
+    if (!open) return;
     const t = q.trim();
-    if (t.length < 2) {
-      setItems([]);
-      return;
-    }
     let live = true;
     setLoading(true);
     const h = setTimeout(() => {
-      fetch(`/api/human/capabilities?q=${encodeURIComponent(t)}&size=10`)
+      fetch(`/api/human/capabilities?q=${encodeURIComponent(t)}&size=${t ? 10 : 12}${t ? '' : '&sort=relevance'}`)
         .then((r) => (r.ok ? r.json() : { items: [] }))
         .then((j: { items: CapPick[] }) => live && setItems(j.items))
         .catch(() => live && setItems([]))
         .finally(() => live && setLoading(false));
-    }, 180);
+    }, t ? 180 : 0);
     return () => {
       live = false;
       clearTimeout(h);
     };
-  }, [q]);
+  }, [q, open]);
   const shown = items.filter((i) => !exclude.includes(i.id));
   const pick = (c: CapPick) => {
     onPick(c);
@@ -79,8 +77,9 @@ export function CapSearch({ onPick, exclude = [], placeholder = 'Search any huma
           }}
         />
       </div>
-      {open && q.trim().length >= 2 ? (
+      {open ? (
         <ul className="rs-list" id={id} role="listbox">
+          {!q.trim() && shown.length ? <li className="rs-hint">Popular capabilities · type to search all</li> : null}
           {shown.map((c, i) => (
             <li key={c.id} role="option" aria-selected={i === hi}>
               <button type="button" tabIndex={-1} onMouseEnter={() => setHi(i)} onClick={() => pick(c)}>
