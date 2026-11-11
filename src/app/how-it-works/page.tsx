@@ -11,23 +11,23 @@ export const metadata: Metadata = { title: 'How it works', description: 'Hire an
 
 const CLIENT_STEPS = [
   { t: 'Publish a project', d: 'Start from a template or build your own table of roles.', icon: <IBriefcase size={22} /> },
-  { t: 'Set a budget per role', d: 'Fixed or hourly, with its own requirements and instructions.', icon: <IWallet size={22} /> },
-  { t: 'Professionals take the seats', d: 'In order or in any order. You see who is working now.', icon: <IUsers size={22} /> },
-  { t: 'Approve and pay per role', d: 'Each person is paid when you approve their part.', icon: <ICheck size={22} /> },
+  { t: 'Give each role its brief', d: 'A budget, requirements, and the human skills the seat needs, from judgment to verification.', icon: <IWallet size={22} /> },
+  { t: 'Professionals take the seats', d: 'Each brings their own perspective and owns their part. You see who is working now.', icon: <IUsers size={22} /> },
+  { t: 'Review, approve and pay per role', d: 'Reviews improve the result. Each person is paid on the agreed terms when you approve their part.', icon: <ICheck size={22} /> },
 ];
 const PRO_STEPS = [
-  { t: 'Build your profile', d: 'Pick the roles you work as, your rate and languages.', icon: <IUsers size={22} /> },
+  { t: 'Build your profile', d: 'Your roles, rate and the human strengths you bring beyond the job title.', icon: <IUsers size={22} /> },
   { t: 'Find a project', d: 'Search open seats by role, budget and category.', icon: <ISearch size={22} /> },
   { t: 'Apply with a Connect', d: '60 free Connects a month. One per application.', icon: <IBolt size={22} /> },
-  { t: 'Deliver and get paid', d: 'The price is fixed up front and paid on approval.', icon: <IWallet size={22} /> },
+  { t: 'Own your part and get paid', d: 'Question assumptions, flag risks for the team, deliver. Paid on approval at the price agreed up front.', icon: <IWallet size={22} /> },
 ];
 const FEATURES = [
-  { t: 'Many roles, one project', d: 'Designer, developer, writer, tester… all at one table.', icon: <ITable size={20} />, c: '#D6408B' },
+  { t: 'Different expertise, one project', d: 'Designer, developer, researcher, reviewer… each sees what the others miss.', icon: <ITable size={20} />, c: '#D6408B' },
   { t: 'A budget per role', d: 'Every seat has its own price, fixed or hourly.', icon: <IWallet size={20} />, c: '#1F9D63' },
   { t: 'Order or flexible', d: 'Run roles one after another, or all at once.', icon: <IClock size={20} />, c: '#3B5BDB' },
   { t: 'Project Manager option', d: 'Let a PM pick the roles and run the team.', icon: <IHr size={20} />, c: '#E8590C' },
   { t: 'Team chat and workspace', d: 'Messages, tasks, time logs and milestones in one place.', icon: <IMessage size={20} />, c: '#0B7285' },
-  { t: 'Role market', d: 'Remote roles by industry with their outlook.', icon: <IGrid size={20} />, c: '#7048E8' },
+  { t: 'Human skills per role', d: 'Every seat shows the judgment, care or responsibility it needs, not just a title.', icon: <IGrid size={20} />, c: '#7048E8' },
 ];
 
 export default async function HowItWorks({ searchParams }: { searchParams: Promise<{ as?: string }> }) {
@@ -39,9 +39,9 @@ export default async function HowItWorks({ searchParams }: { searchParams: Promi
         <div>
           <p className="hiw2-kicker">How it works</p>
           <h1>
-            Hire and manage a whole <em>team</em> in one place.
+            One project. The right <em>people</em> around it.
           </h1>
-          <p className="hiw2-lead">One project, the roles it needs, a budget for each, paid on approval.</p>
+          <p className="hiw2-lead">Better work happens when different expertise, human judgment and shared responsibility come together. Each professional owns their contribution; you keep approval of every part.</p>
           <div className="seg hiw2-seg" role="tablist">
             <Link href="/how-it-works" role="tab" className="seg-link" aria-checked={as === 'client'}>
               For clients
@@ -112,6 +112,7 @@ export default async function HowItWorks({ searchParams }: { searchParams: Promi
                 ['Price per role, set by you', 'One price', 'Bundled', 'Yes'],
                 ['Pay each part on approval', 'Partly', 'Rarely', 'Yes'],
                 ['One chat and workspace for the team', 'No', 'Their tools', 'Yes'],
+                ['Several professional perspectives on the result', 'No', 'Internal only', 'Yes'],
               ].map((r) => (
                 <tr key={r[0]}>
                   <td>{r[0]}</td>
@@ -130,7 +131,7 @@ export default async function HowItWorks({ searchParams }: { searchParams: Promi
       <section className="wrap hiw2-sec">
         <div className="lp-seat">
           <div>
-            <h2 className="lp-h2">Ready to set the table?</h2>
+            <h2 className="lp-h2">Bring the right people to your project.</h2>
             <p>
               See the <Link href="/pricing" className="link">fees</Link> or start now.
             </p>

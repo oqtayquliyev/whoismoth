@@ -6,6 +6,8 @@ import { countryName } from '@/lib/pros.ts';
 import { CONNECTS_PER_APPLICATION } from '@/lib/connects.ts';
 import { MiniTable, seatColor } from './MiniTable.tsx';
 import { IPin, IStar, IVerified } from './Icons.tsx';
+import { RoleSkillsExpand } from './human/SkillChips.tsx';
+import { skillChipsFor } from '@/lib/human/store.ts';
 
 const k = (cents: number) => {
   const d = cents / 100;
@@ -63,6 +65,7 @@ export function JobCard({ job, applyHref, locked = false }: { job: JobView; appl
             </li>
           ))}
         </ul>
+        <RoleSkillsExpand roles={job.roles.map((r) => ({ name: r.name, skills: r.skills ?? skillChipsFor(r.name) }))} />
         {job.tags.length ? (
           <ul className="jc-tags" aria-label="Skills">
             {job.tags.map((t) => (

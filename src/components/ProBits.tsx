@@ -4,6 +4,8 @@ import { ROLES } from '@/lib/roles.ts';
 import { countryName, proLabel, type ClientCard, type ProCard } from '@/lib/pros.ts';
 import { Avatar, shortDate } from './ui.tsx';
 import { RoleIcon } from './RoleIcon.tsx';
+import { SkillExpand } from './human/SkillChips.tsx';
+import { capLabel, skillChipsFor } from '@/lib/human/store.ts';
 
 export function LinkedInIcon({ size = 16 }: { size?: number }) {
   return (
@@ -92,6 +94,13 @@ export function ProCardView({ c }: { c: ProCard }) {
             </li>
           ))}
         </ul>
+        <div className="pro-hs">
+          {c.humanSkills.length ? (
+            <SkillExpand skills={c.humanSkills.map((id) => ({ id, name: capLabel(id) }))} label="Human strengths" />
+          ) : c.specializations[0] ? (
+            <SkillExpand skills={skillChipsFor(c.specializations[0])} label={`Typical human skills for ${c.specializations[0]}`} />
+          ) : null}
+        </div>
       </div>
       <div className="pro-side">
         <b className="pro-rate">{c.hourly_rate_cents ? `${usd(c.hourly_rate_cents)}/h` : c.rate_cents ? usd(c.rate_cents) : '—'}</b>

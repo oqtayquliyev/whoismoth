@@ -2,6 +2,7 @@
 import type { TableCard } from './tables.ts';
 import { seatName } from './roles.ts';
 import { getDb } from './db.ts';
+import { skillChipsFor } from './human/store.ts';
 
 export interface JobRole {
   name: string;
@@ -9,6 +10,8 @@ export interface JobRole {
   open: boolean;
   hourly: boolean;
   working?: boolean;
+  /** Human skills for this seat (capability id + name). */
+  skills?: { id: string; name: string }[];
 }
 
 export interface JobClient {
@@ -118,6 +121,7 @@ export function jobFromTable(card: TableCard, client: JobClient | undefined, now
       open: s.status === 'open',
       hourly: s.pricing === 'hourly',
       working: Boolean(s.working_at && s.judge_id && LIVE.includes(s.status)),
+      skills: skillChipsFor(seatName(s), (s as { human_skills?: string }).human_skills),
     })),
     client: client ?? { country: null, paymentVerified: Boolean(p.funded_at), spentCents: 0, rating: null, projects: 1 },
   };

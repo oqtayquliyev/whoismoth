@@ -5,6 +5,8 @@ import { money } from '@/lib/roles.ts';
 import { countryName } from '@/lib/pros.ts';
 import { MiniTable, seatColor } from './MiniTable.tsx';
 import { IPin, IVerified } from './Icons.tsx';
+import { SkillExpand } from './human/SkillChips.tsx';
+import { skillChipsFor } from '@/lib/human/store.ts';
 
 export function ProjectBox({ job, applyHref }: { job: JobView; applyHref?: string }) {
   const open = job.roles.filter((r) => r.open).length;
@@ -36,10 +38,13 @@ export function ProjectBox({ job, applyHref }: { job: JobView; applyHref?: strin
         <MiniTable seats={job.roles.map((r) => ({ name: r.name, cents: r.cents, open: r.open, working: r.working }))} total={job.budgetCents} size={230} />
         <ul className="pb-roles" aria-label="Roles">
           {job.roles.slice(0, 6).map((r, i) => (
-            <li key={i} className={r.open ? '' : 'done'}>
-              <i style={{ background: seatColor({ name: r.name }) }} />
-              <span>{r.name}</span>
-              <b>{money(r.cents)}</b>
+            <li key={i} className={`${r.open ? '' : 'done'} pb-role-x`}>
+              <span className="pb-role-line">
+                <i style={{ background: seatColor({ name: r.name }) }} />
+                <span>{r.name}</span>
+                <b>{money(r.cents)}</b>
+              </span>
+              <SkillExpand skills={r.skills ?? skillChipsFor(r.name)} />
             </li>
           ))}
           {job.roles.length > 6 ? <li className="more">+{job.roles.length - 6} more roles</li> : null}

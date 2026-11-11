@@ -36,6 +36,8 @@ export interface Profile {
   rate_cents: number | null;
   hourly_rate_cents: number | null;
   specializations: string[];
+  /** Human capability ids the professional declares (self-declared, shown as such). */
+  human_skills: string[];
   avatar_id: string | null;
   pro_review: string;
   available: number;
@@ -44,7 +46,7 @@ export interface Profile {
   is_test: number;
 }
 
-type Raw = Omit<Profile, 'skills' | 'specializations' | 'has_password' | 'has_google' | 'payout_set' | 'totp_enabled' | 'account_type'> & { account_type: string } & { skills: string; specializations: string | null; password_hash: string | null; banned_at: string | null; payout_last4: string | null; totp_enabled_at: string | null };
+type Raw = Omit<Profile, 'skills' | 'specializations' | 'human_skills' | 'has_password' | 'has_google' | 'payout_set' | 'totp_enabled' | 'account_type'> & { account_type: string } & { skills: string; specializations: string | null; human_skills?: string | null; password_hash: string | null; banned_at: string | null; payout_last4: string | null; totp_enabled_at: string | null };
 
 async function hydrate(r: Raw | undefined): Promise<Profile | null> {
   if (!r || r.banned_at) return null;
@@ -79,6 +81,7 @@ async function hydrate(r: Raw | undefined): Promise<Profile | null> {
     rate_cents: r.rate_cents ?? null,
     hourly_rate_cents: r.hourly_rate_cents ?? null,
     specializations: (r.specializations ?? '').split('\n').filter(Boolean),
+    human_skills: (r.human_skills ?? '').split('\n').filter(Boolean),
     avatar_id: r.avatar_id ?? null,
     pro_review: r.pro_review ?? 'approved',
     available: Number(r.available ?? 1),

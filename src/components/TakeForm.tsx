@@ -40,6 +40,16 @@ export function TakeForm({ seatId, role, draft, mode, evidence, criteria = '' }:
   return (
     <form onSubmit={submit} className="stack" noValidate>
       <input type="hidden" name="seatId" value={seatId} />
+      <details className="take-prompts">
+        <summary>Before you submit: a professional check</summary>
+        <ul>
+          <li>What could be improved from your professional perspective?</li>
+          <li>Have you found assumptions that need verification?</li>
+          <li>Does this contribution meet the requirements of your role?</li>
+          <li>Are there risks another team member should consider? Say so in the table chat.</li>
+          <li>Is the work ready for client review? The client approves each part.</li>
+        </ul>
+      </details>
       {mode !== 'collab' ? (
         <label className="field">
           <span className="label">{needsSteps ? 'What you did, step by step, and what happened' : 'Your first observations'}</span>

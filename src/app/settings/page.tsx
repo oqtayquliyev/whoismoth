@@ -18,6 +18,8 @@ import { specializationTitles } from '@/lib/humanJobs.ts';
 import { suggestRoles } from '@/lib/roleMarket.ts';
 import { getMode } from '@/lib/mode.ts';
 import { PayoutFields } from '@/components/PayoutFields.tsx';
+import { HumanSkillPicker } from '@/components/human/HumanSkillPicker.tsx';
+import { capLabel, hxIndex, suggestForSpecs } from '@/lib/human/store.ts';
 
 export const metadata: Metadata = { title: 'Settings' };
 export const dynamic = 'force-dynamic';
@@ -26,6 +28,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const { welcome } = await searchParams;
   const user = await requireUser('/settings');
   const p = (await getProfile(user.id))!;
+  await hxIndex();
   const myTitles = p.specializations.length ? p.specializations : p.skills.map((r) => ROLES[r].name);
   const seen = new Set<string>();
   const roleTitles = [...ROLE_KEYS.map((k) => ROLES[k].name), ...specializationTitles().map((x) => x.title)].filter((t) => (seen.has(t.toLowerCase()) ? false : (seen.add(t.toLowerCase()), true))).sort((a, b) => a.localeCompare(b));
@@ -102,6 +105,10 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       <div className="field">
         <span className="label">Roles you are good at</span>
         <SpecializationsInput name="specializations" initial={myTitles} specs={roleTitles} suggestions={suggested} />
+      </div>
+      <div className="field" style={{ marginTop: 16 }}>
+        <span className="label">Human strengths you bring</span>
+        <HumanSkillPicker initial={p.human_skills.map((id) => ({ id, name: capLabel(id) }))} suggestions={await suggestForSpecs(myTitles, p.human_skills)} />
       </div>
       <div className="field" id="portfolio" style={{ marginTop: 16 }}>
         <span className="label">Portfolio images</span>

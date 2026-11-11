@@ -19,6 +19,7 @@ const LINKS = [
   ['/admin/payments', 'Payments & refunds'],
   ['/admin/reports', 'Reports'],
   ['/admin/errors', 'Errors'],
+  ['/admin/human', 'Human Advantage'],
   ['/admin/audit', 'Audit log'],
 ];
 

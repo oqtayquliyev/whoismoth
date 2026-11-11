@@ -36,7 +36,7 @@ export async function Header() {
           items: [
             { href: '/signup?as=client', label: 'Post a project', icon: <IPlus />, hint: 'Add roles and a budget for each' },
             { href: '/pros', label: 'Find talent', icon: <IUsers /> },
-            { href: '/human-jobs', label: 'Role market', icon: <IGrid />, hint: 'Roles by industry' },
+            { href: '/human-jobs', label: 'Role market', icon: <IGrid />, hint: 'Roles and the human skills they need' },
           ],
         },
         {

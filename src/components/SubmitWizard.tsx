@@ -16,6 +16,9 @@ import { RoundTableSvg } from './RoundTable.tsx';
 import { MiniTable } from './MiniTable.tsx';
 import { RoleSearch } from './RoleSearch.tsx';
 import { IChevronDown, IHr, IPlus, ISearch } from './Icons.tsx';
+import { CapSearch } from './human/CapSearch.tsx';
+
+const MAX_SKILLS = 8;
 
 const STEP_NAMES = ['Team', 'Project', 'Review'];
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -53,6 +56,13 @@ interface TeamRole {
   requirements: string;
   responsibilities: string;
   hr?: boolean;
+  /** Human skills for this seat: auto-added from the role, plus any the client activates. */
+  skills: { id: string; name: string; auto?: boolean }[];
+  suggested: { id: string; name: string }[];
+  loaded: boolean;
+  owns?: string;
+  reviews?: string;
+  after?: string;
 }
 
 function Publish() {
@@ -88,7 +98,7 @@ const coreKeyOf = (title: string) => (Object.keys(ROLES) as RoleKey[]).find((k) 
 
 function makeRole(title: string, cents = 0, responsibilities = '', hr = false): TeamRole {
   const core = coreKeyOf(title);
-  return { uid: uid(), title, role: core ?? lensFor(title), core: Boolean(core), pricing: 'fixed', price: cents ? String(cents / 100) : '', rate: '', hours: '', requirements: '', responsibilities, hr };
+  return { uid: uid(), title, role: core ?? lensFor(title), core: Boolean(core), pricing: 'fixed', price: cents ? String(cents / 100) : '', rate: '', hours: '', requirements: '', responsibilities, hr, skills: [], suggested: [], loaded: false };
 }
 
 /** Requirements and instructions travel in the seat's criteria (shown to the professional as "Approved when"). */
@@ -163,6 +173,28 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
   const [state, action] = useActionState(createTableAction, {});
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const patch = (id: string, p: Partial<TeamRole>) => setTeam((t) => t.map((r) => (r.uid === id ? { ...r, ...p } : r)));
+
+  const [openSkills, setOpenSkills] = useState<string | null>(null);
+  // Each new role gets its human skills: the essential ones are added automatically, the rest are suggestions.
+  useEffect(() => {
+    for (const r of team.filter((x) => !x.loaded)) {
+      patch(r.uid, { loaded: true });
+      fetch(`/api/human/suggest?title=${encodeURIComponent(r.title)}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((j: { auto: { id: string; name: string }[]; suggested: { id: string; name: string }[]; owns?: string; reviews?: string; after?: string } | null) => {
+          if (!j) return;
+          setTeam((t) =>
+            t.map((x) =>
+              x.uid === r.uid ? { ...x, skills: x.skills.length ? x.skills : j.auto.map((a) => ({ ...a, auto: true })), suggested: j.suggested, owns: j.owns, reviews: j.reviews, after: j.after } : x,
+            ),
+          );
+        })
+        .catch(() => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [team]);
+  const addSkill = (id: string, s: { id: string; name: string }) => setTeam((t) => t.map((r) => (r.uid === id && r.skills.length < MAX_SKILLS && !r.skills.some((k) => k.id === s.id) ? { ...r, skills: [...r.skills, s] } : r)));
+  const dropSkill = (id: string, skill: string) => setTeam((t) => t.map((r) => (r.uid === id ? { ...r, skills: r.skills.filter((k) => k.id !== skill) } : r)));
 
   const centsOf = (r: TeamRole) => (r.pricing === 'hourly' ? Math.round(Math.round((Number(r.rate) || 0) * 100) * (Number(r.hours) || 0)) : Math.round((Number(r.price) || 0) * 100));
   const cents = team.map(centsOf);
@@ -324,6 +356,7 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
       mode: DEFAULT_MODE,
       evidence: defaultEvidence(r.role),
       criteria: criteriaOf(r),
+      humanSkills: r.skills.map((k) => k.id),
       ...(r.pricing === 'hourly' ? { pricing: 'hourly', hourlyRateCents: Math.round((Number(r.rate) || 0) * 100), maxHours: Number(r.hours) || 0 } : {}),
     })),
   });
@@ -478,13 +511,76 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
                           </button>
                         </span>
                       </div>
+                      <div className="tb-hs">
+                        <span className="tb-hs-k" title="Human capabilities this seat asks for. Shown to professionals next to the role.">Human skills</span>
+                        <ul className="tb-hs-list">
+                          {r.skills.map((k) => (
+                            <li key={k.id} className={k.auto ? 'auto' : ''} title={k.auto ? 'Added automatically for this role' : 'Added by you'}>
+                              {k.name}
+                              <button type="button" onClick={() => dropSkill(r.uid, k.id)} aria-label={`Remove ${k.name}`}>
+                                ×
+                              </button>
+                            </li>
+                          ))}
+                          {!r.skills.length ? <li className="tb-hs-none">{r.loaded ? 'None yet' : 'Loading…'}</li> : null}
+                        </ul>
+                        <button type="button" className={`tb-hs-add${openSkills === r.uid ? ' on' : ''}`} onClick={() => setOpenSkills(openSkills === r.uid ? null : r.uid)} aria-expanded={openSkills === r.uid}>
+                          {openSkills === r.uid ? 'Done' : 'Add'} <IChevronDown size={14} />
+                        </button>
+                      </div>
+                      {openSkills === r.uid ? (
+                        <div className="tb-hs-panel">
+                          {r.suggested.filter((x) => !r.skills.some((k) => k.id === x.id)).length ? (
+                            <div className="tb-hs-sugg">
+                              <span>Often needed for {r.title}</span>
+                              {r.suggested
+                                .filter((x) => !r.skills.some((k) => k.id === x.id))
+                                .map((x) => (
+                                  <button key={x.id} type="button" onClick={() => addSkill(r.uid, x)} disabled={r.skills.length >= MAX_SKILLS}>
+                                    + {x.name}
+                                  </button>
+                                ))}
+                            </div>
+                          ) : null}
+                          <CapSearch placeholder="Search 570+ human capabilities" exclude={r.skills.map((k) => k.id)} disabled={r.skills.length >= MAX_SKILLS} onPick={(c) => addSkill(r.uid, { id: c.id, name: c.name })} />
+                          <p className="tb-hint" style={{ margin: 0 }}>
+                            Up to {MAX_SKILLS}. Professionals see these next to the role, so they know what judgment, care or responsibility the seat needs, not just the job title.
+                          </p>
+                        </div>
+                      ) : null}
                       <button type="button" className={`tb-brief-toggle${briefOpen ? ' on' : ''}`} onClick={() => setOpenBrief(briefOpen ? null : r.uid)} aria-expanded={briefOpen}>
-                        {r.requirements || r.responsibilities ? 'Edit brief' : 'Add requirements and instructions'}
+                        {r.requirements || r.responsibilities ? 'Edit brief' : 'Contribution, requirements and instructions'}
                         <IChevronDown size={15} />
                         {!briefOpen && (r.requirements || r.responsibilities) ? <span className="tb-brief-peek">{r.responsibilities || r.requirements}</span> : null}
                       </button>
                       {briefOpen ? (
                         <div className="tb-brief">
+                          {r.owns || r.reviews ? (
+                            <dl className="tb-contrib">
+                              {r.owns ? (
+                                <div>
+                                  <dt>Main responsibility</dt>
+                                  <dd>{r.owns}</dd>
+                                </div>
+                              ) : null}
+                              <div>
+                                <dt>Expected deliverable</dt>
+                                <dd>{ROLES[r.role].deliverable}</dd>
+                              </div>
+                              {r.reviews ? (
+                                <div>
+                                  <dt>Review responsibility</dt>
+                                  <dd>{r.reviews}</dd>
+                                </div>
+                              ) : null}
+                              {r.after && team.length > 1 ? (
+                                <div>
+                                  <dt>Works with the team</dt>
+                                  <dd>{r.after}</dd>
+                                </div>
+                              ) : null}
+                            </dl>
+                          ) : null}
                           <label className="field">
                             <span className="label">Requirements</span>
                             <textarea className="textarea" rows={2} maxLength={BRIEF_MAX} value={r.requirements} placeholder="Skills, tools, experience, language…" onChange={(e) => patch(r.uid, { requirements: e.target.value })} />
@@ -678,6 +774,7 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
                 <li key={r.uid}>
                   <span>
                     {i + 1}. {r.title}
+                    {r.skills.length ? <em className="tb-review-hs">{r.skills.map((k) => k.name).join(' · ')}</em> : null}
                   </span>
                   <b>
                     {money(cents[i])}

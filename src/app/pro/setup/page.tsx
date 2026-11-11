@@ -16,6 +16,8 @@ import { ProSetupForm } from '@/components/ProSetupForm.tsx';
 
 const flag = (code: string) => (/^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : '');
 import { LinkedInIcon } from '@/components/ProBits.tsx';
+import { HumanSkillPicker } from '@/components/human/HumanSkillPicker.tsx';
+import { capLabel, hxIndex, suggestForSpecs } from '@/lib/human/store.ts';
 
 export const metadata: Metadata = { title: 'Your professional profile', robots: { index: false } };
 export const dynamic = 'force-dynamic';
@@ -27,6 +29,7 @@ export default async function ProSetup({ searchParams }: { searchParams: Promise
   const p = (await getProfile(user.id))!;
   const gaps = proGaps(p);
   const langs = p.languages ? p.languages.split(',') : ['English'];
+  await hxIndex();
   const myTitles = p.specializations.length ? p.specializations : p.skills.map((r) => ROLES[r].name);
   const seen = new Set<string>();
   const roleTitles = [...ROLE_KEYS.map((k) => ROLES[k].name), ...specializationTitles().map((x) => x.title)]
@@ -59,6 +62,11 @@ export default async function ProSetup({ searchParams }: { searchParams: Promise
             <span className="label">Roles you work as *</span>
             <SpecializationsInput name="specializations" initial={myTitles} specs={roleTitles} suggestions={suggestRoles(myTitles)} />
             <span className="ps-err">Pick at least one role.</span>
+          </div>
+          <div className="field" data-box="humanSkills">
+            <span className="label">Human strengths you bring</span>
+            <span className="tiny muted" style={{ display: 'block', marginBottom: 6 }}>Beyond the job title: the judgment, care or responsibility you contribute to a team. Clients see these next to your roles.</span>
+            <HumanSkillPicker initial={p.human_skills.map((id) => ({ id, name: capLabel(id) }))} suggestions={await suggestForSpecs(myTitles, p.human_skills)} />
           </div>
           <label className="field" data-box="bio">
             <span className="label">Overview *</span>

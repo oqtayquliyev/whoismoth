@@ -36,6 +36,7 @@ export default async function TablesPage({ searchParams }: { searchParams: Promi
       <div className="wrap section fw">
         <div className="fw-main">
           <h1 className="fw-title">Find work</h1>
+          <p className="fw-lead">Projects that need your expertise and your judgment. Each role lists its pay, its brief and the human skills it asks for.</p>
           <TableBrowser sp={sp} basePath="/tables" userId={user?.id ?? null} myRoles={profile?.skills ?? []} />
         </div>
         <aside className="fw-side">

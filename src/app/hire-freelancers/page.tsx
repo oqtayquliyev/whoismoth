@@ -27,7 +27,7 @@ export default async function HireFreelancersPage() {
       <header className="seo-hero">
         <p className="db-kicker">Hire freelancers</p>
         <h1>Hire a whole remote team, role by role</h1>
-        <p className="seo-lead">Not one freelancer for everything: a designer, a developer, a writer and a tester, each with their own brief and price. You pay once and release money only when you approve each part.</p>
+        <p className="seo-lead">Not one freelancer for everything: a designer, a developer, a writer and a reviewer, each with their own brief, price and the human skills the role needs. Different perspectives catch what one person would miss. You pay once and release money only when you approve each part.</p>
         <div className="seo-cta">
           <Link className="btn btn-ink btn-lg" href="/submit">
             Post a project

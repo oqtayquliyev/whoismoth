@@ -8,11 +8,22 @@ import { clientFacts, jobFromTable, type JobView } from '@/lib/jobView.ts';
 import { DEMO_PROJECTS } from '@/lib/demoProjects.ts';
 import { ProjectBox } from '@/components/ProjectBox.tsx';
 import { IArrowUpRight, IBriefcase, ISearch } from '@/components/Icons.tsx';
+import { SkillChips } from '@/components/human/SkillChips.tsx';
+import { capLabel, hxIndex } from '@/lib/human/store.ts';
+
+// What different professionals contribute to one project. Wording adapts to the profession; capabilities link to their pages.
+const CONTRIBUTIONS = [
+  { role: 'Researcher', text: 'Identifies weak assumptions, evaluates evidence, and brings context to important decisions.', caps: ['challenging-assumptions', 'evaluating-source-credibility'] },
+  { role: 'Designer', text: 'Understands user needs, challenges visual assumptions, and turns complex requirements into clear experiences.', caps: ['understanding-unmet-user-needs', 'aesthetic-judgment'] },
+  { role: 'Developer', text: 'Evaluates architecture, security, integration and how the system behaves in the real world.', caps: ['making-architecture-tradeoffs', 'taking-responsibility-for-system-reliability'] },
+  { role: 'Project manager', text: 'Coordinates people, resolves conflicts, manages uncertainty, and takes responsibility for delivery.', caps: ['coordinating-multidisciplinary-teams', 'conflict-resolution'] },
+];
 
 export const dynamic = 'force-dynamic';
 
 export default async function Home() {
   const user = await currentUser();
+  await hxIndex();
   // Three projects: real ones first, topped up with clearly marked examples until there are enough.
   const real = await listTables({ sort: 'top', limit: 3 });
   const facts = await clientFacts(real.map((t) => t.product.owner_id));
@@ -26,9 +37,9 @@ export default async function Home() {
         <div className="wrap lp-hero-in">
           <div className="lp-text">
             <h1 className="lp-title">
-              Build the <em>team</em> your project needs.
+              Build the <em>team</em> your project deserves.
             </h1>
-            <p className="lp-lead">Publish a project, add every role it needs and set a budget for each. Professionals take a seat and are paid when you approve their part.</p>
+            <p className="lp-lead">Bring different professionals together. Every person contributes their expertise, challenges assumptions, and helps make the final result better.</p>
             <div className="lp-paths">
               <Link href={clientHref} className="lp-path lp-path-main">
                 <IBriefcase size={20} />
@@ -49,16 +60,16 @@ export default async function Home() {
             </div>
             <ul className="lp-points">
               <li>
-                <b>Roles, not one freelancer</b>
-                <span>Designer, developer, tester, writer… each with its own brief.</span>
+                <b>Different expertise, one project</b>
+                <span>A researcher, a designer, a developer, a reviewer: each sees what the others miss.</span>
               </li>
               <li>
-                <b>A budget per role</b>
-                <span>Fixed or hourly. You see who is working right now.</span>
+                <b>Each person owns their part</b>
+                <span>Every role has its own brief, budget and the human skills it needs.</span>
               </li>
               <li>
-                <b>Paid on approval</b>
-                <span>Money is held, then released role by role.</span>
+                <b>You approve every contribution</b>
+                <span>Money is held, then released role by role when the work is right.</span>
               </li>
             </ul>
           </div>
@@ -84,11 +95,32 @@ export default async function Home() {
         </div>
       </section>
 
+      <section className="wrap lp-section" aria-labelledby="hv-title">
+        <div className="lp-section-head">
+          <h2 id="hv-title" className="lp-h2">
+            One project. Different expertise. Better decisions.
+          </h2>
+          <Link href="/human-jobs" className="lp-more">
+            Explore human capabilities
+          </Link>
+        </div>
+        <p className="lp-hv-lead">AI can help produce the work. People bring the judgment, experience, collaboration and responsibility that make the work worth trusting.</p>
+        <ul className="lp-hv">
+          {CONTRIBUTIONS.map((c) => (
+            <li key={c.role}>
+              <b>{c.role}</b>
+              <p>{c.text}</p>
+              <SkillChips skills={c.caps.map((id) => ({ id, name: capLabel(id) }))} size="xs" />
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <section className="wrap lp-section">
         <div className="lp-seat">
           <div>
-            <h2 className="lp-h2">There is a seat for your skills.</h2>
-            <p>Find a project that needs your role, take the seat, deliver your part and get paid when it is approved.</p>
+            <h2 className="lp-h2">There is a seat for your expertise.</h2>
+            <p>Find a project that needs your role and your judgment. Own your part, work alongside other professionals, and get paid when it is approved.</p>
           </div>
           <div className="lp-seat-cta">
             <Link href="/tables" className="btn btn-ink btn-lg">

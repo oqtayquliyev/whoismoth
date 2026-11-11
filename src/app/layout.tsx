@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import './v3.css';
+import './human.css';
 import { Header } from '@/components/Header.tsx';
 import { Footer } from '@/components/Footer.tsx';
 import { LabBanner } from '@/components/LabBanner.tsx';

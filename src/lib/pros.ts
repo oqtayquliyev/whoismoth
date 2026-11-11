@@ -10,6 +10,8 @@ import { getDb, nowIso } from './db.ts';
 import { isRole, lensFor, ROLES, GOALS, type RoleKey } from './roles.ts';
 import { COUNTRIES } from './countries.ts';
 import type { Profile } from './users.ts';
+import { validSkills } from './human/store.ts';
+import { MAX_PROFILE_SKILLS } from './human/skills.ts';
 
 export const MAX_PRO_ROLES = 8;
 export const LANGUAGES = [
@@ -100,6 +102,8 @@ export interface ProInput {
   hourly?: unknown;
   /** Specialisations: titles from the role market or typed, one per line or comma separated. */
   specializations?: unknown;
+  /** Human capability ids (one per line). Undefined = leave unchanged. */
+  humanSkills?: unknown;
 }
 
 /** Cleans a list of specialisation titles (role market or typed). */
@@ -166,6 +170,10 @@ export async function saveProProfile(userId: string, input: ProInput): Promise<{
     sets.push('portfolio_url = ?');
     vals.push(url);
   }
+  if (input.humanSkills !== undefined) {
+    sets.push('human_skills = ?');
+    vals.push((await validSkills(input.humanSkills, MAX_PROFILE_SKILLS)).join('\n'));
+  }
   await db.run(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`, [...vals, userId]);
   return { ok: true };
 }
@@ -184,6 +192,8 @@ export interface ProCard {
   rate_cents: number | null;
   hourly_rate_cents: number | null;
   specializations: string[];
+  /** Self-declared human capability ids. */
+  humanSkills: string[];
   bio: string;
   avatar_id: string | null;
   available: number;
@@ -219,14 +229,14 @@ export async function listPros(opts: { q?: string; role?: RoleKey; spec?: string
   }
   if (opts.q) {
     const like = `%${opts.q.toLowerCase().replace(/[%_]/g, '')}%`;
-    where.push('(LOWER(u.name) LIKE ? OR LOWER(u.headline) LIKE ? OR LOWER(u.bio) LIKE ? OR LOWER(u.skills) LIKE ? OR LOWER(u.specializations) LIKE ?)');
-    params.push(like, like, like, like, like);
+    where.push('(LOWER(u.name) LIKE ? OR LOWER(u.headline) LIKE ? OR LOWER(u.bio) LIKE ? OR LOWER(u.skills) LIKE ? OR LOWER(u.specializations) LIKE ? OR LOWER(u.human_skills) LIKE ?)');
+    params.push(like, like, like, like, like, `%${opts.q.toLowerCase().replace(/[%_]/g, '').replace(/\s+/g, '-')}%`);
   }
   const rows = await db.all<{
-    id: string; name: string; handle: string; headline: string; linkedin_url: string; country: string | null; years_experience: number | null; languages: string; rate_cents: number | null; hourly_rate_cents: number | null; specializations: string; bio: string | null; avatar_id: string | null;
+    id: string; name: string; handle: string; headline: string; linkedin_url: string; country: string | null; years_experience: number | null; languages: string; rate_cents: number | null; hourly_rate_cents: number | null; specializations: string; human_skills: string | null; bio: string | null; avatar_id: string | null;
     available: number; skills: string; identity_verified_at: string | null; created_at: string; approved: number; decided: number; earned: number; q: number | null;
   }>(
-    `SELECT u.id, u.name, u.handle, u.headline, u.linkedin_url, u.country, u.years_experience, u.languages, u.rate_cents, u.hourly_rate_cents, u.specializations, u.bio, u.avatar_id, u.available, u.skills, u.identity_verified_at, u.created_at,
+    `SELECT u.id, u.name, u.handle, u.headline, u.linkedin_url, u.country, u.years_experience, u.languages, u.rate_cents, u.hourly_rate_cents, u.specializations, u.human_skills, u.bio, u.avatar_id, u.available, u.skills, u.identity_verified_at, u.created_at,
        (SELECT COUNT(*) FROM seats s WHERE s.judge_id = u.id AND s.status = 'approved') AS approved,
        (SELECT COUNT(*) FROM seats s WHERE s.judge_id = u.id AND s.status IN ('approved','rejected')) AS decided,
        (SELECT COALESCE(SUM(l.amount_cents), 0) FROM ledger_entries l WHERE l.user_id = u.id AND l.kind IN ('reward','reversal')) AS earned,
@@ -252,6 +262,7 @@ export async function listPros(opts: { q?: string; role?: RoleKey; spec?: string
       rate_cents: r.rate_cents === null ? null : Number(r.rate_cents),
       hourly_rate_cents: r.hourly_rate_cents === null || r.hourly_rate_cents === undefined ? null : Number(r.hourly_rate_cents),
       specializations: (r.specializations ?? '').split('\n').filter(Boolean),
+      humanSkills: (r.human_skills ?? '').split('\n').filter(Boolean),
       bio: r.bio ?? '',
       avatar_id: r.avatar_id ?? null,
       available: Number(r.available),

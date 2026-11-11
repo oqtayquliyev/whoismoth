@@ -1,6 +1,7 @@
 // Small building blocks for the indexable landing pages.
 import Link from 'next/link';
 import type { DemandRole } from '@/lib/seo.ts';
+import { skillChipsFor } from '@/lib/human/store.ts';
 
 export function DemandGrid({ roles, hrefFor }: { roles: DemandRole[]; hrefFor: (r: DemandRole) => string }) {
   return (
@@ -12,6 +13,7 @@ export function DemandGrid({ roles, hrefFor }: { roles: DemandRole[]; hrefFor: (
             <span className="seo-t">
               <b>{r.title}</b>
               <i>{r.industry}</i>
+              <em className="seo-hs">{skillChipsFor(r.title).slice(0, 2).map((k) => k.name).join(' · ')}</em>
             </span>
             <span className={`seo-g ${r.growth >= 0 ? 'good' : 'bad'}`}>
               {r.growth > 0 ? '+' : ''}

@@ -36,6 +36,7 @@ export default async function ProsPage({ searchParams }: { searchParams: Promise
       <h1 className="h1" style={{ fontSize: 'clamp(1.9rem, 4.6vw, 2.6rem)' }}>
         Find talent
       </h1>
+      <p className="muted" style={{ margin: '4px 0 14px', maxWidth: '62ch' }}>Professionals by role, with their approved work, reviews and the human strengths they bring. Search a role or a capability, such as negotiation or user research.</p>
 
       <form action="/pros" method="get" className="tl-search" role="search">
         <label className="tl-q">

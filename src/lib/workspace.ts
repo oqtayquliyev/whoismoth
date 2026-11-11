@@ -13,6 +13,7 @@ import { splitBudget, MIN_SEATS } from './budget.ts';
 import { getPricing } from './settings.ts';
 import { MILESTONE_MIN_CENTS } from './milestonePay.ts';
 import type { ProductRow, SeatRow } from './tables.ts';
+import { defaultSkillsSync } from './human/store.ts';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const iso = (d = new Date()) => nowIso(d);
@@ -339,8 +340,8 @@ export async function addSeat(ownerId: string, productId: string, input: NewSeat
     const count = await t.get<{ n: number; maxpos: number | null }>('SELECT COUNT(*) AS n, MAX(position) AS maxpos FROM seats WHERE product_id = ?', [productId]);
     if (Number(count?.n ?? 0) >= rules.maxSeats) return { ok: false as const, error: `This table has the maximum of ${rules.maxSeats} seats.` };
     const id = randomId();
-    await t.run("INSERT INTO seats (id, product_id, position, role, reward_cents, status, role_label, pricing, hourly_rate_cents) VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?)", [
-      id, productId, Number(count?.maxpos ?? -1) + 1, lens, price.rewardCents, label, price.pricing, price.hourlyRateCents,
+    await t.run("INSERT INTO seats (id, product_id, position, role, reward_cents, status, role_label, pricing, hourly_rate_cents, human_skills) VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)", [
+      id, productId, Number(count?.maxpos ?? -1) + 1, lens, price.rewardCents, label, price.pricing, price.hourlyRateCents, defaultSkillsSync(label).join('\n'),
     ]);
     const pool = Number(p.reward_pool_cents) + price.rewardCents;
     const priced = splitBudget(pool, rules.feeTiers);

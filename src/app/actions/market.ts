@@ -53,6 +53,7 @@ export async function proProfileAction(_: FormState, fd: FormData): Promise<Form
     rate: fd.get('rate'),
     hourly: fd.get('hourly'),
     specializations: fd.get('specializations') ?? '',
+    humanSkills: fd.has('_humanSkills') ? (fd.get('humanSkills') ?? '') : undefined,
     roles: fd.getAll('roles'),
     bio: fd.get('bio') ?? undefined,
     portfolioUrl: fd.get('portfolioUrl') ?? undefined,

@@ -45,6 +45,8 @@ import { BriefEditor } from '@/components/BriefEditor.tsx';
 import { AddSeatInline } from '@/components/AddSeatInline.tsx';
 import { specializationTitles } from '@/lib/humanJobs.ts';
 import { Avatar, IconExternal, RewardPill, RoleBadge, SeatStatusPill, Tile, shortDate, timeLeft } from '@/components/ui.tsx';
+import { SkillChips } from '@/components/human/SkillChips.tsx';
+import { skillChipsFor } from '@/lib/human/store.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -344,6 +346,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                           {s.judge_handle && s.judge_id && judgeInfo.get(s.judge_id)?.linkedin_url ? <LinkedInBadge url={judgeInfo.get(s.judge_id)!.linkedin_url} size={14} /> : null}
                         </b>
                         <span className="prof-role">{seatName(s)}</span>
+                        <SkillChips skills={skillChipsFor(seatName(s), s.human_skills)} max={3} size="xs" />
                         {s.judge_id && judgeInfo.get(s.judge_id)?.headline ? <span className="prof-head">{judgeInfo.get(s.judge_id)!.headline}</span> : null}
                       </div>
                     </div>
@@ -680,6 +683,10 @@ function SeatCard({ seat, funded, take, followup, ownerView, canDecide, canPass,
         <SeatStatusPill status={seat.status} />
       </div>
       <p className="seat-asks">{r.asks}</p>
+      <div className="seat-hs">
+        <span>Human skills this seat asks for</span>
+        <SkillChips skills={skillChipsFor(seatName(seat), seat.human_skills)} max={8} size="xs" />
+      </div>
       <div className="seat-foot">
         <RewardPill cents={seat.reward_cents} funded={funded} />
         {mine ? (

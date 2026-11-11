@@ -20,6 +20,8 @@ import { clientFacts } from '@/lib/jobView.ts';
 import { shortName } from '@/lib/pros.ts';
 import { money } from '@/lib/roles.ts';
 import type { Profile } from '@/lib/users.ts';
+import { SkillChips, SkillExpand } from '@/components/human/SkillChips.tsx';
+import { capLabel, hxIndex, roleOwnsSync, skillChipsFor } from '@/lib/human/store.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +34,7 @@ const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { maximumFracti
 
 export default async function ProfilePage({ params, searchParams }: { params: Promise<{ handle: string }>; searchParams: Promise<{ tab?: string }> }) {
   const p = await getProfileByHandle((await params).handle);
+  await hxIndex();
   const tabParam = (await searchParams).tab;
   const tab = (['work', 'reviews', 'services', 'about'] as const).find((t) => t === tabParam) ?? 'work';
   if (!p || p.is_test) notFound();
@@ -99,6 +102,7 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
           </div>
           <h1 className="pf-name">{p.name}</h1>
           <p className="pf-headline">{p.headline || 'Professional'}</p>
+          <ProfileStrengths specs={p.specializations.length ? p.specializations : p.skills.map((r) => ROLES[r].name)} declared={p.human_skills} own={own} />
           <div className="pf-actions">
             {own ? (
               <Link className="btn btn-ink" href="/pro/setup">
@@ -265,6 +269,8 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
           {(p.specializations.length ? p.specializations : p.skills.map((r) => ROLES[r].name)).map((t) => (
             <div key={t} className="pf-service">
               <b>{t}</b>
+              <i className="pf-owns">Typically owns: {roleOwnsSync(t)}</i>
+              <SkillExpand skills={skillChipsFor(t)} label="Typical human skills for this role" />
               <span>
                 {p.hourly_rate_cents ? `${usd(p.hourly_rate_cents)}/h` : ''}
                 {p.hourly_rate_cents && p.rate_cents ? ' · ' : ''}
@@ -419,6 +425,36 @@ async function clientProfile(p: Profile) {
           </Link>
         </div>
       )}
+    </div>
+  );
+}
+
+
+/** Professional expertise (roles) with their typical human skills, and the strengths the person declares themselves. */
+function ProfileStrengths({ specs, declared, own }: { specs: string[]; declared: string[]; own: boolean }) {
+  if (!specs.length && !declared.length) return null;
+  return (
+    <div className="pf-hs">
+      {declared.length ? (
+        <div className="pf-hs-row">
+          <span className="pf-hs-k" title="Described by the professional. Check their work and reviews below.">Human strengths</span>
+          <SkillChips skills={declared.map((id) => ({ id, name: capLabel(id) }))} max={8} />
+        </div>
+      ) : own ? (
+        <p className="tiny muted" style={{ margin: 0 }}>
+          Add the human strengths you bring in <Link className="link" href="/pro/setup">your profile</Link>.
+        </p>
+      ) : null}
+      {specs.length ? (
+        <ul className="pf-hs-specs" aria-label="Roles">
+          {specs.slice(0, 4).map((t) => (
+            <li key={t}>
+              <b>{t}</b>
+              <SkillExpand skills={skillChipsFor(t)} label="Typical human skills" />
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }

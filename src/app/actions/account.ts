@@ -8,6 +8,8 @@ import { markAllRead } from '@/lib/notify.ts';
 import { cleanSpecializations } from '@/lib/pros.ts';
 import { ROLES, lensFor, type RoleKey } from '@/lib/roles.ts';
 import { getDb } from '@/lib/db.ts';
+import { validSkills } from '@/lib/human/store.ts';
+import { MAX_PROFILE_SKILLS } from '@/lib/human/skills.ts';
 
 export async function profileAction(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser('/settings');
@@ -37,6 +39,7 @@ export async function profileAction(_: FormState, fd: FormData): Promise<FormSta
   if (!r.ok) return { error: r.error };
   const db = await getDb();
   if (specs) await db.run('UPDATE users SET specializations = ? WHERE id = ?', [specs.join('\n'), user.id]);
+  if (fd.has('_humanSkills')) await db.run('UPDATE users SET human_skills = ? WHERE id = ?', [(await validSkills(fd.get('humanSkills') ?? '', MAX_PROFILE_SKILLS)).join('\n'), user.id]);
   if (fd.has('company')) await db.run('UPDATE users SET company = ? WHERE id = ?', [String(fd.get('company') ?? '').replace(/\s+/g, ' ').trim().slice(0, 80), user.id]);
   if (fd.has('headline')) {
     const h = String(fd.get('headline') ?? '').replace(/\s+/g, ' ').trim();

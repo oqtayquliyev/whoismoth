@@ -18,6 +18,8 @@ import { historyStart, historyEnd, cleanSeatPricing } from './workspace.ts';
 import { DEFAULT_MAX_SEATS, MIN_BUDGET_CENTS, MIN_SEATS, depositFor, splitBudget, balanceDue, type FeeTier, type PricingRules } from './budget.ts';
 import { getPricing } from './settings.ts';
 import { hasConnects } from './connects.ts';
+import { cleanSkillIds } from './human/skills.ts';
+import { defaultSkillsSync, validSkills } from './human/store.ts';
 
 export const HOLD_MS = 48 * 60 * 60_000;
 /** Bump when the private-table confidentiality terms change; reviewers accept the current version when they take a seat. */
@@ -98,6 +100,7 @@ export interface SeatRow {
   role_label: string;
   pricing: 'fixed' | 'hourly';
   hourly_rate_cents: number | null;
+  human_skills?: string;
 }
 
 export interface SeatView extends SeatRow {
@@ -125,6 +128,8 @@ export interface SeatInput {
   mode?: unknown;
   evidence?: unknown;
   criteria?: unknown;
+  /** Human capability ids the client asks for in this seat (in addition to the role title). */
+  humanSkills?: unknown;
 }
 
 export interface TableInput {
@@ -181,7 +186,7 @@ export function feeFor(poolCents: number, e: AppEnv): number {
 
 export type CreateResult = { ok: true; id: string; slug: string; needsFunding: boolean } | { ok: false; error: string; field?: string };
 
-export type ValidSeat = { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string; label: string; pricing: 'fixed' | 'hourly'; hourlyRateCents: number | null };
+export type ValidSeat = { role: RoleKey; rewardCents: number; mode: ModeKey; evidence: EvidenceKey; criteria: string; label: string; pricing: 'fixed' | 'hourly'; hourlyRateCents: number | null; humanSkills: string[] };
 
 export function validateTable(input: TableInput, e: AppEnv, _paidAllowed = true, maxSeats = DEFAULT_MAX_SEATS, fees?: number | FeeTier[]):
   | { ok: true; value: Omit<ProductRow, 'id' | 'slug' | 'owner_id' | 'status' | 'funded_at' | 'deadline_at' | 'report_token' | 'upvote_count' | 'created_at' | 'image_id' | 'extended_at' | 'settled_at' | 'logo_id' | 'brand_color' | 'approve_seats' | 'company_name' | 'moth_seat_id' | 'paid_cents' | 'deposit_cents' | 'is_test'> & { imageId: string | null } & { deadlineDays: number; seats: ValidSeat[] } }
@@ -239,7 +244,7 @@ export function validateTable(input: TableInput, e: AppEnv, _paidAllowed = true,
     if (!isEvidence(evidence)) return { ok: false, field: 'seats', error: 'Pick an evidence requirement for every seat.' };
     const criteria = text(s.criteria, 0, 600);
     if (criteria === null) return { ok: false, field: 'seats', error: 'Acceptance criteria can be up to 600 characters per seat.' };
-    seats.push({ role, rewardCents: r, mode, evidence, criteria, label, pricing: price.pricing, hourlyRateCents: price.hourlyRateCents });
+    seats.push({ role, rewardCents: r, mode, evidence, criteria, label, pricing: price.pricing, hourlyRateCents: price.hourlyRateCents, humanSkills: cleanSkillIds(s.humanSkills) });
   }
   // The client can fix the order themselves (publish form); otherwise seats follow the usual working order.
   if (input.keepOrder !== true) {
@@ -339,6 +344,11 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
   const v = validateTable(input, e, true, rules.maxSeats, rules.feeTiers);
   if (!v.ok) return v;
   const t = v.value;
+  // Human skills: the client's picks (only real, published capabilities), or the role's defaults when none were picked.
+  const humanSkillsFor = await Promise.all(t.seats.map(async (x) => {
+    const picked = x.humanSkills.length ? await validSkills(x.humanSkills) : [];
+    return picked.length ? picked : defaultSkillsSync(x.label || ROLES[x.role].name);
+  }));
   const deposit = input.payFull === true ? 0 : depositFor(t.budget_cents, rules);
   return (await getDb()).tx(async (db) => {
     const gate = await createGate(db, ownerId, t, e, now, Boolean(opts.isAdmin));
@@ -392,7 +402,7 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
     // The company shown on the table page starts as the client's company from their profile.
     await db.run("UPDATE products SET company_name = COALESCE((SELECT company FROM users WHERE id = ?), '') WHERE id = ?", [ownerId, id]);
     for (let i = 0; i < t.seats.length; i++) {
-      await db.run("INSERT INTO seats (id, product_id, position, role, reward_cents, status, mode, evidence_req, criteria, role_label, pricing, hourly_rate_cents) VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)", [
+      await db.run("INSERT INTO seats (id, product_id, position, role, reward_cents, status, mode, evidence_req, criteria, role_label, pricing, hourly_rate_cents, human_skills) VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)", [
         randomId(),
         id,
         i,
@@ -404,6 +414,7 @@ export async function createTable(ownerId: string, input: TableInput, e: AppEnv,
         t.seats[i].label,
         t.seats[i].pricing,
         t.seats[i].hourlyRateCents,
+        humanSkillsFor[i].join('\n'),
       ]);
     }
     await audit('table.created', ownerId, { productId: id, poolCents: t.reward_pool_cents, budgetCents: t.budget_cents, depositCents: deposit }, db);
