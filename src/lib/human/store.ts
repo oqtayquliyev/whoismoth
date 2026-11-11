@@ -420,9 +420,8 @@ const inList = (col: string, vals: unknown[], params: unknown[]) => {
   return `${col} IN (${vals.map(() => '?').join(',')})`;
 };
 
-export async function searchRoles(f: RoleFilters) {
-  await ensureHuman();
-  const db = await getDb();
+/** WHERE clause for the role market filters (shared by the list, the summary graphics and the CSV export). */
+export function buildRoleWhere(f: RoleFilters): { where: string[]; params: unknown[]; caps: string[] } {
   const where = ["r.status = 'published'"];
   const params: unknown[] = [];
   const q = (f.q ?? '').trim().toLowerCase().slice(0, 60).replace(/[%_]/g, '');
@@ -475,6 +474,13 @@ export async function searchRoles(f: RoleFilters) {
     );
     if (imp) params.push(...imp);
   }
+  return { where, params, caps };
+}
+
+export async function searchRoles(f: RoleFilters) {
+  await ensureHuman();
+  const db = await getDb();
+  const { where, params, caps } = buildRoleWhere(f);
   const w = where.join(' AND ');
   const total = Number((await db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM hx_roles r WHERE ${w}`, params))?.n ?? 0);
   const size = Math.min(60, Math.max(6, f.size ?? 24));
@@ -975,4 +981,92 @@ export async function budget<T>(label: string, p: Promise<T>, ms = 8000): Promis
   const r = await within(timed(label, p), ms);
   if (r === null) console.error(`[human] ${label} did not finish within ${ms} ms`);
   return r;
+}
+
+// ---------- role market summary (the "roots" graphic and trend charts) ----------
+
+const EXPO_ORDER = ['Low', 'Moderate', 'High', 'Very high'] as const;
+let _byId: Map<number, Role> | null = null;
+const researchById = () => (_byId ??= new Map(RESEARCH.map((r) => [r.id, r])));
+
+export interface MarketFacets {
+  total: number;
+  growing: number;
+  exposure: { level: string; n: number; growing: number }[];
+  outlook: Record<string, number>;
+  industries: { slug: string; name: string; n: number; growing: number }[];
+  industryCount: number;
+  caps: { id: string; name: string; n: number; essential: number }[];
+  capCount: number;
+  futures: { id: string; title: string; horizon: string; cls: string; n: number }[];
+  trend: { label: string; values: number[] }[]; // outlook index 2026–2030 (2026 = 100)
+}
+
+/** Summary of the roles matching the current filters. Four indexed queries; trends are computed in memory. */
+export async function marketFacets(f: RoleFilters): Promise<MarketFacets> {
+  const db = await getDb();
+  const idx = await hxIndex();
+  const { where, params } = buildRoleWhere(f);
+  const w = where.join(' AND ');
+  const [rows, inds, caps] = await Promise.all([
+    db.all<{ id: number; outlook: string; exposure: string; industry: string; industry_slug: string }>(`SELECT r.id, r.outlook, r.exposure, r.industry, r.industry_slug FROM hx_roles r WHERE ${w}`, params),
+    db.all<{ industry: string; industry_slug: string; n: number; g: number }>(
+      `SELECT r.industry, r.industry_slug, COUNT(*) AS n, SUM(CASE WHEN r.outlook IN ('growing', 'specialized') THEN 1 ELSE 0 END) AS g FROM hx_roles r WHERE ${w} GROUP BY r.industry, r.industry_slug ORDER BY n DESC, r.industry LIMIT 16`,
+      params,
+    ),
+    db.all<{ capability_id: string; n: number; e: number }>(
+      `SELECT rc.capability_id, COUNT(*) AS n, SUM(CASE WHEN rc.importance = 'essential' THEN 1 ELSE 0 END) AS e FROM hx_role_caps rc JOIN hx_roles r ON r.id = rc.role_id WHERE ${w} GROUP BY rc.capability_id ORDER BY e DESC, n DESC, rc.capability_id LIMIT 200`,
+      params,
+    ),
+  ]);
+  const up = (o: string) => o === 'growing' || o === 'specialized';
+  const outlook: Record<string, number> = {};
+  for (const r of rows) outlook[r.outlook] = (outlook[r.outlook] ?? 0) + 1;
+  const exposure = EXPO_ORDER.map((level) => {
+    const xs = rows.filter((r) => r.exposure === level);
+    return { level, n: xs.length, growing: xs.filter((r) => up(r.outlook)).length };
+  });
+  const capList = caps.filter((c) => idx.caps.get(c.capability_id)?.status === 'published').map((c) => ({ id: c.capability_id, name: idx.caps.get(c.capability_id)!.name, n: Number(c.n), essential: Number(c.e) }));
+  // Future professions that rely on the capabilities most common in this view.
+  const top = new Set(capList.slice(0, 40).map((c) => c.id));
+  const futures = ((await within(listFutures(), 3000)) ?? [])
+    .map((fu) => ({ id: fu.id, title: fu.title, horizon: fu.horizon, cls: fu.classification, n: fu.caps.filter((c) => top.has(c.id)).length }))
+    .filter((fu) => fu.n > 0)
+    .sort((a, b) => b.n - a.n || a.horizon.localeCompare(b.horizon))
+    .slice(0, 16);
+  // Trends: the outlook index of the strongest role here, the average of this view, and the whole market.
+  const byId = researchById();
+  const series = (ids: number[]) => {
+    const rs = ids.map((id) => byId.get(id)).filter((x): x is Role => Boolean(x));
+    if (!rs.length) return [100, 100, 100, 100, 100];
+    const ss = rs.map((r) => outlookSeries(r));
+    return ss[0].map((_, i) => Math.round(ss.reduce((a, x) => a + x[i], 0) / ss.length));
+  };
+  const ids = rows.map((r) => Number(r.id));
+  const growth = (id: number) => change(outlookSeries(byId.get(id)!));
+  const best = ids.reduce<number | undefined>((m, id) => (m === undefined || growth(id) > growth(m) ? id : m), undefined);
+  const allIds = RESEARCH.filter(live).map((r) => r.id);
+  const trend = [
+    ...(best ? [{ label: byId.get(best)!.title, values: series([best]) }] : []),
+    { label: 'This view', values: series(ids) },
+    { label: 'All roles', values: series(allIds) },
+  ];
+  return {
+    total: rows.length,
+    growing: rows.filter((r) => up(r.outlook)).length,
+    exposure,
+    outlook,
+    industries: inds.map((i) => ({ slug: i.industry_slug, name: i.industry, n: Number(i.n), growing: Number(i.g) })),
+    industryCount: new Set(rows.map((r) => r.industry_slug)).size,
+    caps: capList.slice(0, 16),
+    capCount: capList.length,
+    futures,
+    trend,
+  };
+}
+
+/** Outlook growth 2026→2030 for a role, in percent (from the research forecast). */
+export function roleGrowth(id: number): number {
+  const r = researchById().get(id);
+  return r ? change(outlookSeries(r)) : 0;
 }

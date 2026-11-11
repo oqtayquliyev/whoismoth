@@ -28,3 +28,19 @@ export function HxNav({ active }: { active: HxNavKey }) {
     </nav>
   );
 }
+
+/** The same sections as a vertical list, for the right-hand rail. */
+export function HxRailNav({ active }: { active: HxNavKey }) {
+  return (
+    <nav className="mk-nav" aria-label="Human Advantage Explorer">
+      {HX_NAV.map((n) => (
+        <Link key={n.key} href={n.href} className="mk-nav-a" aria-current={n.key === active ? 'page' : undefined}>
+          <span className="mk-nav-i">
+            <HxIcon name={n.icon} size={15} />
+          </span>
+          {n.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}

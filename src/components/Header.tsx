@@ -36,7 +36,7 @@ export async function Header() {
           items: [
             { href: '/signup?as=client', label: 'Post a project', icon: <IPlus />, hint: 'Add roles and a budget for each' },
             { href: '/pros', label: 'Find talent', icon: <IUsers /> },
-            { href: '/human-jobs', label: 'Role market', icon: <IGrid />, hint: 'Roles and the human skills they need' },
+            { href: '/human-jobs/roles', label: 'Role market', icon: <IGrid />, hint: 'Roles and the human skills they need' },
           ],
         },
         {
@@ -68,7 +68,7 @@ export async function Header() {
             ],
           },
           { label: 'Find talent', href: '/pros' },
-          { label: 'Role market', href: '/human-jobs' },
+          { label: 'Role market', href: '/human-jobs/roles' },
           { label: 'Payments', items: payments },
           { label: 'Messages', href: '/inbox' },
         ]
@@ -85,7 +85,7 @@ export async function Header() {
             ],
           },
           { label: 'Find talent', href: '/pros' },
-          { label: 'Role market', href: '/human-jobs' },
+          { label: 'Role market', href: '/human-jobs/roles' },
           { label: 'Payments', items: payments },
           { label: 'Messages', href: '/inbox' },
         ];

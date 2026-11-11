@@ -98,8 +98,23 @@ function FGroup({ q, k, title, opts }: { q: Q; k: string; title: string; opts: O
   );
 }
 
-export function RoleFilterPanel({ options, signedIn, saved }: { options: FilterOptions; signedIn: boolean; saved: string | null }) {
+export function RoleFilterPanel({ options, signedIn, saved, nav }: { options: FilterOptions; signedIn: boolean; saved: string | null; nav?: ReactNode }) {
   const q = useQuery();
+  const [text, setText] = useState(q.local.get('q') ?? '');
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if ((q.local.get('q') ?? '') !== text.trim()) q.setOne('q', text.trim());
+    }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text]);
+  // Keep the box in step when the search is cleared elsewhere (e.g. its chip).
+  const urlQ = q.local.get('q') ?? '';
+  useEffect(() => {
+    if (urlQ !== text.trim()) setText(urlQ);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlQ]);
+  const nFilters = [...q.local.entries()].filter(([k]) => !['page', 'sort', 'mode', 'q'].includes(k)).reduce((a, [k, v]) => a + (k === 'remote' || k === 'free' ? 1 : v.split(',').filter(Boolean).length), 0);
   const [open, setOpen] = useState(false);
   const [names, setNames] = useState(options.capNames);
   const [msg, setMsg] = useState('');
@@ -110,11 +125,32 @@ export function RoleFilterPanel({ options, signedIn, saved }: { options: FilterO
     setMsg(r && r.ok ? 'Filters saved.' : 'Could not save.');
   };
   return (
-    <>
-      <button type="button" className="btn btn-sm ha-drawer-btn" onClick={() => setOpen(!open)} aria-expanded={open} style={{ marginBottom: 8 }}>
-        <HxIcon name="sliders" size={15} /> {open ? 'Hide filters' : 'Filters'}
-      </button>
-      <aside className={`ha-panel ha-filters-panel${open ? ' open' : ''}`} aria-label="Filters">
+    <aside className="mk-rail" aria-label="Explore and filter">
+      {nav}
+      <label className="ha-search mk-search">
+        <HxIcon name="search" size={16} />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search roles or skills" aria-label="Search roles" />
+        {text ? (
+          <button type="button" onClick={() => setText('')} aria-label="Clear search">
+            <HxIcon name="x" size={14} />
+          </button>
+        ) : null}
+      </label>
+      <div className="mk-fhead">
+        <button type="button" className="mk-ftoggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <HxIcon name="sliders" size={15} /> Filters {nFilters ? <em>{nFilters}</em> : null}
+          <HxIcon name="chevronDown" size={14} className="mk-ftoggle-i" />
+        </button>
+        {nFilters ? (
+          <button type="button" className="mk-clear" onClick={() => {
+            setText('');
+            q.clear();
+          }}>
+            Clear
+          </button>
+        ) : null}
+      </div>
+      <div className={`mk-filters${open ? ' open' : ''}`}>
         <div className="ha-filters">
           <details className="ha-fgroup" open>
             <summary>
@@ -215,39 +251,23 @@ export function RoleFilterPanel({ options, signedIn, saved }: { options: FilterO
             </a>
           </div>
         </div>
-      </aside>
-    </>
+      </div>
+    </aside>
   );
 }
 
 export function ActiveFilters({ labels, total }: { labels: Record<string, Record<string, string>>; total: number }) {
   const q = useQuery();
-  const [text, setText] = useState(q.local.get('q') ?? '');
-  useEffect(() => {
-    const t = setTimeout(() => {
-      if ((q.local.get('q') ?? '') !== text.trim()) q.setOne('q', text.trim());
-    }, 300);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text]);
   const chips: { k: string; v: string; label: string }[] = [];
   for (const [k, v] of q.local.entries()) {
     if (['page', 'sort', 'q', 'mode'].includes(k)) continue;
     if (k === 'remote' || k === 'free') chips.push({ k, v: '1', label: k === 'remote' ? 'Remote suitable' : 'Freelance suitable' });
     else for (const x of v.split(',').filter(Boolean)) chips.push({ k, v: x, label: labels[k]?.[x] ?? x });
   }
-  const n = chips.length + (q.local.get('q') ? 1 : 0);
+  if (q.local.get('q')) chips.unshift({ k: 'q', v: q.local.get('q')!, label: `“${q.local.get('q')}”` });
+  const n = chips.length;
   return (
     <div style={{ display: 'grid', gap: 10, marginBottom: 12 }}>
-      <label className="ha-search">
-        <HxIcon name="search" size={17} />
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search roles, industries or skills" aria-label="Search roles" />
-        {text ? (
-          <button type="button" onClick={() => setText('')} aria-label="Clear search">
-            <HxIcon name="x" size={15} />
-          </button>
-        ) : null}
-      </label>
       <div className="ha-dbbar">
         <span className="ha-count" aria-live="polite">
           <b>{total.toLocaleString('en-US')}</b> role{total === 1 ? '' : 's'}
@@ -271,16 +291,13 @@ export function ActiveFilters({ labels, total }: { labels: Record<string, Record
             <button
               key={`${c.k}:${c.v}`}
               type="button"
-              onClick={() => (c.k === 'remote' || c.k === 'free' ? q.setFlag(c.k, false) : q.toggle(c.k, c.v))}
+              onClick={() => (c.k === 'remote' || c.k === 'free' ? q.setFlag(c.k, false) : c.k === 'q' ? q.setOne('q', '') : q.toggle(c.k, c.v))}
               aria-label={`Remove filter ${c.label}`}
             >
               {c.label} <HxIcon name="x" size={12} />
             </button>
           ))}
-          <button type="button" className="ha-clear" onClick={() => {
-            setText('');
-            q.clear();
-          }}>
+          <button type="button" className="ha-clear" onClick={() => q.clear()}>
             Clear all
           </button>
         </div>
