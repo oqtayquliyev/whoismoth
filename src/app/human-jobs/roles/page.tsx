@@ -2,8 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { HxNav } from '@/components/human/HxNav.tsx';
+import { HxSlow } from '@/components/human/HxSlow.tsx';
 import { ActiveFilters, CompareBox, CompareProvider, Pager, RoleFilterPanel } from '@/components/human/RoleFilters.tsx';
-import { getProfile, hxIndex, industryList, searchRoles } from '@/lib/human/store.ts';
+import { budget, getProfile, hxIndex, industryList, searchRoles } from '@/lib/human/store.ts';
 import { parseRoleFilters } from '@/lib/human/params.ts';
 import { CLASS_LABEL, OUTLOOK_LABEL, TIMELINE_LABEL } from '@/lib/human/mapping.ts';
 import { IMPORTANCE } from '@/lib/human/families.ts';
@@ -28,8 +29,10 @@ const LABELS = {
 export default async function RolesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const f = parseRoleFilters(sp);
-  const [idx, inds, res, user] = await Promise.all([hxIndex(), industryList(), searchRoles({ ...f, size: 24 }), currentUser()]);
-  const saved = user ? (await getProfile(user.id))?.filters || null : null;
+  const data = await budget('role market', Promise.all([hxIndex(), industryList(), searchRoles({ ...f, size: 24 }), currentUser()]), 9000);
+  if (!data) return <HxSlow active="roles" href="/human-jobs/roles" />;
+  const [idx, inds, res, user] = data;
+  const saved = user ? ((await budget('saved filters', getProfile(user.id), 3000))?.filters ?? null) || null : null;
   const capNames = Object.fromEntries((f.caps ?? []).map((c) => [c, idx.caps.get(c)?.name ?? c]));
   const labels = {
     ...LABELS,

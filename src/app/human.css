@@ -2226,3 +2226,28 @@
 .ha-steps button[aria-current='step'] span .ico {
   color: #fff;
 }
+
+/* navigation progress bar (all pages) */
+.nav-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  width: 0;
+  z-index: 1000;
+  background: var(--ember);
+  box-shadow: 0 0 8px rgba(255, 87, 34, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.nav-progress.on {
+  opacity: 1;
+  animation: navp 8s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
+}
+@keyframes navp {
+  0% { width: 0; }
+  10% { width: 35%; }
+  40% { width: 70%; }
+  100% { width: 92%; }
+}

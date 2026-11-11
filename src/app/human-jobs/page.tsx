@@ -12,7 +12,10 @@ import { HxIcon } from '@/components/human/HxIcon.tsx';
 import { CapTag } from '@/components/human/CapTag.tsx';
 import { SkillChips } from '@/components/human/SkillChips.tsx';
 import { IndustryCard } from '@/components/human/IndustryCard.tsx';
-import { cached, capsForRoles, hxIndex, industryCaps, listFutures, matchRoles, roleBrief, roleCaps, similarRoles } from '@/lib/human/store.ts';
+import { budget, capsForRoles, hxIndex, industryCaps, listFutures, roleBrief, roleCaps, seedMatchTitles, similarRoles } from '@/lib/human/store.ts';
+import { FAMILIES } from '@/lib/human/families.ts';
+import { CAPABILITY_SEED } from '@/lib/human/capabilitySeed.ts';
+import { FUTURE_SEED } from '@/lib/human/futureSeed.ts';
 import { COMBOS } from '@/lib/human/discover.ts';
 import { CLASS_LABEL, OUTLOOK_LABEL } from '@/lib/human/mapping.ts';
 import { IMPORTANCE, type Importance } from '@/lib/human/families.ts';
@@ -41,7 +44,8 @@ export default async function HumanJobsPage({ searchParams }: { searchParams: Pr
   if (sp.view === 'research') return <HumanJobsBrowser />;
   // The industry grid with its search and sort now lives on Industry Outlook; keep old links working.
   if (sp.q || sp.group || sp.sort) redirect(`/human-jobs/industries?${new URLSearchParams(Object.entries(sp).filter((e): e is [string, string] => Boolean(e[1]))).toString()}`);
-  const live = await liveCounts();
+  // Live seat and professional counts are a bonus: never let them hold the page.
+  const live = (await budget('live counts', liveCounts(), 2500)) ?? { seats: new Map<string, number>(), pros: new Map<string, number>() };
   const role = sp.role ? MARKET.find((r) => String(r.id) === sp.role) : undefined;
   if (role) return <RoleDetail r={role} live={live} />;
   const all = industries(live);
@@ -53,10 +57,17 @@ export default async function HumanJobsPage({ searchParams }: { searchParams: Pr
 // ---------- overview: the Human Advantage Explorer ----------
 
 async function Overview({ live }: { live: Live }) {
-  const [idx, futures] = await Promise.all([hxIndex(), listFutures()]);
+  // The overview never waits long on the database: if it is slow, it shows the built-in taxonomy and forecasts.
+  const db = await budget('overview data', Promise.all([hxIndex(), listFutures()]), 3000);
+  const families = db
+    ? db[0].families
+    : FAMILIES.map((f) => ({ ...f, count: CAPABILITY_SEED.filter((c) => c.familyId === f.id).length }));
+  const capCount = db ? db[0].list.length : CAPABILITY_SEED.length;
+  const futures = db ? db[1] : FUTURE_SEED;
+  const idx = { families, list: { length: capCount } };
   const inds = industries(live);
   const roleCount = new Set(MARKET.filter((r) => r.type !== 'Reclassified').map((r) => r.title)).size;
-  const combos = await cached('overview-combos', 10 * 60_000, () => Promise.all(COMBOS.map(async (c) => ({ ...c, m: await matchRoles({ caps: [...c.caps], limit: 3 }) }))));
+  const combos = COMBOS.map((c) => ({ ...c, titles: seedMatchTitles([...c.caps], 3) }));
   const topInd = [...inds].sort((a, b) => change(b.series) - change(a.series)).slice(0, 6);
   return (
     <>
@@ -209,7 +220,7 @@ async function Overview({ live }: { live: Live }) {
                   ))}
                 </span>
                 <p>{c.why}</p>
-                <span className="ha-combo-roles">{c.m.results.length ? `Top matches: ${c.m.results.map((r) => r.role.title).join(', ')}` : 'No mapped roles yet'}</span>
+                <span className="ha-combo-roles">{c.titles.length ? `Top matches: ${c.titles.join(', ')}` : 'No mapped roles yet'}</span>
               </Link>
             ))}
           </div>
@@ -302,7 +313,7 @@ function Meter({ label, value, max }: { label: string; value: number; max: numbe
 async function IndustryView({ ind, live }: { ind: ReturnType<typeof industries>[number]; live: Live }) {
   const c = GROUP_COLOR[ind.group] ?? '#3b5bdb';
   const roles = [...ind.roles].sort((a, b) => change(outlook(b)) - change(outlook(a)));
-  const [caps, top] = await Promise.all([capsForRoles(roles.map((r) => r.id), 3), industryCaps(ind.slug, 10)]);
+  const [caps, top] = (await budget('industry view', Promise.all([capsForRoles(roles.map((r) => r.id), 3), industryCaps(ind.slug, 10)]), 5000)) ?? [new Map<number, { id: string; name: string }[]>(), []];
   return (
     <>
       <HxNav active="industries" />
@@ -399,17 +410,23 @@ async function RoleDetail({ r, live }: { r: Role; live: Live }) {
   const seats = live.seats.get(r.title.toLowerCase()) ?? 0;
   const pros = live.pros.get(r.title.toLowerCase()) ?? 0;
   const skills = r.skills.split(/,\s*/).filter(Boolean);
-  const [brief, caps, related, alternative] = await Promise.all([
-    roleBrief(r.id),
-    roleCaps(r.id),
-    r.type === 'Reclassified' ? Promise.resolve([]) : similarRoles(r.id, { limit: 6 }),
-    r.type === 'Reclassified' ? Promise.resolve([]) : similarRoles(r.id, { otherGroups: true, limit: 6 }),
-  ]);
+  // Capability sections need the database; the rest of the page does not. If it is slow, render without them.
+  const loaded = await budget(
+    'role detail',
+    Promise.all([
+      roleBrief(r.id),
+      roleCaps(r.id),
+      r.type === 'Reclassified' ? Promise.resolve([]) : similarRoles(r.id, { limit: 6 }),
+      r.type === 'Reclassified' ? Promise.resolve([]) : similarRoles(r.id, { otherGroups: true, limit: 6 }),
+    ]),
+    6000,
+  );
+  const [brief, caps, related, alternative] = loaded ?? [undefined, [], [], []];
   const byImp = (i: Importance) => caps.filter((x) => x.importance === i);
   const mine = new Set(caps.map((x) => x.capability_id));
   // Career development: capabilities that recur in related, growing roles but are not part of this one yet.
   const develop = new Map<string, number>();
-  const relCaps = related.length ? await capsForRoles(related.map((x) => x.id), 8) : new Map();
+  const relCaps = (related.length ? await budget('related capabilities', capsForRoles(related.map((x) => x.id), 8), 3000) : null) ?? new Map<number, { id: string; name: string }[]>();
   for (const x of related)
     if (x.outlook === 'growing' || x.outlook === 'specialized' || x.outlook === 'stable') for (const k of relCaps.get(x.id) ?? []) if (!mine.has(k.id)) develop.set(`${k.id}|${k.name}`, (develop.get(`${k.id}|${k.name}`) ?? 0) + 1);
   const devList = [...develop.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k]) => ({ id: k.split('|')[0], name: k.split('|')[1] }));

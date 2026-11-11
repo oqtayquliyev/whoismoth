@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { HxNav } from '@/components/human/HxNav.tsx';
 import { IndustryCard } from '@/components/human/IndustryCard.tsx';
 import { GROUP_COLOR, change, industries, liveCounts, outlook, remoteRoles } from '@/lib/roleMarket.ts';
-import { industryComparison } from '@/lib/human/store.ts';
+import { budget, industryComparison } from '@/lib/human/store.ts';
 import { ISearch } from '@/components/Icons.tsx';
 import { Spark } from '@/components/Spark.tsx';
 import { ROLES as CORE, lensFor } from '@/lib/roles.ts';
@@ -26,7 +26,9 @@ const COLS = [
 
 export default async function IndustriesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const [live, cmp] = await Promise.all([liveCounts(), industryComparison()]);
+  const [live0, cmp0] = await Promise.all([budget('live counts', liveCounts(), 2500), budget('industry comparison', industryComparison(), 6000)]);
+  const live = live0 ?? { seats: new Map<string, number>(), pros: new Map<string, number>() };
+  const cmp = cmp0 ?? [];
   const all = industries(live);
   const q = sp.q?.trim().toLowerCase().slice(0, 60) ?? '';
   const group = sp.group && Object.keys(GROUP_COLOR).includes(sp.group) ? sp.group : '';

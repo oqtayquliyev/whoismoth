@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import { HxNav } from '@/components/human/HxNav.tsx';
+import { HxSlow } from '@/components/human/HxSlow.tsx';
 import { DiscoverFlow } from '@/components/human/DiscoverFlow.tsx';
 import { SHORTCUTS } from '@/lib/human/discover.ts';
 import { ENVIRONMENTS, PREFERENCES } from '@/lib/human/match.ts';
 import { envList, list, prefList } from '@/lib/human/params.ts';
-import { getProfile, hxIndex } from '@/lib/human/store.ts';
+import { budget, getProfile, hxIndex } from '@/lib/human/store.ts';
 import { currentUser } from '@/lib/session.ts';
 
 export const metadata: Metadata = {
@@ -16,13 +17,14 @@ export const dynamic = 'force-dynamic';
 
 export default async function DiscoverPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const [idx, user] = await Promise.all([hxIndex(), currentUser()]);
+  const [idx, user] = await Promise.all([budget('discover page', hxIndex()), currentUser()]);
+  if (!idx) return <HxSlow active="discover" href="/human-jobs/discover" />;
   let caps = list(sp.c).filter((c) => idx.caps.get(c)?.status === 'published');
   let env = envList(sp.env);
   let prefs = prefList(sp.prefs);
   // A signed-in person with a saved profile picks up where they left off (unless the link says otherwise).
   if (!caps.length && user) {
-    const saved = await getProfile(user.id);
+    const saved = await budget('saved profile', getProfile(user.id), 3000);
     if (saved?.caps.length) {
       caps = saved.caps;
       env = envList(saved.env);

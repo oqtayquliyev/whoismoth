@@ -198,7 +198,7 @@ async function loadIndex(): Promise<HxIndex> {
 export function hxIndex(): Promise<HxIndex> {
   const now = Date.now();
   if (!g.__hxIndex || now - g.__hxIndex.at > 60_000) {
-    const data = loadIndex();
+    const data = timed('capability index', loadIndex());
     g.__hxIndex = { at: now, data };
     data.then((d) => (lastIndex = d)).catch(() => (g.__hxIndex = undefined));
   }
@@ -915,4 +915,64 @@ export function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>): Pro
   memo.set(key, { at: Date.now(), v });
   v.catch(() => memo.delete(key));
   return v;
+}
+
+// ---------- fast paths that never wait on the database ----------
+
+const fam0 = (id: string) => CAP_SEED_BY_ID.get(id)?.family;
+let seedCands: { cands: Candidate[]; byId: Map<number, Role> } | null = null;
+function seedCandidates() {
+  if (seedCands) return seedCands;
+  const roles = RESEARCH.filter(live);
+  const byId = new Map(roles.map((r) => [r.id, r]));
+  const cands: Candidate[] = roles.map((r) => {
+    const links = deriveRoleCaps(r);
+    const a = attrsOf(links, fam0);
+    const familyMax: Candidate['familyMax'] = {};
+    for (const l of links) {
+      const f = fam0(l.capabilityId);
+      if (f) familyMax[f] = Math.max(familyMax[f] ?? 0, IMPORTANCE[l.importance].weight);
+    }
+    return {
+      id: r.id, grp: r.group, level: r.level, outlook: outlookOf(r), exposure: r.exposure, evidence: r.employerEvidence,
+      remote: r.remote, freelance: r.freelance, changer: r.changer, ...a,
+      links: links.map((l) => ({ capabilityId: l.capabilityId, importance: l.importance, explanation: l.explanation })),
+      familyMax,
+      essentialTotal: links.filter((l) => l.importance === 'essential').reduce((s, l) => s + IMPORTANCE[l.importance].weight, 0),
+    };
+  });
+  seedCands = { cands, byId };
+  return seedCands;
+}
+
+/** Top role titles for a capability combination, computed in memory from the research data (no database). */
+export function seedMatchTitles(caps: string[], limit = 3): string[] {
+  const { cands, byId } = seedCandidates();
+  const sel = new Set(caps);
+  const ranked = rank(cands.map((c) => ({ ...c, links: c.links.filter((l) => sel.has(l.capabilityId)) })), { caps, family: fam0 });
+  const out: string[] = [];
+  for (const m of ranked) {
+    const t = byId.get(Number(m.id))!.title;
+    if (!out.includes(t)) out.push(t);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/** Log Human Advantage queries that are slow, so Vercel runtime logs show where time goes. */
+export async function timed<T>(label: string, p: Promise<T>): Promise<T> {
+  const t = Date.now();
+  try {
+    return await p;
+  } finally {
+    const ms = Date.now() - t;
+    if (ms > 1500) console.warn(`[human] ${label} took ${ms} ms`);
+  }
+}
+
+/** Run page data with a time budget: the result, or null when the database is too slow (the page shows a retry). */
+export async function budget<T>(label: string, p: Promise<T>, ms = 8000): Promise<T | null> {
+  const r = await within(timed(label, p), ms);
+  if (r === null) console.error(`[human] ${label} did not finish within ${ms} ms`);
+  return r;
 }

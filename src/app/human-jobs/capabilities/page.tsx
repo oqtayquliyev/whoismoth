@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { HxNav } from '@/components/human/HxNav.tsx';
+import { HxSlow } from '@/components/human/HxSlow.tsx';
 import { CapabilityExplorer } from '@/components/human/CapabilityExplorer.tsx';
-import { hxIndex, toCard } from '@/lib/human/store.ts';
+import { budget, hxIndex, toCard } from '@/lib/human/store.ts';
 import { list } from '@/lib/human/params.ts';
 
 export const metadata: Metadata = {
@@ -13,7 +14,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function CapabilitiesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const idx = await hxIndex();
+  const idx = await budget('capabilities page', hxIndex());
+  if (!idx) return <HxSlow active="capabilities" href="/human-jobs/capabilities" />;
   const f = idx.families.some((x) => x.id === sp.f) ? sp.f! : '';
   const selected = list(sp.c)
     .map((id) => idx.caps.get(id))

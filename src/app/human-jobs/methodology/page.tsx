@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { HxNav } from '@/components/human/HxNav.tsx';
-import { allSources, adminCounts, hxIndex } from '@/lib/human/store.ts';
+import { HxSlow } from '@/components/human/HxSlow.tsx';
+import { adminCounts, allSources, budget, hxIndex } from '@/lib/human/store.ts';
 import { BASIS, IMPORTANCE } from '@/lib/human/families.ts';
 import { FUTURE_CLASS } from '@/lib/human/futureSeed.ts';
 
@@ -9,7 +10,9 @@ export const metadata: Metadata = { title: 'Methodology · Human Advantage Explo
 export const dynamic = 'force-dynamic';
 
 export default async function Methodology() {
-  const [sources, counts, idx] = await Promise.all([allSources(), adminCounts(), hxIndex()]);
+  const data = await budget('methodology', Promise.all([allSources(), adminCounts(), hxIndex()]));
+  if (!data) return <HxSlow active="methodology" href="/human-jobs/methodology" />;
+  const [sources, counts, idx] = data;
   return (
     <>
       <HxNav active="methodology" />

@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { HxNav } from '@/components/human/HxNav.tsx';
+import { HxSlow } from '@/components/human/HxSlow.tsx';
 import { HxIcon } from '@/components/human/HxIcon.tsx';
 import { ComparePicker } from '@/components/human/ComparePicker.tsx';
-import { hxIndex, roleBrief, roleCaps, searchRoles } from '@/lib/human/store.ts';
+import { budget, hxIndex, roleBrief, roleCaps, searchRoles } from '@/lib/human/store.ts';
 import { list } from '@/lib/human/params.ts';
 import { IMPORTANCE, type Importance } from '@/lib/human/families.ts';
 import { OUTLOOK_LABEL } from '@/lib/human/mapping.ts';
@@ -15,10 +16,13 @@ const RANK: Record<Importance, number> = { essential: 3, valuable: 2, complement
 
 export default async function ComparePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const idx = await hxIndex();
+  const idx = await budget('compare', hxIndex());
+  if (!idx) return <HxSlow active="roles" href="/human-jobs/compare" />;
   const ids = list(sp.roles, 4).map(Number).filter((n) => Number.isInteger(n) && n > 0);
   const capIds = list(sp.caps, 8).filter((c) => idx.caps.get(c)?.status === 'published');
-  const roles = (await Promise.all(ids.map(async (id) => ({ brief: await roleBrief(id), caps: await roleCaps(id) })))).filter((r) => r.brief && r.brief.status === 'published');
+  const loaded = await budget('compare roles', Promise.all(ids.map(async (id) => ({ brief: await roleBrief(id), caps: await roleCaps(id) }))));
+  if (!loaded) return <HxSlow active="roles" href={`/human-jobs/compare?roles=${ids.join(',')}`} />;
+  const roles = loaded.filter((r) => r.brief && r.brief.status === 'published');
 
   // capability → importance per role
   const matrix = new Map<string, (Importance | null)[]>();

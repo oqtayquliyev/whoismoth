@@ -3,6 +3,8 @@ import './globals.css';
 import './v3.css';
 import './human.css';
 import { Header } from '@/components/Header.tsx';
+import { NavProgress } from '@/components/NavProgress.tsx';
+import { Suspense } from 'react';
 import { Footer } from '@/components/Footer.tsx';
 import { LabBanner } from '@/components/LabBanner.tsx';
 import { Analytics } from '@vercel/analytics/next';
@@ -29,6 +31,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         <LabBanner />
+        <Suspense>
+          <NavProgress />
+        </Suspense>
         <Header />
         <main id="main">{children}</main>
         <Footer />

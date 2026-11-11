@@ -1,5 +1,5 @@
 // GET /api/human/match?c=a,b&env=&prefs=&industry=&limit= — ranked roles and future professions for a capability combination.
-import { capLabel, matchRoles } from '@/lib/human/store.ts';
+import { budget, capLabel, matchRoles } from '@/lib/human/store.ts';
 import { envList, list, prefList } from '@/lib/human/params.ts';
 import { CLASS_LABEL, OUTLOOK_LABEL } from '@/lib/human/mapping.ts';
 import { IMPORTANCE } from '@/lib/human/families.ts';
@@ -17,13 +17,15 @@ export async function GET(req: Request) {
   const caps = list(u.searchParams.get('c'));
   const industry = u.searchParams.get('industry') ?? '';
   try {
-    const m = await matchRoles({
+    const m0 = await budget('match api', matchRoles({
       caps,
       env: envList(u.searchParams.get('env')),
       prefs: prefList(u.searchParams.get('prefs')),
       industry: /^[a-z0-9-]{2,80}$/.test(industry) ? industry : undefined,
       limit: Math.min(40, Number(u.searchParams.get('limit')) || 24),
-    });
+    }), 9000);
+    if (!m0) return Response.json({ error: 'Matching is taking longer than usual. Try again in a moment.' }, { status: 503 });
+    const m = m0;
     const role = (r: (typeof m.results)[number]) => ({
       id: r.role.id,
       title: r.role.title,

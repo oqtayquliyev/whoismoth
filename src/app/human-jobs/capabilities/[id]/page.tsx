@@ -2,8 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { HxNav } from '@/components/human/HxNav.tsx';
+import { HxSlow } from '@/components/human/HxSlow.tsx';
 import { HxIcon } from '@/components/human/HxIcon.tsx';
-import { capabilityDetail, getSources } from '@/lib/human/store.ts';
+import { budget, capabilityDetail, getSources } from '@/lib/human/store.ts';
 import { IMPORTANCE } from '@/lib/human/families.ts';
 import { CLASS_LABEL, OUTLOOK_LABEL } from '@/lib/human/mapping.ts';
 import { FUTURE_CLASS, HORIZONS, type FutureClass } from '@/lib/human/futureSeed.ts';
@@ -12,8 +13,8 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const d = await capabilityDetail(id);
-  if (!d) return { title: 'Capability not found' };
+  const d = await budget('capability metadata', capabilityDetail(id), 4000);
+  if (!d) return { title: 'Human capability' };
   return { title: `${d.cap.name} · Human capability`, description: d.cap.definition, alternates: { canonical: `/human-jobs/capabilities/${id}` } };
 }
 
@@ -29,10 +30,11 @@ const FAMILY_SOURCES: Record<string, string[]> = {
 export default async function CapabilityPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[a-z0-9-]{2,80}$/.test(id)) notFound();
-  const d = await capabilityDetail(id);
+  const d = await budget('capability page', capabilityDetail(id), 9000);
+  if (d === null) return <HxSlow active="capabilities" href={`/human-jobs/capabilities/${id}`} />;
   if (!d) notFound();
   const { cap, family, basis } = d;
-  const sources = await getSources(FAMILY_SOURCES[family.id] ?? ['wef-foj-2025', 'onet', 'ilo-wp96']);
+  const sources = (await budget('capability sources', getSources(FAMILY_SOURCES[family.id] ?? ['wef-foj-2025', 'onet', 'ilo-wp96']), 3000)) ?? [];
   const seen = new Set<string>();
   const roles = d.roles.filter((r) => (seen.has(r.title) ? false : (seen.add(r.title), true)));
   const by = (imp: string) => roles.filter((r) => r.importance === imp);

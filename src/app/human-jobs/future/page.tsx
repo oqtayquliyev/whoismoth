@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { HxNav } from '@/components/human/HxNav.tsx';
+import { HxSlow } from '@/components/human/HxSlow.tsx';
 import { HxIcon } from '@/components/human/HxIcon.tsx';
-import { listFutures } from '@/lib/human/store.ts';
+import { budget, listFutures } from '@/lib/human/store.ts';
 import { FUTURE_CLASS, HORIZONS, type FutureClass } from '@/lib/human/futureSeed.ts';
 
 export const metadata: Metadata = {
@@ -14,7 +15,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function FuturePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const all = await listFutures();
+  const all = await budget('future jobs', listFutures());
+  if (!all) return <HxSlow active="future" href="/human-jobs/future" />;
   const cls = sp.cls && sp.cls in FUTURE_CLASS ? (sp.cls as FutureClass) : '';
   const theme = sp.theme ?? '';
   const themes = [...new Set(all.map((f) => f.theme))].sort();

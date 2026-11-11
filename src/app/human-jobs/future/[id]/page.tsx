@@ -2,9 +2,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { HxNav } from '@/components/human/HxNav.tsx';
+import { HxSlow } from '@/components/human/HxSlow.tsx';
 import { HxIcon } from '@/components/human/HxIcon.tsx';
 import { CapTag } from '@/components/human/CapTag.tsx';
-import { getFuture } from '@/lib/human/store.ts';
+import { budget, getFuture } from '@/lib/human/store.ts';
 import { FUTURE_CLASS, HORIZONS, type FutureClass } from '@/lib/human/futureSeed.ts';
 import { IMPORTANCE } from '@/lib/human/families.ts';
 
@@ -12,15 +13,16 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const f = await getFuture(id);
-  if (!f) return { title: 'Not found' };
+  const f = await budget('future metadata', getFuture(id), 4000);
+  if (!f) return { title: 'Future profession' };
   return { title: `${f.title} · Future profession (forecast)`, description: f.profile.why, alternates: { canonical: `/human-jobs/future/${id}` } };
 }
 
 export default async function FutureRole({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[a-z0-9-]{2,90}$/.test(id)) notFound();
-  const f = await getFuture(id);
+  const f = await budget('future profession', getFuture(id), 9000);
+  if (f === null) return <HxSlow active="future" href={`/human-jobs/future/${id}`} />;
   if (!f || f.status === 'archived') notFound();
   const c = FUTURE_CLASS[f.classification as FutureClass];
   const p = f.profile;
