@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { HxNav } from '@/components/human/HxNav.tsx';
 import { IndustryCard } from '@/components/human/IndustryCard.tsx';
 import { GROUP_COLOR, change, industries, liveCounts, outlook, remoteRoles } from '@/lib/roleMarket.ts';
 import { budget, industryComparison } from '@/lib/human/store.ts';
@@ -55,8 +54,7 @@ export default async function IndustriesPage({ searchParams }: { searchParams: P
   );
   return (
     <>
-      <HxNav active="industries" />
-      <div className="wrap ha">
+      <div className="ha">
         <header>
           <p className="ha-eyebrow">Explore by industry</p>
           <h1 className="ha-h2" style={{ fontSize: 'clamp(1.6rem, 3vw, 2.1rem)' }}>

@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { HxNav } from '@/components/human/HxNav.tsx';
 import { HxSlow } from '@/components/human/HxSlow.tsx';
 import { DiscoverFlow } from '@/components/human/DiscoverFlow.tsx';
 import { SHORTCUTS } from '@/lib/human/discover.ts';
@@ -35,8 +34,7 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
   const names = Object.fromEntries(caps.map((c) => [c, idx.caps.get(c)!.name]));
   return (
     <>
-      <HxNav active="discover" />
-      <div className="wrap ha" style={{ gap: 20 }}>
+      <div className="ha" style={{ gap: 20 }}>
         <header>
           <p className="ha-eyebrow">Discover your fit</p>
           <h1 className="ha-h2" style={{ fontSize: 'clamp(1.6rem, 3vw, 2.1rem)' }}>

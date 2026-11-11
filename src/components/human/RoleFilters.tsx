@@ -125,7 +125,7 @@ export function RoleFilterPanel({ options, signedIn, saved, nav }: { options: Fi
     setMsg(r && r.ok ? 'Filters saved.' : 'Could not save.');
   };
   return (
-    <aside className="mk-rail" aria-label="Explore and filter">
+    <div className="mk-rail-f" role="search" aria-label="Filter roles">
       {nav}
       <label className="ha-search mk-search">
         <HxIcon name="search" size={16} />
@@ -252,7 +252,7 @@ export function RoleFilterPanel({ options, signedIn, saved, nav }: { options: Fi
           </div>
         </div>
       </div>
-    </aside>
+    </div>
   );
 }
 

@@ -30,7 +30,7 @@ export function HxNav({ active }: { active: HxNavKey }) {
 }
 
 /** The same sections as a vertical list, for the right-hand rail. */
-export function HxRailNav({ active }: { active: HxNavKey }) {
+export function HxRailNav({ active }: { active: HxNavKey | null }) {
   return (
     <nav className="mk-nav" aria-label="Human Advantage Explorer">
       {HX_NAV.map((n) => (

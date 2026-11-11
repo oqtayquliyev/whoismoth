@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { HxNav } from '@/components/human/HxNav.tsx';
 import { HxSlow } from '@/components/human/HxSlow.tsx';
 import { HxIcon } from '@/components/human/HxIcon.tsx';
 import { budget, capabilityDetail, getSources } from '@/lib/human/store.ts';
@@ -40,8 +39,7 @@ export default async function CapabilityPage({ params }: { params: Promise<{ id:
   const by = (imp: string) => roles.filter((r) => r.importance === imp);
   return (
     <>
-      <HxNav active="capabilities" />
-      <div className="wrap ha">
+      <div className="ha">
         <Link className="ha-back" href={`/human-jobs/capabilities?f=${family.id}`}>
           ← {family.name}
         </Link>

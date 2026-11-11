@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { HxNav } from '@/components/human/HxNav.tsx';
 import { HxSlow } from '@/components/human/HxSlow.tsx';
 import { CapabilityExplorer } from '@/components/human/CapabilityExplorer.tsx';
 import { budget, hxIndex, toCard } from '@/lib/human/store.ts';
@@ -23,8 +22,7 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
     .map((c) => toCard(c!, idx));
   return (
     <>
-      <HxNav active="capabilities" />
-      <div className="wrap ha" style={{ gap: 18 }}>
+      <div className="ha" style={{ gap: 18 }}>
         <header>
           <p className="ha-eyebrow">Explore by human capabilities</p>
           <h1 className="ha-h2" style={{ fontSize: 'clamp(1.6rem, 3vw, 2.1rem)' }}>

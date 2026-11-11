@@ -26,7 +26,8 @@ const TONE: Record<RootItem['tone'], string> = { up: '#3ddc97', flat: '#f5b041',
 
 export function MarketRoots({ eyebrow, title, total, nodes, initial }: { eyebrow: string; title: string; total: number; nodes: RootNode[]; initial?: string }) {
   const [sel, setSel] = useState(initial && nodes.some((n) => n.key === initial) ? initial : nodes[0]?.key);
-  const node = nodes.find((n) => n.key === sel) ?? nodes[0];
+  // If the chosen branch has nothing for the current filters, show the first branch that does.
+  const node = nodes.find((n) => n.key === sel && n.items.length) ?? nodes.find((n) => n.items.length) ?? nodes[0];
   const items = (node?.items ?? []).slice(0, 16);
   const ny = (i: number) => 92 + i * ((H - 184) / Math.max(1, nodes.length - 1));
   const nodeY = ny(nodes.findIndex((n) => n.key === node?.key));
@@ -102,6 +103,8 @@ export function MarketRoots({ eyebrow, title, total, nodes, initial }: { eyebrow
             className={`mr-node${n.key === node?.key ? ' on' : ''}`}
             style={{ top: `${(ny(i) / H) * 100}%` }}
             onClick={() => setSel(n.key)}
+            disabled={!n.items.length}
+            title={n.items.length ? undefined : 'Nothing here for the current filters'}
             aria-pressed={n.key === node?.key}
           >
             <HxIcon name={n.icon} size={14} />

@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { HxNav } from '@/components/human/HxNav.tsx';
 import { HxSlow } from '@/components/human/HxSlow.tsx';
 import { HxIcon } from '@/components/human/HxIcon.tsx';
 import { budget, listFutures } from '@/lib/human/store.ts';
@@ -28,8 +27,7 @@ export default async function FuturePage({ searchParams }: { searchParams: Promi
   };
   return (
     <>
-      <HxNav active="future" />
-      <div className="wrap ha">
+      <div className="ha">
         <header>
           <p className="ha-eyebrow" style={{ color: '#6741d9' }}>Explore the future</p>
           <h1 className="ha-h1">Jobs That Don’t Exist Yet</h1>

@@ -7,7 +7,6 @@ import { GROUP_COLOR, YEARS, change, industries, liveCounts, outlook, slugOf, ty
 import { ROLES as CORE, lensFor } from '@/lib/roles.ts';
 import { Spark } from '@/components/Spark.tsx';
 import { IArrowUpRight, IUsers } from '@/components/Icons.tsx';
-import { HxNav } from '@/components/human/HxNav.tsx';
 import { HxIcon } from '@/components/human/HxIcon.tsx';
 import { CapTag } from '@/components/human/CapTag.tsx';
 import { SkillChips } from '@/components/human/SkillChips.tsx';
@@ -71,8 +70,7 @@ async function Overview({ live }: { live: Live }) {
   const topInd = [...inds].sort((a, b) => change(b.series) - change(a.series)).slice(0, 6);
   return (
     <>
-      <HxNav active="home" />
-      <div className="wrap ha">
+      <div className="ha">
         <section className="ha-hero">
           <div>
             <p className="ha-eyebrow">The future of human work</p>
@@ -316,8 +314,7 @@ async function IndustryView({ ind, live }: { ind: ReturnType<typeof industries>[
   const [caps, top] = (await budget('industry view', Promise.all([capsForRoles(roles.map((r) => r.id), 3), industryCaps(ind.slug, 10)]), 5000)) ?? [new Map<number, { id: string; name: string }[]>(), []];
   return (
     <>
-      <HxNav active="industries" />
-      <div className="wrap section rm">
+      <div className="section rm">
         <Link href="/human-jobs/industries" className="rm-back">
           ← All industries
         </Link>
@@ -433,8 +430,7 @@ async function RoleDetail({ r, live }: { r: Role; live: Live }) {
   const wf = WORKFORCE[brief?.outlook ?? 'stable'] ?? WORKFORCE.stable;
   return (
     <>
-      <HxNav active="roles" />
-      <div className="wrap section rm rd" style={{ ['--c' as string]: c }}>
+      <div className="section rm rd" style={{ ['--c' as string]: c }}>
         <Link href={`/human-jobs?industry=${slugOf(r.industry)}`} className="rm-back">
           ← {r.industry}
         </Link>

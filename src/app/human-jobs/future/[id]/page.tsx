@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { HxNav } from '@/components/human/HxNav.tsx';
 import { HxSlow } from '@/components/human/HxSlow.tsx';
 import { HxIcon } from '@/components/human/HxIcon.tsx';
 import { CapTag } from '@/components/human/CapTag.tsx';
@@ -34,8 +33,7 @@ export default async function FutureRole({ params }: { params: Promise<{ id: str
   );
   return (
     <>
-      <HxNav active="future" />
-      <div className="wrap ha">
+      <div className="ha">
         <Link className="ha-back" href="/human-jobs/future">
           ← Jobs that don’t exist yet
         </Link>

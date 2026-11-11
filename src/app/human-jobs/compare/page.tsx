@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { HxNav } from '@/components/human/HxNav.tsx';
 import { HxSlow } from '@/components/human/HxSlow.tsx';
 import { HxIcon } from '@/components/human/HxIcon.tsx';
 import { ComparePicker } from '@/components/human/ComparePicker.tsx';
@@ -49,8 +48,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <HxNav active="roles" />
-      <div className="wrap ha">
+      <div className="ha">
         <header>
           <p className="ha-eyebrow">Capability overlap</p>
           <h1 className="ha-h2" style={{ fontSize: 'clamp(1.6rem, 3vw, 2.1rem)' }}>

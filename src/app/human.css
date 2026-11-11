@@ -2886,3 +2886,29 @@
 .au-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .au-log li { display: flex; justify-content: space-between; gap: 12px; }
 @media (max-width: 640px) { .au-cols { grid-template-columns: 1fr; } .au-f { grid-template-columns: 1fr; gap: 2px; } }
+
+/* ---------- section frame: content left, menu (always) + page filters right ---------- */
+.hx-shell .mk-main > .ha,
+.hx-shell .mk-main > .section {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.hx-shell .mk-main > .ha-empty { margin: 0; }
+.mk-rail {
+  top: 80px; /* below the sticky site header (64px) */
+  max-height: calc(100dvh - 96px);
+}
+.mk-rail-f {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+.mk-rail > .mk-nav:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.mr-node:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

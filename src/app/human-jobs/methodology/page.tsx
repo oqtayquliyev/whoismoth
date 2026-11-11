@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { HxNav } from '@/components/human/HxNav.tsx';
 import { HxSlow } from '@/components/human/HxSlow.tsx';
 import { adminCounts, allSources, budget, hxIndex } from '@/lib/human/store.ts';
 import { BASIS, IMPORTANCE } from '@/lib/human/families.ts';
@@ -15,8 +14,7 @@ export default async function Methodology() {
   const [sources, counts, idx] = data;
   return (
     <>
-      <HxNav active="methodology" />
-      <div className="wrap ha" style={{ maxWidth: 880 }}>
+      <div className="ha" style={{ maxWidth: 880 }}>
         <header>
           <p className="ha-eyebrow">Methodology</p>
           <h1 className="ha-h2" style={{ fontSize: 'clamp(1.6rem, 3vw, 2.1rem)' }}>
