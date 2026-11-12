@@ -3269,3 +3269,37 @@
 .pro-setup .pe-top + .ps-card, .pro-setup .pe-top + form { margin-top: 16px; }
 .st-profile .row { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 760px) { .pe-top { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- honest loading card ---------- */
+.lg-card {
+  width: min(560px, 100%);
+  margin: 48px auto;
+  padding: 26px 28px 22px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 24px 60px -40px rgba(20, 20, 22, 0.35);
+  display: grid;
+  gap: 14px;
+}
+.lg-top { display: flex; align-items: center; gap: 12px; }
+.lg-dot { width: 10px; height: 10px; border-radius: 999px; background: #ff7a3d; box-shadow: 0 0 0 0 rgba(255, 122, 61, 0.5); animation: lgping 1.4s ease-out infinite; flex: none; }
+@keyframes lgping { 70% { box-shadow: 0 0 0 10px rgba(255, 122, 61, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 122, 61, 0); } }
+.lg-t { flex: 1; min-width: 0; font-weight: 600; font-size: 1.02rem; color: var(--ink); }
+.lg-t i { font-style: normal; color: var(--muted); }
+.lg-pct { font-variant-numeric: tabular-nums; font-size: 1.5rem; letter-spacing: -0.02em; color: var(--ink); }
+.lg-bar { height: 8px; border-radius: 999px; background: var(--mist); overflow: hidden; }
+.lg-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ffb38f, #ff7a3d 60%, #ff5a1f); transition: width 0.25s ease; }
+.lg-steps { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 7px; font-size: 0.88rem; color: var(--muted); }
+.lg-steps li { display: flex; align-items: center; gap: 10px; }
+.lg-steps li > span { width: 18px; height: 18px; border-radius: 999px; border: 1.5px solid var(--line); display: inline-grid; place-items: center; font-size: 0.66rem; font-weight: 700; flex: none; }
+.lg-steps li.ok { color: var(--ink-2); }
+.lg-steps li.ok > span { background: #2fcf88; border-color: #2fcf88; color: #fff; }
+.lg-steps li.now { color: var(--ink); font-weight: 600; }
+.lg-steps li.now > span { border-color: #ff7a3d; border-top-color: transparent; animation: lgspin 0.8s linear infinite; }
+@keyframes lgspin { to { transform: rotate(360deg); } }
+.lg-sub { margin: 4px 0 0; font-size: 0.76rem; color: var(--muted); }
+.lg-hold { display: none; }
+.lg-in { display: grid; gap: 22px; animation: gxfade 0.35s ease both; min-width: 0; }
+.lg-part { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .lg-dot, .lg-steps li.now > span, .lg-in { animation: none; } }

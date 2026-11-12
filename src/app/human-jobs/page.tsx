@@ -17,7 +17,8 @@ import { CAPABILITY_SEED } from '@/lib/human/capabilitySeed.ts';
 import { FUTURE_SEED } from '@/lib/human/futureSeed.ts';
 import { COMBOS } from '@/lib/human/discover.ts';
 import { ExploreGraph } from '@/components/human/ExploreGraph.tsx';
-import { graphView, parseFocus } from '@/lib/human/graph.ts';
+import { parseFocus } from '@/lib/human/graph.ts';
+import { cachedGraph } from '@/lib/human/cache.ts';
 import { CLASS_LABEL, OUTLOOK_LABEL } from '@/lib/human/mapping.ts';
 import { IMPORTANCE, type Importance } from '@/lib/human/families.ts';
 
@@ -64,7 +65,7 @@ async function Overview({ live, sp }: { live: Live; sp: Record<string, string | 
   // and the explorer loads itself in the browser.
   const [db, graph] = await Promise.all([
     budget('overview data', Promise.all([hxIndex(), listFutures()]), 3000),
-    budget('overview graph', graphView(start.kind, start.id, start.branch, start.page), 3000),
+    budget('overview graph', cachedGraph(start.kind, start.id, start.branch ?? '', start.page), 3000),
   ]);
   const families = db
     ? db[0].families

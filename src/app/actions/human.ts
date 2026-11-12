@@ -1,6 +1,6 @@
 'use server';
 // Admin actions for the Human Advantage data (capabilities, families, role mappings, future professions, sources).
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { FormState } from './types.ts';
 import { requireAdmin } from '@/lib/session.ts';
@@ -13,6 +13,7 @@ const s = (fd: FormData, k: string) => {
 const done = (r: { ok: true; id?: string } | { ok: false; error: string }, ok: string): FormState => {
   revalidatePath('/admin/human');
   revalidatePath('/human-jobs', 'layout');
+  revalidateTag('hx'); // the cached explorer, search and Role Market data
   return r.ok ? { ok } : { error: r.error };
 };
 
