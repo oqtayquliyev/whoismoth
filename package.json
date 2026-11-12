@@ -8,18 +8,19 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
-    "vercel-build": "node scripts/predeploy.mjs && next build",
+    "build": "node scripts/photo-manifest.mjs && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test --disable-warning=ExperimentalWarning tests/*.test.ts",
     "db:migrate": "node --env-file-if-exists=.env.local --disable-warning=ExperimentalWarning scripts/migrate.ts",
     "db:sync-auth": "node --env-file-if-exists=.env.local --disable-warning=ExperimentalWarning scripts/sync-supabase-users.ts",
     "audit:deps": "npm audit --omit=dev",
-    "db:seed-human": "node --env-file-if-exists=.env.local --experimental-strip-types --disable-warning=ExperimentalWarning scripts/seed-human.ts"
+    "db:seed-human": "node --env-file-if-exists=.env.local --experimental-strip-types --disable-warning=ExperimentalWarning scripts/seed-human.ts",
+    "cf:build": "node scripts/predeploy.mjs && opennextjs-cloudflare build",
+    "deploy": "npm run cf:build && opennextjs-cloudflare deploy",
+    "preview": "npm run cf:build && opennextjs-cloudflare preview"
   },
   "dependencies": {
-    "@vercel/analytics": "^2.0.1",
     "next": "^15.5.0",
     "postgres": "^3.4.5",
     "react": "^19.1.0",
@@ -27,9 +28,11 @@
     "server-only": "^0.0.1"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "^1.20.17",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
-    "typescript": "^5.8.0"
+    "typescript": "^5.8.0",
+    "wrangler": "^4.161.0"
   }
 }

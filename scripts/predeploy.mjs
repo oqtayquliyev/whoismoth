@@ -1,4 +1,4 @@
-// Runs before `next build` on Vercel (the "vercel-build" script): applies pending database migrations
+// Runs before the Cloudflare build (`npm run cf:build`): applies pending database migrations
 // so the deployed code and the schema cannot drift apart.
 //   SKIP_MIGRATE=1   skip (for example on preview deploys that must not touch the database)
 //   no DATABASE_URL  skip (local SQLite migrates itself)

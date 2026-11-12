@@ -229,13 +229,13 @@ function pgAdapter(sql: Sql | TxSql, root: Sql): Db {
   return db;
 }
 
-async function openPostgres(url: string): Promise<Db> {
+async function openPostgres(url: string, perRequest = false): Promise<Db> {
   const { default: postgres } = await import('postgres');
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
   const options: Record<string, unknown> = {
     ssl: local ? false : 'require',
     prepare: false, // required by Supabase's transaction pooler (port 6543)
-    max: 5,
+    max: perRequest ? 2 : 5,
     idle_timeout: 10, // drop idle sockets quickly: a paused function's sockets are often dead when it wakes up
     max_lifetime: 60 * 5,
     connect_timeout: 5,
@@ -245,18 +245,39 @@ async function openPostgres(url: string): Promise<Db> {
     },
   };
   const sql = postgres(url, options as never) as unknown as Sql;
-  g.__wmDbRoot = sql;
+  if (!perRequest) g.__wmDbRoot = sql;
   return pgAdapter(sql, sql);
+}
+
+// ---------- Cloudflare Workers ----------
+// A Worker may not reuse a socket opened by another request, so on Cloudflare each request gets its own small pool
+// (keyed by the request's ExecutionContext and dropped with it) instead of the process-wide singleton below.
+const inWorker = typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers';
+const perRequestDb = new WeakMap<object, Promise<Db>>();
+
+async function workerDb(): Promise<Db> {
+  const url = process.env.DATABASE_URL?.trim();
+  if (!url) throw new Error('DATABASE_URL is not set. Add it in Cloudflare → Worker → Settings → Variables and Secrets.');
+  const { getCloudflareContext } = await import('@opennextjs/cloudflare');
+  const key = getCloudflareContext().ctx as unknown as object;
+  let db = perRequestDb.get(key);
+  if (!db) {
+    db = openPostgres(url, true);
+    perRequestDb.set(key, db);
+    db.catch(() => perRequestDb.delete(key));
+  }
+  return db;
 }
 
 // ---------- Singleton ----------
 
 
 export function getDb(): Promise<Db> {
+  if (inWorker) return workerDb();
   if (!g.__wmDb) {
     const url = process.env.DATABASE_URL?.trim();
     if (!url && (process.env.VERCEL || process.env.NODE_ENV === 'production') && !process.env.DATABASE_PATH) {
-      return Promise.reject(new Error('DATABASE_URL is not set for this deployment. Add it in Vercel → Settings → Environment Variables, then redeploy.'));
+      return Promise.reject(new Error('DATABASE_URL is not set for this deployment. Add it to the environment variables, then redeploy.'));
     }
     g.__wmDb = url
       ? openPostgres(url)

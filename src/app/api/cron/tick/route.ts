@@ -1,4 +1,4 @@
-// Daily housekeeping (Vercel Cron): remind people, release abandoned holds, auto-approve takes creators left
+// Daily housekeeping (Cloudflare cron trigger → worker.ts): remind people, release abandoned holds, auto-approve takes creators left
 // undecided, move disputes along, extend or settle tables at their deadline (unfilled seats become credit),
 // warn creators with poor decision records, and clear expired sessions, tokens and old keys.
 import { safeEqual } from '@/lib/crypto.ts';

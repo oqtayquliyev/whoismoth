@@ -9,3 +9,6 @@ data/
 next-env.d.ts.bak
 *.tsbuildinfo
 .DS_Store
+.open-next
+.wrangler
+.dev.vars
