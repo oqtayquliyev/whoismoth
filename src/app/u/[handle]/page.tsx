@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PortfolioFeature, PortfolioGrid } from '@/components/PortfolioGallery.tsx';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getProfileByHandle } from '@/lib/users.ts';
@@ -34,8 +35,6 @@ const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { maximumFracti
 
 export default async function ProfilePage({ params, searchParams }: { params: Promise<{ handle: string }>; searchParams: Promise<{ tab?: string }> }) {
   const p = await getProfileByHandle((await params).handle);
-  const tabParam = (await searchParams).tab;
-  const tab = (['work', 'reviews', 'services', 'about'] as const).find((t) => t === tabParam) ?? 'work';
   if (!p || p.is_test) notFound();
   const viewer = await currentUser();
   const own = viewer?.id === p.id;
@@ -77,13 +76,6 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
   const featured = history.find((h) => h.image_id && h.visibility !== 'private' && !h.anonymous);
   const portfolio = await portfolioImages(p.id);
   const reviews = history.filter((h) => h.q !== null && h.q !== undefined);
-  const TABS = [
-    { k: 'work', label: 'Work' },
-    { k: 'reviews', label: `Reviews${reviews.length ? ` ${reviews.length}` : ''}` },
-    { k: 'services', label: 'Services' },
-    { k: 'about', label: 'About' },
-  ];
-
   const page = (
     <div className="wrap section pf">
       <section className="pf-head">
@@ -143,13 +135,57 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
               <dd>{successRate === null ? '–' : `${Math.round(successRate * 100)}%`}</dd>
             </div>
           </dl>
+          <section className="pf-about2" aria-label="About">
+            <h2 className="pf-h">About</h2>
+            {p.bio ? <p className="pre">{p.bio}</p> : <p className="muted">{own ? 'Add an overview on Edit profile: what you do best and how you like to work.' : 'No overview yet.'}</p>}
+            <dl className="pf-facts">
+              <div>
+                <dt>Experience</dt>
+                <dd>{p.years_experience === null ? '–' : `${p.years_experience} years`}</dd>
+              </div>
+              <div>
+                <dt>Rate</dt>
+                <dd>
+                  {[p.hourly_rate_cents ? `${usd(p.hourly_rate_cents)}/h` : '', p.rate_cents ? `from ${usd(p.rate_cents)}` : ''].filter(Boolean).join(' · ') || 'On request'}
+                </dd>
+              </div>
+              <div>
+                <dt>Languages</dt>
+                <dd>{langs.length ? langs.join(', ') : '–'}</dd>
+              </div>
+              <div>
+                <dt>On time</dt>
+                <dd>{rec.onTimeRate === null ? '–' : `${Math.round(rec.onTimeRate * 100)}%`}</dd>
+              </div>
+              <div>
+                <dt>Level</dt>
+                <dd>{trust.label}</dd>
+              </div>
+              <div>
+                <dt>Member since</dt>
+                <dd>{shortDate(p.created_at)}</dd>
+              </div>
+              {p.country ? (
+                <div>
+                  <dt>Location</dt>
+                  <dd>{countryName(p.country)}</dd>
+                </div>
+              ) : null}
+              {rep.byRole.length ? (
+                <div>
+                  <dt>Roles</dt>
+                  <dd>
+                    {rep.byRole.map((r) => `${ROLES[r.role].name} (${r.approved})`).join(', ')}
+                    {badges.length ? ' · badges: ' + badges.map((b) => ROLES[b as RoleKey]?.name ?? b).join(', ') : ''}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          </section>
         </div>
         <div className="pf-feature">
           {portfolio.length ? (
-            <a href={p.portfolio_url || `/api/uploads/${portfolio[0]}`} className="pf-feature-media" target="_blank" rel="noopener noreferrer nofollow ugc">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/api/uploads/${portfolio[0]}`} alt={`${p.name} portfolio`} />
-            </a>
+            <PortfolioFeature ids={portfolio} name={p.name} />
           ) : featured ? (
             <Link href={`/p/${featured.slug}`} className="pf-feature-media">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -171,153 +207,58 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
         </div>
       </section>
 
-      <nav className="pf-tabs" aria-label="Profile">
-        <span className="pf-tabs-in">
-          {TABS.map((t) => (
-            <Link key={t.k} href={t.k === 'work' ? back : `${back}?tab=${t.k}`} aria-current={tab === t.k ? 'page' : undefined}>
-              {t.label}
-            </Link>
-          ))}
-        </span>
-        {p.country ? (
-          <span className="pf-loc">
-            <IPin size={16} /> {countryName(p.country)}
-          </span>
-        ) : null}
-      </nav>
-
-      {tab === 'work' && portfolio.length ? (
-        <ul className="pf-grid" style={{ marginBottom: 24 }}>
-          {portfolio.map((id) => (
-            <li key={id}>
-              <a className="pf-work" href={`/api/uploads/${id}`} target="_blank" rel="noopener noreferrer">
-                <span className="pf-thumb">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/api/uploads/${id}`} alt="Portfolio" />
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {tab === 'work' ? (
-        history.length ? (
-          <ul className="pf-grid">
+      <section className="pf-work-all" aria-label="Work and reviews">
+        <h2 className="pf-h">
+          Work and reviews
+          {reviews.length ? (
+            <span className="pf-h-n">
+              <Stars value={reviews.reduce((t, h) => t + Number(h.q), 0) / reviews.length} /> {reviews.length} {reviews.length === 1 ? 'review' : 'reviews'}
+            </span>
+          ) : null}
+        </h2>
+        <PortfolioGrid ids={portfolio} name={p.name} />
+        {history.length ? (
+          <ul className="pf-wr">
             {history.map((h, i) => {
               const hidden = h.visibility === 'private' || Boolean(h.anonymous);
               const inner = (
                 <>
-                  <span className="pf-thumb">
+                  <span className="pf-thumb pg-fit">
                     {h.image_id && !hidden ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={`/api/uploads/${h.image_id}`} alt="" />
+                      <img src={`/api/uploads/${h.image_id}`} alt="" loading="lazy" />
                     ) : (
                       <span className="pf-thumb-ph">{hidden ? 'Private project' : h.name}</span>
                     )}
                   </span>
-                  <b>{hidden ? 'Private project' : h.name}</b>
-                  <i>
-                    {h.role_label || ROLES[h.role].name} · {shortDate(h.decided_at)}
-                  </i>
+                  <span className="pf-wr-t">
+                    <b>{hidden ? 'Private project' : h.name}</b>
+                    <i>
+                      {h.role_label || ROLES[h.role].name} · {shortDate(h.decided_at)}
+                    </i>
+                    {h.headline && !hidden ? <q>{h.headline}</q> : null}
+                  </span>
+                  <span className="pf-wr-r">
+                    {h.q !== null && h.q !== undefined ? <Stars value={Number(h.q)} /> : <em>Not rated</em>}
+                    <b>{usd(h.reward_cents)}</b>
+                  </span>
                 </>
               );
-              return <li key={i}>{hidden ? <div className="pf-work">{inner}</div> : <Link className="pf-work" href={`/p/${h.slug}`}>{inner}</Link>}</li>;
+              return <li key={i}>{hidden ? <div className="pf-wr-row">{inner}</div> : <Link className="pf-wr-row" href={`/p/${h.slug}`}>{inner}</Link>}</li>;
             })}
           </ul>
         ) : portfolio.length ? null : (
           <div className="pf-empty">
             <b>No work yet</b>
-            <span>{own ? 'Approved projects appear here.' : 'Nothing to show yet.'}</span>
+            <span>{own ? 'Approved projects and their reviews appear here.' : 'Nothing to show yet.'}</span>
             {own ? (
               <Link className="btn btn-ink btn-sm" href="/tables">
                 Find a project
               </Link>
             ) : null}
           </div>
-        )
-      ) : null}
-
-      {tab === 'reviews' ? (
-        reviews.length ? (
-          <ul className="pf-reviews">
-            {reviews.map((h, i) => (
-              <li key={i}>
-                <div>
-                  <b>{h.visibility === 'private' || h.anonymous ? 'Private project' : h.name}</b>
-                  <i>
-                    {h.role_label || ROLES[h.role].name} · {shortDate(h.decided_at)}
-                  </i>
-                  {h.headline && h.visibility !== 'private' && !h.anonymous ? <p>“{h.headline}”</p> : null}
-                </div>
-                <span>
-                  <Stars value={Number(h.q)} />
-                  <b>{usd(h.reward_cents)}</b>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="pf-empty">
-            <b>No reviews yet</b>
-          </div>
-        )
-      ) : null}
-
-      {tab === 'services' ? (
-        <div className="pf-services">
-          {(p.specializations.length ? p.specializations : p.skills.map((r) => ROLES[r].name)).map((t) => (
-            <div key={t} className="pf-service">
-              <b>{t}</b>
-              <i className="pf-owns">Typically owns: {roleOwnsSync(t)}</i>
-              <SkillExpand skills={skillChipsFor(t)} label="Typical human skills for this role" />
-              <span>
-                {p.hourly_rate_cents ? `${usd(p.hourly_rate_cents)}/h` : ''}
-                {p.hourly_rate_cents && p.rate_cents ? ' · ' : ''}
-                {p.rate_cents ? `from ${usd(p.rate_cents)}` : ''}
-                {!p.hourly_rate_cents && !p.rate_cents ? 'Price on request' : ''}
-              </span>
-            </div>
-          ))}
-          {!p.specializations.length && !p.skills.length ? <div className="pf-empty">No services listed yet.</div> : null}
-        </div>
-      ) : null}
-
-      {tab === 'about' ? (
-        <div className="pf-about">
-          <div>{p.bio ? <p className="pre">{p.bio}</p> : <p className="muted">No overview yet.</p>}</div>
-          <dl className="pf-facts">
-            <div>
-              <dt>Experience</dt>
-              <dd>{p.years_experience === null ? '–' : `${p.years_experience} years`}</dd>
-            </div>
-            <div>
-              <dt>Languages</dt>
-              <dd>{langs.length ? langs.join(', ') : '–'}</dd>
-            </div>
-            <div>
-              <dt>On time</dt>
-              <dd>{rec.onTimeRate === null ? '–' : `${Math.round(rec.onTimeRate * 100)}%`}</dd>
-            </div>
-            <div>
-              <dt>Level</dt>
-              <dd>{trust.label}</dd>
-            </div>
-            <div>
-              <dt>Member since</dt>
-              <dd>{shortDate(p.created_at)}</dd>
-            </div>
-            {rep.byRole.length ? (
-              <div>
-                <dt>Roles</dt>
-                <dd>
-                  {rep.byRole.map((r) => `${ROLES[r.role].name} (${r.approved})`).join(', ')}
-                  {badges.length ? ' · badges: ' + badges.map((b) => ROLES[b as RoleKey]?.name ?? b).join(', ') : ''}
-                </dd>
-              </div>
-            ) : null}
-          </dl>
-        </div>
-      ) : null}
+        )}
+      </section>
     </div>
   );
   return own ? <AppShell active="profile">{page}</AppShell> : page;

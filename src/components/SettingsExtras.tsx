@@ -4,7 +4,6 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { setAvatarAction, saveTaxAction, chooseSideAction } from '@/app/actions/profile.ts';
-import { CLIENT_KINDS } from '@/lib/signupOptions.ts';
 import { Portrait } from './Portrait.tsx';
 
 const IMG = ['image/png', 'image/jpeg', 'image/webp'];
@@ -64,45 +63,91 @@ export function AvatarForm({ name, avatarId }: { name: string; avatarId: string 
   );
 }
 
+/** Professional or client: a two-way switch with icons; choosing Client asks only for an optional company name. */
 export function SideSwitch({ current }: { current: string }) {
   const router = useRouter();
+  const isPro = current === 'pro';
+  const [pick, setPick] = useState<'pro' | 'client'>(isPro ? 'pro' : 'client');
+  const [company, setCompany] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const [kind, setKind] = useState<string>(CLIENT_KINDS[0]);
-  const isPro = current === 'pro';
+  const changed = (pick === 'pro') !== isPro;
+  const Opt = ({ v, title, sub, icon }: { v: 'pro' | 'client'; title: string; sub: string; icon: React.ReactNode }) => (
+    <button type="button" role="radio" aria-checked={pick === v} className={`sw-opt${pick === v ? ' on' : ''}`} onClick={() => (setPick(v), setMsg(''))}>
+      <span className="sw-ico" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="sw-txt">
+        <b>{title}</b>
+        <i>{sub}</i>
+      </span>
+      {(v === 'pro') === isPro ? <em className="sw-now">Current</em> : null}
+    </button>
+  );
   return (
-    <div className="stack" style={{ ['--gap' as string]: '8px' }}>
-      <p className="small">
-        You are set up as <b>{isPro ? 'a professional (looking for projects)' : current === 'client' ? 'a client (needing human professionals)' : 'undecided'}</b>.
-      </p>
-      {isPro ? (
-        <div className="row row-wrap" style={{ ['--gap' as string]: '8px' }}>
-          <select className="select" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Which describes you best">
-            {CLIENT_KINDS.map((k) => (
-              <option key={k}>{k}</option>
-            ))}
-          </select>
+    <div className="stack" style={{ ['--gap' as string]: '12px' }}>
+      <div className="sw" role="radiogroup" aria-label="Use WhoIsMoth as">
+        <Opt
+          v="pro"
+          title="Professional"
+          sub="I take roles on projects"
+          icon={
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="7" width="18" height="13" rx="2.5" />
+              <path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 12.5h18" />
+            </svg>
+          }
+        />
+        <Opt
+          v="client"
+          title="Client"
+          sub="I hire people for my projects"
+          icon={
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 20V9l8-5 8 5v11" />
+              <path d="M9 20v-6h6v6M4 20h16" />
+            </svg>
+          }
+        />
+      </div>
+      {changed && pick === 'client' ? (
+        <div className="sw-more">
+          <label className="field">
+            <span className="label">
+              Company name <span className="muted">(optional)</span>
+            </span>
+            <input className="input" value={company} onChange={(e) => setCompany(e.target.value)} maxLength={80} placeholder="e.g. Northwind Studio" />
+            <span className="hint">Used on receipts. Professionals do not see it. Your professional profile stays as it is.</span>
+          </label>
           <button
             type="button"
-            className="btn btn-sm"
+            className="btn btn-ink btn-sm"
             disabled={busy}
             onClick={async () => {
               setBusy(true);
-              const r = await chooseSideAction({ side: 'client', kind });
+              const r = await chooseSideAction({ side: 'client', kind: company.trim() ? 'Company or enterprise' : 'Individual', company });
               setBusy(false);
-              setMsg(r.ok ? 'Switched. You can still keep your professional profile.' : r.error);
+              setMsg(r.ok ? 'Switched to client. You can switch back at any time.' : r.error);
               if (r.ok) router.refresh();
             }}
           >
-            Switch to client
+            {busy ? 'Switching…' : 'Switch to client'}
           </button>
         </div>
-      ) : (
-        <a className="btn btn-sm" href="/tables?start=1&as=pro" style={{ alignSelf: 'flex-start' }}>
-          Switch to professional
-        </a>
-      )}
-      {msg ? <span className="tiny" role="status">{msg}</span> : null}
+      ) : null}
+      {changed && pick === 'pro' ? (
+        <div className="sw-more">
+          <p className="small muted">Pick the roles you work as, then your professional profile goes for a quick review.</p>
+          <a className="btn btn-ink btn-sm" href="/tables?start=1&as=pro">
+            Switch to professional
+          </a>
+        </div>
+      ) : null}
+      {msg ? (
+        <span className="tiny" role="status">
+          {msg}
+        </span>
+      ) : null}
     </div>
   );
 }
