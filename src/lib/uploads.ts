@@ -26,6 +26,70 @@ function objectUrl(e: AppEnv, id: string): string {
   return `${e.storage!.url}/storage/v1/object/${e.storage!.bucket}/${id}`;
 }
 
+
+/**
+ * Puts a file into Supabase Storage. If the bucket does not exist yet it is created (private) and the upload is
+ * retried. Returns false when storage still refuses, after logging Supabase's answer so the cause is visible in
+ * the server logs; the caller then keeps the file in the database instead, so the person's upload still works.
+ */
+let bucketReady: Promise<boolean> | null = null;
+async function ensureBucket(e: AppEnv): Promise<boolean> {
+  if (!bucketReady) {
+    bucketReady = (async () => {
+      try {
+        const res = await storageFetch(`${e.storage!.url}/storage/v1/bucket`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${e.storage!.serviceKey}`, apikey: e.storage!.serviceKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: e.storage!.bucket, name: e.storage!.bucket, public: false, file_size_limit: MAX_UPLOAD_BYTES }),
+        });
+        const body = res.ok ? '' : await res.text().catch(() => '');
+        // "already exists" counts as ready.
+        const ok = res.ok || /already exists|Duplicate/i.test(body);
+        if (!ok) console.error(`[uploads] could not create storage bucket "${e.storage!.bucket}": ${res.status} ${body.slice(0, 200)}`);
+        else console.warn(`[uploads] storage bucket "${e.storage!.bucket}" is ready`);
+        return ok;
+      } catch (err) {
+        console.error('[uploads] could not reach storage to create the bucket:', err instanceof Error ? err.message : err);
+        return false;
+      }
+    })();
+    bucketReady.then((ok) => {
+      if (!ok) bucketReady = null; // try again on a later upload
+    });
+  }
+  return bucketReady;
+}
+
+async function putObject(e: AppEnv, id: string, mime: string, bytes: Buffer): Promise<boolean> {
+  const body = new Uint8Array(bytes) as unknown as BodyInit;
+  const send = () =>
+    storageFetch(objectUrl(e, id), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${e.storage!.serviceKey}`, apikey: e.storage!.serviceKey, 'Content-Type': mime, 'x-upsert': 'true' },
+      body,
+    });
+  try {
+    let res = await send();
+    if (!res.ok) {
+      let text = await res.text().catch(() => '');
+      if (/bucket not found|not_found|Bucket not found/i.test(text) || res.status === 404) {
+        if (await ensureBucket(e)) {
+          res = await send();
+          text = res.ok ? '' : await res.text().catch(() => '');
+        }
+      }
+      if (!res.ok) {
+        console.error(`[uploads] storage refused the upload: ${res.status} ${text.slice(0, 200)} (bucket "${e.storage!.bucket}", url ${e.storage!.url})`);
+        return false;
+      }
+    }
+    return true;
+  } catch (err) {
+    console.error('[uploads] could not reach storage:', err instanceof Error ? err.message : err);
+    return false;
+  }
+}
+
 export type UploadPurpose = 'table' | 'evidence' | 'message' | 'logo' | 'proposal' | 'chat' | 'avatar' | 'portfolio';
 
 export async function saveUpload(ownerId: string, bytes: Uint8Array, now = new Date(), purpose: UploadPurpose = 'table'): Promise<{ ok: true; id: string } | { ok: false; error: string; status: number }> {
@@ -52,19 +116,10 @@ export async function saveUpload(ownerId: string, bytes: Uint8Array, now = new D
   const e = env();
   let path: string | null = null;
   let b64 = Buffer.from(clean).toString('base64');
-  if (e.storage) {
-    try {
-      const res = await storageFetch(objectUrl(e, id), {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${e.storage.serviceKey}`, apikey: e.storage.serviceKey, 'Content-Type': mime, 'x-upsert': 'true' },
-        body: Buffer.from(clean),
-      });
-      if (!res.ok) return { ok: false, error: 'We could not store that image right now. Try again in a minute.', status: 502 };
-      path = id;
-      b64 = '';
-    } catch {
-      return { ok: false, error: 'We could not store that image right now. Try again in a minute.', status: 502 };
-    }
+  // Object storage when it works; otherwise the image (at most 5 MB) is kept in the database, so the upload succeeds.
+  if (e.storage && (await putObject(e, id, mime, Buffer.from(clean)))) {
+    path = id;
+    b64 = '';
   }
   await db.run('INSERT INTO uploads (id, owner_id, mime, size_bytes, data_b64, attached, created_at, storage_path, width, height, purpose) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)', [
     id,
@@ -93,19 +148,9 @@ async function savePdf(ownerId: string, bytes: Uint8Array, now: Date, purpose: U
   const e = env();
   let path: string | null = null;
   let b64 = Buffer.from(bytes).toString('base64');
-  if (e.storage) {
-    try {
-      const res = await storageFetch(objectUrl(e, id), {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${e.storage.serviceKey}`, apikey: e.storage.serviceKey, 'Content-Type': 'application/pdf', 'x-upsert': 'true' },
-        body: Buffer.from(bytes),
-      });
-      if (!res.ok) return { ok: false, error: 'We could not store that file right now. Try again in a minute.', status: 502 };
-      path = id;
-      b64 = '';
-    } catch {
-      return { ok: false, error: 'We could not store that file right now. Try again in a minute.', status: 502 };
-    }
+  if (e.storage && (await putObject(e, id, 'application/pdf', Buffer.from(bytes)))) {
+    path = id;
+    b64 = '';
   }
   await db.run('INSERT INTO uploads (id, owner_id, mime, size_bytes, data_b64, attached, created_at, storage_path, width, height, purpose) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)', [
     id,

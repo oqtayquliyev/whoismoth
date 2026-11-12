@@ -3203,3 +3203,69 @@
 .rs-hint { padding: 8px 12px 4px; font-size: 0.72rem; color: var(--muted); }
 .rm-bar .rm-search-sg { flex: 1; min-width: 220px; }
 .ha-main-head .sg { flex: 1; min-width: 240px; }
+
+/* ---------- payout method picker with logos ---------- */
+.po-pick { position: relative; }
+.po-btn {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+.po-btn:hover, .po-btn[aria-expanded='true'] { border-color: var(--ink); }
+.po-btn > svg:first-child, .po-menu svg, .po-box-h svg { display: block; flex: none; }
+.po-btn-t, .po-menu button > span, .po-box-h > span { display: grid; gap: 1px; min-width: 0; }
+.po-btn-t b, .po-menu b, .po-box-h b { font-size: 0.94rem; font-weight: 600; }
+.po-btn-t i, .po-menu i, .po-box-h i { font-style: normal; font-size: 0.78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-chev { color: var(--muted); }
+.po-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 20px 40px -22px rgba(20, 20, 22, 0.35);
+}
+.po-menu button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+.po-menu button:hover, .po-menu button[aria-selected='true'] { background: var(--mist); }
+.po-tick { font-weight: 700; color: var(--ink); }
+.po-menu .po-none { display: block; color: var(--muted); font-size: 0.82rem; }
+.po-box { border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 12px; background: linear-gradient(180deg, rgba(20, 20, 22, 0.02), transparent); }
+.po-box-h { display: flex; align-items: center; gap: 12px; }
+.po-box .po-grid { margin: 0; }
+
+/* ---------- edit profile: photo, name and side on top ---------- */
+.pe-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 16px; margin-top: 18px; align-items: start; }
+.pe-side { margin-top: 16px; }
+.pro-setup .pe-top + .ps-card, .pro-setup .pe-top + form { margin-top: 16px; }
+.st-profile .row { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 760px) { .pe-top { grid-template-columns: minmax(0, 1fr); } }

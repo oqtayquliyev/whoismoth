@@ -13,6 +13,9 @@ import { portfolioImages } from '@/lib/portfolio.ts';
 import { suggestRoles } from '@/lib/roleMarket.ts';
 import { proProfileAction } from '@/app/actions/market.ts';
 import { ProSetupForm } from '@/components/ProSetupForm.tsx';
+import { AvatarForm, SideSwitch } from '@/components/SettingsExtras.tsx';
+import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
+import { profileAction } from '@/app/actions/account.ts';
 
 const flag = (code: string) => (/^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : '');
 import { LinkedInIcon } from '@/components/ProBits.tsx';
@@ -47,6 +50,35 @@ export default async function ProSetup({ searchParams }: { searchParams: Promise
           </Link>
         )}
       </p>
+      {/* Everything about how you appear lives here: photo, name and handle first, then the profile itself. */}
+      <div className="pe-top">
+        <section className="card stack pe-photo" id="photo">
+          <h2 className="ps-h">Profile photo</h2>
+          <AvatarForm name={p.name} avatarId={p.avatar_id} />
+        </section>
+        <ActionForm action={profileAction} className="card stack pe-name" id="name">
+          <h2 className="ps-h">Name and profile link</h2>
+          <label className="field">
+            <span className="label">Name</span>
+            <input className="input" name="name" defaultValue={p.name} maxLength={60} autoComplete="name" />
+          </label>
+          <label className="field">
+            <span className="label">Handle</span>
+            <input className="input" name="handle" defaultValue={p.handle} maxLength={24} />
+            <span className="hint">Your profile lives at /u/{p.handle}</span>
+          </label>
+          <div>
+            <SubmitButton pendingText="Saving…">Save</SubmitButton>
+          </div>
+        </ActionForm>
+      </div>
+      <section className="card stack pe-side" id="side">
+        <h2 className="ps-h">Professional or client</h2>
+        <SideSwitch current={p.account_type} />
+        {p.account_type === 'pro' && p.pro_review !== 'approved' ? (
+          <p className="notice small">{p.pro_review === 'rejected' ? 'Your professional profile needs changes before it can be listed. Check your notifications, then update your profile.' : 'Your professional profile is waiting for a WhoIsMoth review. You can take seats once it is approved.'}</p>
+        ) : null}
+      </section>
       <ProSetupForm action={proProfileAction} submitLabel={sp.seat ? 'Save and go back to the seat' : 'Save and apply to projects'} inReview={p.pro_review === 'approved' && Boolean(p.headline)}>
         <input type="hidden" name="next" value={next} />
         <section className="card ps-card">

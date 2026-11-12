@@ -350,7 +350,7 @@ async function clientProfile(p: Profile) {
           <h1 className="pf-name">{shortName(p.name)}</h1>
           <p className="pf-headline">Professionals see you as “{shortName(p.name)}”. Your company stays private.</p>
           <div className="pf-actions">
-            <Link className="btn btn-ink" href="/settings">
+            <Link className="btn btn-ink" href="/profile/edit">
               Edit client profile
             </Link>
             <Link className="btn" href="/submit">
@@ -379,7 +379,7 @@ async function clientProfile(p: Profile) {
         <div className="pf-about pf-about-client">
           <div>
             <b>About</b>
-            {p.bio ? <p className="pre">{p.bio}</p> : <p className="muted">Tell professionals what you build and who you like to hire. <Link className="link" href="/settings">Add it</Link></p>}
+            {p.bio ? <p className="pre">{p.bio}</p> : <p className="muted">Tell professionals what you build and who you like to hire. <Link className="link" href="/profile/edit">Add it</Link></p>}
           </div>
           <dl className="pf-facts">
             <div>
