@@ -11,7 +11,7 @@ export async function GET() {
     db = await getDb();
     await db.get('SELECT 1 AS ok');
   } catch {
-    return Response.json({ ok: false, problem: 'database_unreachable', fix: 'Check DATABASE_URL in Vercel and redeploy.' }, { status: 503 });
+    return Response.json({ ok: false, problem: 'database_unreachable', fix: 'Check DATABASE_URL in Cloudflare → Worker → Settings → Variables and Secrets.' }, { status: 503 });
   }
   try {
     await db.get('SELECT id FROM products LIMIT 1');

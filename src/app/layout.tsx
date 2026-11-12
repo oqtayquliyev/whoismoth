@@ -7,7 +7,6 @@ import { NavProgress } from '@/components/NavProgress.tsx';
 import { Suspense } from 'react';
 import { Footer } from '@/components/Footer.tsx';
 import { LabBanner } from '@/components/LabBanner.tsx';
-import { Analytics } from '@vercel/analytics/next';
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL || 'http://localhost:3000'),
@@ -37,7 +36,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Header />
         <main id="main">{children}</main>
         <Footer />
-        <Analytics />
       </body>
     </html>
   );
