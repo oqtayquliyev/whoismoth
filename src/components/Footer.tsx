@@ -8,7 +8,7 @@ export function Footer() {
       <div className="wrap footer-in">
         <div className="footer-brand">
           <MothMark size={22} />
-          <span>One project. The right people around it.</span>
+          <span>One project. Every role. Paid on approval.</span>
         </div>
         <nav className="footer-nav" aria-label="Footer">
           <Link href="/tables">Find work</Link>
@@ -16,6 +16,9 @@ export function Footer() {
           <Link href="/human-jobs">Role market</Link>
           <Link href="/freelance-jobs">Freelance jobs</Link>
           <Link href="/hire-freelancers">Hire freelancers</Link>
+          <Link href="/hire">Hire by role</Link>
+          <Link href="/compare">Compare platforms</Link>
+          <Link href="/blog">Blog</Link>
           <Link href="/how-it-works">How it works</Link>
           <Link href="/pricing">Pricing</Link>
           <Link href="/terms">Terms</Link>

@@ -2,6 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { demandedRoles, faqJsonLd } from '@/lib/seo.ts';
 import { DemandGrid, Faq } from '@/components/SeoBits.tsx';
+import { liveFees } from '@/lib/content/fees.ts';
+import { HIRE_ROLES } from '@/lib/content/hireRoles.ts';
+import { ldScript } from '@/lib/content/jsonld.ts';
 
 export const metadata: Metadata = {
   title: 'Hire freelancers: build a remote team for your project',
@@ -12,18 +15,20 @@ export const metadata: Metadata = {
 };
 export const revalidate = 3600;
 
-const FAQ: [string, string][] = [
+const faqFor = (c: number): [string, string][] => [
   ['How do I hire freelancers on WhoIsMoth?', 'Publish a project, add the roles it needs (or start from a template) and set a budget per role. Pay once; professionals apply or take the seats, and you approve each part when it is done.'],
-  ['What does it cost?', 'A 10% service fee on top of the team budget, with a minimum budget of $25. Unfilled roles are refunded. There is no subscription.'],
+  ['What does it cost?', `A ${c}% service fee on top of the team budget, with a minimum budget of $25. Unfilled roles are refunded. There is no subscription, no contract fee and no markup.`],
+  ['How is this different from Upwork or Toptal?', 'Those platforms hire one person per contract (Upwork) or match you at a blended rate with an undisclosed markup (Toptal). Here the whole team sits on one project with a published price per role, one checkout and approval per part.'],
   ['Is my money safe?', 'Your payment is held and released role by role, only when you approve that role’s work. If something goes wrong you can open a dispute, and the WhoIsMoth team decides.'],
   ['Can I add roles later?', 'Yes. You can add a role or a paid milestone to a running project at any time, and replace professionals who have nothing pending.'],
 ];
 
 export default async function HireFreelancersPage() {
-  const roles = await demandedRoles(18);
+  const [roles, fees] = await Promise.all([demandedRoles(18), liveFees()]);
+  const FAQ = faqFor(fees.clientPct);
   return (
     <div className="wrap section seo">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd(FAQ)) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={ldScript(faqJsonLd(FAQ))} />
       <header className="seo-hero">
         <p className="db-kicker">Hire freelancers</p>
         <h1>Hire a whole remote team, role by role</h1>
@@ -41,7 +46,7 @@ export default async function HireFreelancersPage() {
             <b>$25</b> minimum budget
           </li>
           <li>
-            <b>10%</b> service fee
+            <b>{fees.clientPct}%</b> service fee
           </li>
           <li>
             <b>Held</b> until you approve
@@ -58,6 +63,32 @@ export default async function HireFreelancersPage() {
         <DemandGrid roles={roles} hrefFor={(r) => `/human-jobs?industry=${r.slug}`} />
       </section>
 
+      <section className="seo-sec">
+        <h2>Hire by role, with a ready brief</h2>
+        <p className="muted">Each role comes with the questions to answer before you start, what AI drafts versus what the professional owns, and a suggested budget.</p>
+        <ul className="ib-roles">
+          {HIRE_ROLES.slice(0, 12).map((r) => (
+            <li key={r.slug}>
+              <Link href={`/hire/${r.slug}`}>
+                {r.emerging ? <span className="badge-new">New role</span> : null}
+                <b>{r.title}</b>
+                <span>{r.questions[0]}</span>
+                <i>Hire {/^[AEIOU]/i.test(r.title) ? 'an' : 'a'} {r.title} →</i>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <p>
+          <Link className="link strong" href="/hire">
+            All roles →
+          </Link>{' '}
+          ·{' '}
+          <Link className="link strong" href="/compare">
+            Compare with Upwork, Fiverr and Toptal →
+          </Link>
+        </p>
+      </section>
+
       <section className="seo-sec seo-steps">
         <h2>How hiring works</h2>
         <ol>
@@ -68,7 +99,7 @@ export default async function HireFreelancersPage() {
             <b>Set a budget per role</b> Fixed price or hourly with a cap. Spread a total budget across roles in one click.
           </li>
           <li>
-            <b>Pay once</b> Pay a deposit or the full amount by card or PayPal. The money is held for the team.
+            <b>Pay once</b> Pay a deposit or the full amount at one checkout. The money is held for the team.
           </li>
           <li>
             <b>Approve and release</b> Each role is paid when you approve its work. Unfilled roles are refunded.

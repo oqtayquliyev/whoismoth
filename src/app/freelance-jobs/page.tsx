@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { demandedRoles, faqJsonLd } from '@/lib/seo.ts';
 import { DemandGrid, Faq } from '@/components/SeoBits.tsx';
 import { listTables } from '@/lib/tables.ts';
+import { liveFees } from '@/lib/content/fees.ts';
+import { ldScript } from '@/lib/content/jsonld.ts';
 
 export const metadata: Metadata = {
   title: 'Remote freelance jobs 2026–2027: the most in-demand roles',
@@ -13,19 +15,21 @@ export const metadata: Metadata = {
 };
 export const revalidate = 3600;
 
-const FAQ: [string, string][] = [
+const faqFor = (p: number): [string, string][] => [
   ['What are the most in-demand freelance jobs in 2026–2027?', 'Roles that grow with AI and digital products lead the list: AI and data roles, product and UX design, software and QA engineering, content and growth marketing, and specialist consulting. The list on this page is ranked by the demand outlook from 2026 to 2030.'],
   ['Are the jobs remote?', 'Yes. WhoIsMoth lists remote work only. Every project is a team of remote roles, each with its own brief and pay.'],
   ['How do I get paid?', 'The client pays before the project opens and the money is held. When the client approves your part, your pay is released to your balance and paid out by PayPal, Wise or bank transfer.'],
-  ['Is it free for professionals?', 'Joining is free and you get 60 Connects every month. Applying for a seat uses 1 Connect. A 10% service fee is taken from approved pay.'],
+  ['Is it free for professionals?', `Joining is free and you get 60 Connects every month. Applying for a seat uses 1 Connect, so you never pay to apply. A ${p}% service fee is taken from approved pay; you keep ${100 - p}%.`],
+  ['How does this compare with Upwork or Fiverr?', `Upwork charges for Connects to apply and a variable 0–15% fee; Fiverr keeps 20%. Here applying is free and the fee is a flat ${p}%.`],
 ];
 
 export default async function FreelanceJobsPage() {
-  const [roles, open] = await Promise.all([demandedRoles(24), listTables({ limit: 200 })]);
+  const [roles, open, fees] = await Promise.all([demandedRoles(24), listTables({ limit: 200 }), liveFees()]);
+  const FAQ = faqFor(fees.proPct);
   const seats = open.reduce((a, t) => a + t.seats.filter((s) => s.status === 'open').length, 0);
   return (
     <div className="wrap section seo">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd(FAQ)) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={ldScript(faqJsonLd(FAQ))} />
       <header className="seo-hero">
         <p className="db-kicker">Freelance jobs · 2026–2027</p>
         <h1>Remote freelance jobs on funded teams</h1>
@@ -83,6 +87,19 @@ export default async function FreelanceJobsPage() {
             <b>Get paid on approval</b> The money is already held. It is released to you as soon as your part is approved.
           </li>
         </ol>
+      </section>
+
+      <section className="seo-sec">
+        <h2>Guides for professionals</h2>
+        <p>
+          <Link className="link strong" href="/blog/freelancer-keep-more-earnings">
+            How to keep more of what you earn in 2026 →
+          </Link>{' '}
+          ·{' '}
+          <Link className="link strong" href="/blog/new-ai-roles-2027">
+            9 new roles teams are hiring for →
+          </Link>
+        </p>
       </section>
 
       <section className="seo-sec">

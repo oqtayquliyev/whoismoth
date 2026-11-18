@@ -47,6 +47,7 @@ export async function Header() {
           items: [
             { href: '/signup?as=client', label: 'Post a project', icon: <IPlus />, hint: 'Add roles and a budget for each' },
             { href: '/pros', label: 'Find talent', icon: <IUsers /> },
+            { href: '/hire', label: 'Hire by role', icon: <IGrid />, hint: 'Ready briefs for 20+ roles, new AI roles included' },
             { href: '/human-jobs/roles', label: 'Role market', icon: <IGrid />, hint: 'Roles and the human skills they need' },
           ],
         },
@@ -63,6 +64,8 @@ export async function Header() {
           items: [
             { href: '/how-it-works', label: 'How it works', icon: <ITable />, hint: 'One project, many roles' },
             { href: '/pricing', label: 'Pricing and fees', icon: <IWallet /> },
+            { href: '/compare', label: 'Compare platforms', icon: <ISwap />, hint: 'vs Upwork, Fiverr and Toptal' },
+            { href: '/blog', label: 'Blog and guides', icon: <IMessage />, hint: 'Hiring in the AI era' },
           ],
         },
         { label: 'Pricing', href: '/pricing' },

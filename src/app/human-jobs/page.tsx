@@ -22,10 +22,42 @@ import { cachedGraph } from '@/lib/human/cache.ts';
 import { CLASS_LABEL, OUTLOOK_LABEL } from '@/lib/human/mapping.ts';
 import { IMPORTANCE, type Importance } from '@/lib/human/families.ts';
 
-export const metadata: Metadata = {
-  title: 'Human Advantage Explorer · What makes you valuable in a world of AI?',
-  description: 'Explore 570+ human capabilities across every industry, find the professions that need your combination of strengths, and investigate jobs that could emerge as AI reshapes work.',
-  alternates: { canonical: '/human-jobs' },
+// Role and industry views live on query URLs (?role=, ?industry=), so each gets its own title, description and
+// canonical: without this every role page shared the overview's metadata and competed with it in search.
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }): Promise<Metadata> {
+  const sp = await searchParams;
+  const role = sp.role ? MARKET.find((r) => String(r.id) === sp.role) : undefined;
+  if (role) {
+    const out = OUTLOOK_WORD[role.impact] ?? 'changing';
+    return {
+      title: `${role.title} jobs 2026–2030: outlook, skills and AI impact`,
+      description: `${role.title} in ${role.industry}: demand is ${out}. See the 2026–2030 outlook, the human capabilities the role needs, AI exposure, related roles and open remote projects.`.slice(0, 300),
+      alternates: { canonical: `/human-jobs?role=${role.id}` },
+      openGraph: { title: `${role.title}: outlook to 2030 · WhoIsMoth`, description: `Demand outlook, human skills and AI impact for ${role.title}.` },
+    };
+  }
+  if (sp.industry) {
+    const ind = industries({ seats: new Map(), pros: new Map() }).find((i) => i.slug === sp.industry);
+    if (ind)
+      return {
+        title: `${ind.name} remote jobs and roles: 2026–2030 outlook`,
+        description: `${ind.roles.length} remote roles in ${ind.name}, ${ind.expanding} of them growing. Demand outlook, the human capabilities each role needs, and open projects to hire for or join.`,
+        alternates: { canonical: `/human-jobs?industry=${ind.slug}` },
+      };
+  }
+  return {
+    title: 'Human Advantage Explorer · What makes you valuable in a world of AI?',
+    description: 'Explore 570+ human capabilities across every industry, find the professions that need your combination of strengths, and investigate jobs that could emerge as AI reshapes work.',
+    alternates: { canonical: '/human-jobs' },
+  };
+}
+const OUTLOOK_WORD: Record<string, string> = {
+  'Likely to expand': 'growing',
+  'Highly specialized': 'strong for specialists',
+  'Relatively stable': 'stable',
+  'Insufficient evidence': 'still unclear',
+  'Likely to contract': 'shrinking',
+  'May disappear in some industries': 'at risk in some industries',
 };
 export const dynamic = 'force-dynamic';
 

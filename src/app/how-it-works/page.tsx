@@ -7,11 +7,15 @@ import { MiniTable } from '@/components/MiniTable.tsx';
 import { POPULAR_TEMPLATES } from '@/lib/teamTemplates.ts';
 import { IBolt, IBriefcase, ICheck, IClock, IGrid, IHr, IMessage, ISearch, ITable, IUsers, IWallet } from '@/components/Icons.tsx';
 
-export const metadata: Metadata = { title: 'How it works', description: 'Hire and manage a whole team around one project: roles, a budget per role, one table, paid on approval.' };
+export const metadata: Metadata = {
+  title: 'How it works: hire every role on one project',
+  description: 'Hire and manage a whole team around one project: the right questions for each role, a budget per role, one checkout, one workspace, and payment released on approval.',
+  alternates: { canonical: '/how-it-works' },
+};
 
 const CLIENT_STEPS = [
   { t: 'Publish a project', d: 'Start from a template or build your own table of roles.', icon: <IBriefcase size={22} /> },
-  { t: 'Give each role its brief', d: 'A budget, requirements, and the human skills the seat needs, from judgment to verification.', icon: <IWallet size={22} /> },
+  { t: 'Answer the right questions per role', d: 'Each role starts from the questions a pro would ask you. Add a budget and the human skills the seat needs.', icon: <IWallet size={22} /> },
   { t: 'Professionals take the seats', d: 'Each brings their own perspective and owns their part. You see who is working now.', icon: <IUsers size={22} /> },
   { t: 'Review, approve and pay per role', d: 'Reviews improve the result. Each person is paid on the agreed terms when you approve their part.', icon: <ICheck size={22} /> },
 ];
@@ -113,6 +117,8 @@ export default async function HowItWorks({ searchParams }: { searchParams: Promi
                 ['Pay each part on approval', 'Partly', 'Rarely', 'Yes'],
                 ['One chat and workspace for the team', 'No', 'Their tools', 'Yes'],
                 ['Several professional perspectives on the result', 'No', 'Internal only', 'Yes'],
+                ['A ready brief of questions per role', 'No', 'Their process', 'Yes'],
+                ['Published fees, no markup', 'Platform-dependent', 'Markup built in', 'Yes'],
               ].map((r) => (
                 <tr key={r[0]}>
                   <td>{r[0]}</td>
@@ -133,7 +139,7 @@ export default async function HowItWorks({ searchParams }: { searchParams: Promi
           <div>
             <h2 className="lp-h2">Bring the right people to your project.</h2>
             <p>
-              See the <Link href="/pricing" className="link">fees</Link> or start now.
+              See the <Link href="/pricing" className="link">fees</Link>, <Link href="/compare" className="link">compare with Upwork, Fiverr and Toptal</Link>, or start now.
             </p>
           </div>
           <div className="lp-seat-cta">
