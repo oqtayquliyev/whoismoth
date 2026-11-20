@@ -8,6 +8,10 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  // Database connection through Cloudflare Hyperdrive (pools and encrypts the connection to Supabase)
+  "hyperdrive": [
+    { "binding": "HYPERDRIVE", "id": "7a19762297254936935a686530050280" }
+  ],
   "services": [
     // lets Next.js call itself (e.g. revalidation) without leaving Cloudflare
     { "binding": "WORKER_SELF_REFERENCE", "service": "whoismoth" }

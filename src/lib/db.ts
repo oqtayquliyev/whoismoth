@@ -229,11 +229,13 @@ function pgAdapter(sql: Sql | TxSql, root: Sql): Db {
   return db;
 }
 
-async function openPostgres(url: string, perRequest = false): Promise<Db> {
+async function openPostgres(url: string, perRequest = false, viaHyperdrive = false): Promise<Db> {
   const { default: postgres } = await import('postgres');
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
   const options: Record<string, unknown> = {
-    ssl: local ? false : 'require',
+    // Hyperdrive makes the encrypted connection to Supabase itself; the Worker talks to Hyperdrive without TLS.
+    ssl: local || viaHyperdrive ? false : 'require',
+    ...(viaHyperdrive ? { fetch_types: false } : {}),
     prepare: false, // required by Supabase's transaction pooler (port 6543)
     max: perRequest ? 2 : 5,
     idle_timeout: 10, // drop idle sockets quickly: a paused function's sockets are often dead when it wakes up
@@ -256,13 +258,17 @@ const inWorker = typeof navigator !== 'undefined' && navigator.userAgent === 'Cl
 const perRequestDb = new WeakMap<object, Promise<Db>>();
 
 async function workerDb(): Promise<Db> {
-  const url = process.env.DATABASE_URL?.trim();
-  if (!url) throw new Error('DATABASE_URL is not set. Add it in Cloudflare → Worker → Settings → Variables and Secrets.');
   const { getCloudflareContext } = await import('@opennextjs/cloudflare');
-  const key = getCloudflareContext().ctx as unknown as object;
+  const cf = getCloudflareContext();
+  // Prefer the Hyperdrive binding (wrangler.jsonc → hyperdrive). A direct TLS connection from a Worker to
+  // Supabase's pooler can hang, so DATABASE_URL is only a fallback.
+  const hyperdrive = (cf.env as unknown as { HYPERDRIVE?: { connectionString?: string } }).HYPERDRIVE?.connectionString;
+  const url = hyperdrive || process.env.DATABASE_URL?.trim();
+  if (!url) throw new Error('No database configured. Add the HYPERDRIVE binding or DATABASE_URL in Cloudflare → Worker → Settings.');
+  const key = cf.ctx as unknown as object;
   let db = perRequestDb.get(key);
   if (!db) {
-    db = openPostgres(url, true);
+    db = openPostgres(url, true, Boolean(hyperdrive));
     perRequestDb.set(key, db);
     db.catch(() => perRequestDb.delete(key));
   }
