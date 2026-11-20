@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { ActiveFilters, CompareBox, CompareProvider, Pager } from '@/components/human/RoleFilters.tsx';
 import { ExploreGraph } from '@/components/human/ExploreGraph.tsx';
 import { LoadGate, Ready } from '@/components/human/LoadGate.tsx';
+import { SuggestBox } from '@/components/human/SuggestBox.tsx';
 import type { GKind } from '@/lib/human/graph.ts';
 import { budget, roleGrowth, type RoleFilters } from '@/lib/human/store.ts';
 import { cachedFacets, cachedGraph, cachedIndustries, cachedRoles } from '@/lib/human/cache.ts';
@@ -72,7 +73,7 @@ async function Head({ f, fKey }: { f: RoleFilters; fKey: string }) {
   return (
     <header className="mk-head">
       <p className="mk-eyebrow">{focus.eyebrow}</p>
-      <h1 className="mk-title">{focus.title}</h1>
+      <h2 className="mk-title">{focus.title}</h2>
       <p className="mk-meta">
         <span>
           {facets.total.toLocaleString('en-US')} {facets.total === 1 ? 'role' : 'roles'}
@@ -180,8 +181,22 @@ export default async function RolesPage({ searchParams }: { searchParams: Promis
           : { kind: 'market', id: new URLSearchParams(keys.map(([k, v]) => [k, String(v)]).sort()).toString() };
   const what = start.kind === 'capability' ? capName(start.id) : start.kind === 'family' ? famName[start.id] : start.kind === 'industry' ? 'this industry' : keys.length ? 'your selection' : 'all roles';
 
-  // The three parts load at the same time; the page appears as soon as all three are in.
+  // The search is the main element: it shows at once (outside the loading gate) and a pick opens the role's page
+  // with its outlook, AI impact, human skills, similar roles and future jobs.
   return (
+    <>
+      <section className="rm-hero" aria-label="Search your profession">
+        <h1 className="rm-hero-t">Where is your profession heading?</h1>
+        <SuggestBox
+          kinds={['role']}
+          per={8}
+          size="lg"
+          className="rm-hero-sg"
+          placeholder="Type your profession, e.g. Product Designer"
+          ariaLabel="Search your profession"
+        />
+        <p className="rm-hero-s">Outlook to 2030 · how AI changes it · human skills it needs · similar roles</p>
+      </section>
     <LoadGate
       title={`Role Market · ${what}`}
       steps={[
@@ -200,5 +215,6 @@ export default async function RolesPage({ searchParams }: { searchParams: Promis
         <List sp={sp} fKey={fKey} />
       </Suspense>
     </LoadGate>
+    </>
   );
 }

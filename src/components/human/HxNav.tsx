@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { HxIcon } from './HxIcon.tsx';
 
 export const HX_NAV = [
-  { key: 'home', href: '/human-jobs', label: 'Overview', icon: 'sparkles' },
   { key: 'roles', href: '/human-jobs/roles', label: 'Role Market', icon: 'layers' },
   { key: 'capabilities', href: '/human-jobs/capabilities', label: 'Explore Capabilities', icon: 'heart' },
   { key: 'discover', href: '/human-jobs/discover', label: 'Discover Your Fit', icon: 'user' },

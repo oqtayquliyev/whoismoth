@@ -23,6 +23,8 @@ export interface SessionUser {
   email: string;
   name: string;
   handle: string;
+  /** Profile photo upload id, shown at /api/uploads/<id>. */
+  avatar_id?: string | null;
 }
 
 // ---------- validation ----------
@@ -242,7 +244,7 @@ export async function getSessionUser(token: string | null | undefined, now = new
   if (!token || !TOKEN_PATTERN.test(token)) return null;
   const db = await getDb();
   const row = await db.get<SessionUser>(
-    `SELECT u.id, u.email, u.name, u.handle FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT u.id, u.email, u.name, u.handle, u.avatar_id FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.id_hash = ? AND s.expires_at > ? AND u.email_verified_at IS NOT NULL AND u.banned_at IS NULL`,
     [sha256(token), nowIso(now)],
   );

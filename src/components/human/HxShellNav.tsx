@@ -10,7 +10,7 @@ export function activeFor(path: string, sp: URLSearchParams): HxNavKey | null {
     if (sp.get('view') === 'research') return 'rankings';
     if (sp.get('role')) return 'roles';
     if (sp.get('industry')) return 'industries';
-    return 'home';
+    return 'roles'; // the old Overview is part of Role Market now
   }
   if (p.startsWith('/human-jobs/roles') || p.startsWith('/human-jobs/compare')) return 'roles';
   if (p.startsWith('/human-jobs/capabilities')) return 'capabilities';

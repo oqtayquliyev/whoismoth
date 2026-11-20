@@ -8,14 +8,10 @@ import { clientFacts, jobFromTable, type JobView } from '@/lib/jobView.ts';
 import { DEMO_PROJECTS } from '@/lib/demoProjects.ts';
 import { ProjectBox } from '@/components/ProjectBox.tsx';
 import { IArrowUpRight, IBriefcase, ISearch } from '@/components/Icons.tsx';
-import { SkillChips } from '@/components/human/SkillChips.tsx';
-import { capLabel } from '@/lib/human/store.ts';
 import type { Metadata } from 'next';
 import { RoleBriefPicker } from '@/components/content/RoleBriefPicker.tsx';
 import { HIRE_ROLES } from '@/lib/content/hireRoles.ts';
-import { ARTICLES } from '@/lib/content/articles.ts';
-import { readMinutes } from '@/lib/content/types.ts';
-import { liveFees, feeText } from '@/lib/content/fees.ts';
+import { liveFees } from '@/lib/content/fees.ts';
 import { ldScript } from '@/lib/content/jsonld.ts';
 import { faqJsonLd } from '@/lib/seo.ts';
 import { Faq } from '@/components/SeoBits.tsx';
@@ -29,14 +25,6 @@ export const metadata: Metadata = {
 
 const BRIEF_ROLES = ['ai-automation-engineer', 'software-engineer', 'ui-designer', 'copywriter', 'seo-geo-specialist', 'ai-evaluation-specialist'];
 
-// What different professionals contribute to one project. Wording adapts to the profession; capabilities link to their pages.
-const CONTRIBUTIONS = [
-  { role: 'Researcher', text: 'Identifies weak assumptions, evaluates evidence, and brings context to important decisions.', caps: ['challenging-assumptions', 'evaluating-source-credibility'] },
-  { role: 'Designer', text: 'Understands user needs, challenges visual assumptions, and turns complex requirements into clear experiences.', caps: ['understanding-unmet-user-needs', 'aesthetic-judgment'] },
-  { role: 'Developer', text: 'Evaluates architecture, security, integration and how the system behaves in the real world.', caps: ['making-architecture-tradeoffs', 'taking-responsibility-for-system-reliability'] },
-  { role: 'Project manager', text: 'Coordinates people, resolves conflicts, manages uncertainty, and takes responsibility for delivery.', caps: ['coordinating-multidisciplinary-teams', 'conflict-resolution'] },
-];
-
 export const dynamic = 'force-dynamic';
 
 export default async function Home() {
@@ -49,7 +37,6 @@ export default async function Home() {
   const proHref = user ? '/tables?start=1&as=pro' : '/signup?as=pro';
   const fees = await liveFees();
   const briefRoles = BRIEF_ROLES.map((slug) => HIRE_ROLES.find((r) => r.slug === slug)!).map((r) => ({ slug: r.slug, title: r.title, context: r.context, questions: r.questions }));
-  const guides = ARTICLES.slice(0, 3);
   const faq: [string, string][] = [
     ['What is WhoIsMoth?', 'An all-in-one hiring platform built around projects. You publish a project, add every role it needs with its own brief and budget, pay once, and each professional is paid when you approve their part.'],
     ['How is WhoIsMoth different from Upwork or Fiverr?', `Other platforms are built around one hire or one gig at a time. On WhoIsMoth the whole team sits on one project with one checkout and one workspace. Clients pay a flat ${fees.clientPct}% fee and professionals keep ${100 - fees.proPct}%, with no paid applications, contract fees or subscriptions.`],
@@ -145,80 +132,6 @@ export default async function Home() {
         <div className="pb-grid">
           {jobs.map((j) => (
             <ProjectBox key={j.id} job={j} applyHref={j.example ? proHref : undefined} />
-          ))}
-        </div>
-      </section>
-
-      <section className="wrap lp-section" aria-labelledby="hv-title">
-        <div className="lp-section-head">
-          <h2 id="hv-title" className="lp-h2">
-            One project. Different expertise. Better decisions.
-          </h2>
-          <Link href="/human-jobs" className="lp-more">
-            Explore human capabilities
-          </Link>
-        </div>
-        <p className="lp-hv-lead">AI can help produce the work. People bring the judgment, verification, collaboration and responsibility that make the work worth trusting, and every seat on WhoIsMoth names which of those it needs.</p>
-        <ul className="lp-hv">
-          {CONTRIBUTIONS.map((c) => (
-            <li key={c.role}>
-              <b>{c.role}</b>
-              <p>{c.text}</p>
-              <SkillChips skills={c.caps.map((id) => ({ id, name: capLabel(id) }))} size="xs" />
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="wrap lp-section" aria-labelledby="why-title">
-        <div className="lp-section-head">
-          <h2 id="why-title" className="lp-h2">
-            Why teams choose WhoIsMoth over Upwork, Fiverr and Toptal
-          </h2>
-          <Link href="/compare" className="lp-more">
-            Compare platforms
-          </Link>
-        </div>
-        <ul className="lp-why">
-          <li>
-            <b>1 checkout</b>
-            <span>for every role on the project, instead of a contract and a fee line per freelancer.</span>
-          </li>
-          <li>
-            <b>$0 to apply</b>
-            <span>Professionals get 60 free Connects a month. Nobody prices paid bids into your quote.</span>
-          </li>
-          <li>
-            <b>{100 - fees.proPct}% to the pro</b>
-            <span>A flat {fees.clientPct}% client fee and {fees.proPct}% professional fee. No subscription, no markup.</span>
-          </li>
-          <li>
-            <b>Paid per part</b>
-            <span>Each role is paid when you approve it. Unfilled roles come back to you.</span>
-          </li>
-        </ul>
-      </section>
-
-      <section className="wrap lp-section" aria-labelledby="gd-title">
-        <div className="lp-section-head">
-          <h2 id="gd-title" className="lp-h2">
-            Guides for hiring in the AI era
-          </h2>
-          <Link href="/blog" className="lp-more">
-            All guides
-          </Link>
-        </div>
-        <div className="lp-blog">
-          {guides.map((a) => (
-            <Link key={a.slug} href={`/blog/${a.slug}`} className="bl-card" style={{ ['--a' as string]: a.accent }}>
-              <span className="bl-body">
-                <span className="bl-meta">
-                  {a.category} · {readMinutes(a)} min read
-                </span>
-                <b className="bl-t">{a.title}</b>
-                <span className="bl-d">{feeText(a.description, fees)}</span>
-              </span>
-            </Link>
           ))}
         </div>
       </section>

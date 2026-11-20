@@ -5,6 +5,8 @@ import { HERO_SCENARIOS } from '@/lib/people.ts';
 import { hasPhoto } from '@/lib/photos.ts';
 import { MiniTable } from '@/components/MiniTable.tsx';
 import { POPULAR_TEMPLATES } from '@/lib/teamTemplates.ts';
+import { SkillChips } from '@/components/human/SkillChips.tsx';
+import { capLabel } from '@/lib/human/store.ts';
 import { IBolt, IBriefcase, ICheck, IClock, IGrid, IHr, IMessage, ISearch, ITable, IUsers, IWallet } from '@/components/Icons.tsx';
 
 export const metadata: Metadata = {
@@ -12,6 +14,14 @@ export const metadata: Metadata = {
   description: 'Hire and manage a whole team around one project: the right questions for each role, a budget per role, one checkout, one workspace, and payment released on approval.',
   alternates: { canonical: '/how-it-works' },
 };
+
+// What different professionals contribute to one project. Wording adapts to the profession; capabilities link to their pages.
+const CONTRIBUTIONS = [
+  { role: 'Researcher', text: 'Identifies weak assumptions, evaluates evidence, and brings context to important decisions.', caps: ['challenging-assumptions', 'evaluating-source-credibility'] },
+  { role: 'Designer', text: 'Understands user needs, challenges visual assumptions, and turns complex requirements into clear experiences.', caps: ['understanding-unmet-user-needs', 'aesthetic-judgment'] },
+  { role: 'Developer', text: 'Evaluates architecture, security, integration and how the system behaves in the real world.', caps: ['making-architecture-tradeoffs', 'taking-responsibility-for-system-reliability'] },
+  { role: 'Project manager', text: 'Coordinates people, resolves conflicts, manages uncertainty, and takes responsibility for delivery.', caps: ['coordinating-multidisciplinary-teams', 'conflict-resolution'] },
+];
 
 const CLIENT_STEPS = [
   { t: 'Publish a project', d: 'Start from a template or build your own table of roles.', icon: <IBriefcase size={22} /> },
@@ -132,6 +142,27 @@ export default async function HowItWorks({ searchParams }: { searchParams: Promi
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section className="wrap hiw2-sec" aria-labelledby="hv-title">
+        <div className="lp-section-head">
+          <h2 id="hv-title" className="lp-h2">
+            One project. Different expertise. Better decisions.
+          </h2>
+          <Link href="/human-jobs/roles" className="lp-more">
+            Explore human capabilities
+          </Link>
+        </div>
+        <p className="lp-hv-lead">AI can help produce the work. People bring the judgment, verification, collaboration and responsibility that make the work worth trusting, and every seat on WhoIsMoth names which of those it needs.</p>
+        <ul className="lp-hv">
+          {CONTRIBUTIONS.map((c) => (
+            <li key={c.role}>
+              <b>{c.role}</b>
+              <p>{c.text}</p>
+              <SkillChips skills={c.caps.map((id) => ({ id, name: capLabel(id) }))} size="xs" />
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section className="wrap hiw2-sec">

@@ -17,7 +17,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ['/compare', 0.9, 'monthly'],
     ['/blog', 0.8, 'weekly'],
     ['/tables', 0.9, 'hourly'],
-    ['/human-jobs', 0.8, 'weekly'],
     ['/human-jobs/roles', 0.7, 'weekly'],
     ['/human-jobs/capabilities', 0.6, 'weekly'],
     ['/human-jobs/future', 0.6, 'weekly'],

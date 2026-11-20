@@ -27,7 +27,7 @@ export async function AppShell({ active, children }: { active: ShellPage; childr
     <div className="as">
       <aside className="as-side" aria-label="Account">
         <div className="as-me">
-          <Avatar name={user.name} seed={user.handle} size={28} />
+          <Avatar name={user.name} seed={user.handle} size={28} src={user.avatar_id ? `/api/uploads/${user.avatar_id}` : null} />
           <span>{user.name}</span>
         </div>
         {client ? (

@@ -85,6 +85,9 @@ export default async function HumanJobsPage({ searchParams }: { searchParams: Pr
   const all = industries(live);
   const industry = sp.industry ? all.find((i) => i.slug === sp.industry) : undefined;
   if (industry) return <IndustryView ind={industry} live={live} />;
+  // Overview and Role Market showed the same thing: the plain address now opens Role Market. Shared explorer
+  // views (?x=…) still open here.
+  if (!sp.x) redirect('/human-jobs/roles');
   return <Overview live={live} sp={sp} />;
 }
 

@@ -30,6 +30,7 @@ export async function Header() {
   const [unread, admin, connects] = user
     ? await Promise.all([soft(unreadCount(user.id), 0), isAdmin(user), soft<Awaited<ReturnType<typeof connectsFor>> | null>(connectsFor(user.id), null)])
     : [0, false, null];
+  const photo = user?.avatar_id ? `/api/uploads/${user.avatar_id}` : null;
 
   type Item = { href: string; label: string; icon: React.ReactNode; hint?: string; section?: string };
   type Group = { label: string; href?: string; items?: Item[] };
@@ -163,11 +164,11 @@ export async function Header() {
               </Link>
               <details className="menu">
                 <summary aria-label="Account menu">
-                  <Avatar name={user.name} seed={user.handle} size={34} />
+                  <Avatar name={user.name} seed={user.handle} size={34} src={photo} />
                 </summary>
                 <div className="menu-panel">
                   <div className="mp-head">
-                    <Avatar name={user.name} seed={user.handle} size={40} />
+                    <Avatar name={user.name} seed={user.handle} size={40} src={photo} />
                     <span>
                       <b>{user.name}</b>
                       <i>{client ? 'Client' : 'Professional'}</i>
