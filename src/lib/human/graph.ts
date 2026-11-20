@@ -414,7 +414,18 @@ export async function searchAll(raw: string, kinds: GKind[] = ['role', 'capabili
     has('role') ? searchRoles({ q: q || undefined, sort: q ? 'relevance' : 'growth', page: 1, size: per }) : Promise.resolve({ items: [] }),
   ]);
   const out: GHit[] = [];
-  if (has('role')) for (const r of roles.items.slice(0, per)) out.push({ kind: 'role', id: String(r.id), label: r.title, meta: r.industry });
+  let roleItems = roles.items;
+  // A profession that is not in the list under that exact name ("Product Designer") still gets close matches:
+  // try each word on its own, the last one first (usually the job, e.g. "Designer").
+  if (has('role') && !roleItems.length && words.length > 1) {
+    const seen = new Set<number | string>();
+    for (const w of [...words].reverse().filter((x) => x.length >= 3)) {
+      const more = await searchRoles({ q: w, sort: 'relevance', page: 1, size: per });
+      for (const r of more.items) if (!seen.has(r.id)) (seen.add(r.id), (roleItems = [...roleItems, r]));
+      if (roleItems.length >= per) break;
+    }
+  }
+  if (has('role')) for (const r of roleItems.slice(0, per)) out.push({ kind: 'role', id: String(r.id), label: r.title, meta: r.industry });
   if (has('capability'))
     out.push(
       ...idx.list
