@@ -11,6 +11,8 @@ import { TableBrowser } from '@/components/TableBrowser.tsx';
 import { IntentModal } from '@/components/IntentModal.tsx';
 import { Avatar } from '@/components/ui.tsx';
 import { specializationTitles } from '@/lib/humanJobs.ts';
+import { SkillHover } from '@/components/human/SkillChips.tsx';
+import { skillChipsFor } from '@/lib/human/store.ts';
 
 export const metadata: Metadata = {
   title: 'Find remote freelance work: open projects and seats',
@@ -81,13 +83,15 @@ export default async function TablesPage({ searchParams }: { searchParams: Promi
               <ul className="fw-promo">
                 {promoted.map((v) => (
                   <li key={v.seatId}>
-                    <Link href={`/p/${v.slug}#table`}>
-                      <span>
-                        <b>{v.role}</b>
-                        <i>{v.product}</i>
-                      </span>
-                      <em>{v.hourlyCents ? `${money(v.hourlyCents)}/h` : money(v.cents)}</em>
-                    </Link>
+                    <SkillHover skills={skillChipsFor(v.role)} title={v.role} className="hsk-hover-block" align="right" linkChips={false}>
+                      <Link href={`/p/${v.slug}#table`}>
+                        <span>
+                          <b>{v.role}</b>
+                          <i>{v.product}</i>
+                        </span>
+                        <em>{v.hourlyCents ? `${money(v.hourlyCents)}/h` : money(v.cents)}</em>
+                      </Link>
+                    </SkillHover>
                   </li>
                 ))}
               </ul>

@@ -6,6 +6,8 @@ import { countryName } from '@/lib/pros.ts';
 import { CONNECTS_PER_APPLICATION } from '@/lib/connects.ts';
 import { MiniTable, seatColor } from './MiniTable.tsx';
 import { IPin, IStar, IVerified } from './Icons.tsx';
+import { RoleSkillsExpand, SkillHover } from './human/SkillChips.tsx';
+import { skillChipsFor } from '@/lib/human/store.ts';
 import { HumanContributionBox } from './HumanContributionBox.tsx';
 
 const k = (cents: number) => {
@@ -52,18 +54,26 @@ export function JobCard({ job, applyHref, locked = false }: { job: JobView; appl
         </div>
         </div>
         <ul className="jc-roles" aria-label="Roles">
-          {job.roles.map((r, i) => (
-            <li key={i} className={r.open ? 'open' : r.working ? 'working' : 'filled'}>
-              <i className="jc-dot" style={{ background: seatColor({ name: r.name }) }} />
-              <span className="jc-role-n">{r.name}</span>
-              <b>
-                {money(r.cents)}
-                {r.hourly ? ' max' : ''}
-              </b>
-              {!r.open ? <i>{r.working ? 'Working' : 'Filled'}</i> : null}
-            </li>
-          ))}
+          {job.roles.map((r, i) => {
+            const skills = r.skills ?? skillChipsFor(r.name);
+            return (
+              <li key={i} className={r.open ? 'open' : r.working ? 'working' : 'filled'}>
+                <SkillHover skills={skills} title={r.name}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <i className="jc-dot" style={{ background: seatColor({ name: r.name }) }} />
+                    <span className="jc-role-n">{r.name}</span>
+                    <b>
+                      {money(r.cents)}
+                      {r.hourly ? ' max' : ''}
+                    </b>
+                    {!r.open ? <i>{r.working ? 'Working' : 'Filled'}</i> : null}
+                  </span>
+                </SkillHover>
+              </li>
+            );
+          })}
         </ul>
+        <RoleSkillsExpand roles={job.roles.map((r) => ({ name: r.name, skills: r.skills ?? skillChipsFor(r.name) }))} />
         <HumanContributionBox trace={job.trace} />
         {job.tags.length ? (
           <ul className="jc-tags" aria-label="Skills">

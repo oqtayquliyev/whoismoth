@@ -12,6 +12,8 @@ import { timeLeft } from '@/components/ui.tsx';
 import { seatColor } from '@/components/MiniTable.tsx';
 import { IPin, IStar, IVerified } from '@/components/Icons.tsx';
 import { ApplyForm, type SeatHiqPack } from '@/components/ApplyForm.tsx';
+import { SkillHover } from '@/components/human/SkillChips.tsx';
+import { skillChipsFor } from '@/lib/human/store.ts';
 import { getOrGenerateQuestionsForSeat } from '@/lib/trace/store.ts';
 import { QIS_TIER_LABELS } from '@/lib/trace/scoring.ts';
 
@@ -93,14 +95,21 @@ export default async function ApplyPage({ params, searchParams }: { params: Prom
             </div>
           ) : null}
           <ul className="ap-roles">
-            {seats.map((s) => (
-              <li key={s.id} className={s.status === 'open' ? 'open' : 'filled'}>
-                <i style={{ background: seatColor({ name: seatName(s) }) }} />
-                <span>{seatName(s)}</span>
-                <b>{s.pricing === 'hourly' && s.hourly_rate_cents ? `${money(s.hourly_rate_cents)}/h` : money(s.reward_cents)}</b>
-                <em>{s.status === 'open' ? 'Open' : 'Filled'}</em>
-              </li>
-            ))}
+            {seats.map((s) => {
+              const name = seatName(s);
+              return (
+                <li key={s.id} className={s.status === 'open' ? 'open' : 'filled'}>
+                  <SkillHover skills={skillChipsFor(name, s.human_skills)} title={name}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                      <i style={{ background: seatColor({ name }) }} />
+                      <span>{name}</span>
+                      <b>{s.pricing === 'hourly' && s.hourly_rate_cents ? `${money(s.hourly_rate_cents)}/h` : money(s.reward_cents)}</b>
+                      <em>{s.status === 'open' ? 'Open' : 'Filled'}</em>
+                    </span>
+                  </SkillHover>
+                </li>
+              );
+            })}
           </ul>
         </div>
         <aside className="ap-job-side">

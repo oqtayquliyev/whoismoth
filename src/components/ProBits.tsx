@@ -4,7 +4,7 @@ import { ROLES } from '@/lib/roles.ts';
 import { countryName, proLabel, type ClientCard, type ProCard } from '@/lib/pros.ts';
 import { Avatar, shortDate } from './ui.tsx';
 import { RoleIcon } from './RoleIcon.tsx';
-import { SkillExpand } from './human/SkillChips.tsx';
+import { SkillExpand, SkillHover } from './human/SkillChips.tsx';
 import { capLabel, skillChipsFor } from '@/lib/human/store.ts';
 
 export function LinkedInIcon({ size = 16 }: { size?: number }) {
@@ -85,7 +85,11 @@ export function ProCardView({ c }: { c: ProCard }) {
         </div>
         <ul className="pro-skills">
           {c.specializations.map((t) => (
-            <li key={t} className="pro-spec">{t}</li>
+            <li key={t} className="pro-spec">
+              <SkillHover skills={skillChipsFor(t)} title={t}>
+                <span>{t}</span>
+              </SkillHover>
+            </li>
           ))}
           {c.skills.map((r) => (
             <li key={r} style={{ ['--c' as string]: ROLES[r].color }}>

@@ -1888,6 +1888,14 @@
 /* human skills inside existing cards */
 .pb-roles li.pb-role-x {
   display: block;
+  position: relative;
+  border-radius: 10px;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  transition: background 0.14s ease;
+}
+.pb-roles li.pb-role-x:hover {
+  background: rgba(255, 90, 31, 0.045);
 }
 .pb-role-line {
   display: grid;
@@ -1896,16 +1904,180 @@
   gap: 8px;
 }
 .pb-roles li.pb-role-x .hsk-x {
-  margin: 0 0 4px 17px;
+  margin: 2px 0 4px 17px;
 }
 .pb-roles li.pb-role-x .hsk-x > summary {
   font-size: 0.72rem;
   padding: 0;
+  transition: color 0.14s ease;
+}
+.pb-roles li.pb-role-x:hover .hsk-x > summary {
+  color: var(--ink);
 }
 .pb-roles li .hsk-chips span,
 .pb-roles li .hsk-chips a {
   white-space: nowrap;
 }
+
+/* Hover popover over specializations wherever they appear */
+.pb {
+  overflow: visible;
+}
+.hsk-hover,
+.pb-roles li .hsk-hover,
+.jc-roles li .hsk-hover,
+.ap-roles li .hsk-hover,
+.fw-promo li .hsk-hover {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  overflow: visible;
+  white-space: normal;
+}
+.hsk-hover-block,
+.pb-roles li .hsk-hover-block,
+.fw-promo li .hsk-hover-block {
+  display: block;
+  width: 100%;
+}
+.hsk-pop,
+.pb-roles li .hsk-pop,
+.jc-roles li .hsk-pop,
+.ap-roles li .hsk-pop,
+.fw-promo li .hsk-pop {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 80;
+  width: max-content;
+  min-width: 210px;
+  max-width: min(320px, 82vw);
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(20, 20, 22, 0.1);
+  background: #ffffff;
+  box-shadow:
+    0 14px 32px -10px rgba(20, 20, 22, 0.18),
+    0 3px 8px rgba(20, 20, 22, 0.07);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
+  display: grid;
+  gap: 7px;
+  text-align: left;
+  white-space: normal;
+  overflow: visible;
+}
+.hsk-hover-r .hsk-pop,
+.fw-promo li .hsk-hover-r .hsk-pop {
+  left: auto;
+  right: 0;
+}
+.hsk-hover::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 8px;
+  pointer-events: none;
+}
+.hsk-hover:hover::after {
+  pointer-events: auto;
+}
+.hsk-hover:hover > .hsk-pop,
+.hsk-hover:focus-within > .hsk-pop {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+/* Do not duplicate hover popover when inline SkillExpand is already open */
+.pb-role-x:has(.hsk-x[open]) > .hsk-hover > .hsk-pop,
+.pb-role-x:has(.hsk-x[open]) .hsk-pop {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.hsk-pop-head,
+.pb-roles li .hsk-pop-head,
+.jc-roles li .hsk-pop-head,
+.ap-roles li .hsk-pop-head,
+.fw-promo li .hsk-pop-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  color: var(--ink-2);
+  line-height: 1.2;
+  overflow: visible;
+  white-space: normal;
+}
+.hsk-pop-head svg {
+  color: var(--hl, #ff5a1f);
+  flex-shrink: 0;
+}
+.hsk-pop-head b,
+.pb-roles li .hsk-pop-head b,
+.jc-roles li .hsk-pop-head b,
+.ap-roles li .hsk-pop-head b,
+.fw-promo li .hsk-pop-head b {
+  font-weight: 600;
+  color: var(--ink);
+  font-size: 0.72rem;
+}
+.hsk-pop-head i,
+.pb-roles li .hsk-pop-head i,
+.jc-roles li .hsk-pop-head i,
+.ap-roles li .hsk-pop-head i,
+.fw-promo li .hsk-pop-head i {
+  width: auto;
+  height: auto;
+  opacity: 1;
+  font-style: normal;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--mist);
+  color: var(--muted);
+}
+.hsk-pop .hsk-chips,
+.pb-roles li .hsk-pop .hsk-chips {
+  margin: 0;
+}
+.hsk-pop .hsk-chips li,
+.pb-roles li .hsk-pop .hsk-chips li,
+.jc-roles li .hsk-pop .hsk-chips li,
+.ap-roles li .hsk-pop .hsk-chips li,
+.fw-promo li .hsk-pop .hsk-chips li {
+  display: inline-flex;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  opacity: 1;
+}
+.pb-roles li.pb-role-x .pb-role-line > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jc-roles li:hover,
+.ap-roles li:hover,
+.pro-skills li.pro-spec:hover {
+  border-color: rgba(255, 90, 31, 0.35);
+  background: rgba(255, 90, 31, 0.04);
+}
+.jc-roles li,
+.ap-roles li,
+.pro-skills li.pro-spec {
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
 .hsk-team {
   margin-top: 2px;
 }
