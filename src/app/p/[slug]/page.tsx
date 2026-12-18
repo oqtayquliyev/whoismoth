@@ -47,6 +47,7 @@ import { specializationTitles } from '@/lib/humanJobs.ts';
 import { Avatar, IconExternal, RewardPill, RoleBadge, SeatStatusPill, Tile, shortDate, timeLeft } from '@/components/ui.tsx';
 import { SkillChips } from '@/components/human/SkillChips.tsx';
 import { skillChipsFor } from '@/lib/human/store.ts';
+import { getProposalHiqByRequests, verifiedTraceForUsers } from '@/lib/trace/store.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -148,6 +149,18 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   const company = (p.company_name ?? '').trim();
   const reqs = await requestsFor(p.id, user?.id ?? null, admin);
   const seatReqState = new Map((reqs?.mine ?? []).filter((r) => r.status === 'pending' || r.status === 'approved').map((r) => [r.seatId, r.status]));
+  const pendingReqIds = isOwner && reqs?.pending.length ? reqs.pending.map((r) => r.id) : [];
+  const proposalHiqMap = pendingReqIds.length ? await getProposalHiqByRequests(db, pendingReqIds) : new Map();
+  const pendingReqUsers = pendingReqIds.length
+    ? await db.all<{ id: string; user_id: string }>(
+        `SELECT id, user_id FROM seat_requests WHERE id IN (${pendingReqIds.map(() => '?').join(',')})`,
+        pendingReqIds,
+      )
+    : [];
+  const reqUserById = new Map(pendingReqUsers.map((r) => [r.id, r.user_id]));
+  const applicantTraceMap = pendingReqUsers.length
+    ? await verifiedTraceForUsers(db, Array.from(new Set(pendingReqUsers.map((r) => r.user_id))))
+    : new Map();
   const toDecide = seats.filter((s) => s.status === 'submitted').length;
   const stage = STAGES.find((s) => s.key === p.stage)?.label ?? p.stage;
   const e = env();
@@ -576,9 +589,24 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                 <div className="stack" style={{ ['--gap' as string]: '8px' }}>
                   <span className="label small">Seat requests ({reqs.pending.length})</span>
                   <ul className="stack" style={{ ['--gap' as string]: '8px', margin: 0, padding: 0 }}>
-                    {reqs.pending.map((r) => (
-                      <RequestRow key={r.id} id={r.id} who={r.name} role={ROLES[r.role].name} ago={r.at.slice(0, 16).replace('T', ' ') + ' UTC'} note={r.note} link={r.link} imageUrl={r.imageUrl} />
-                    ))}
+                    {reqs.pending.map((r) => {
+                      const applicantId = reqUserById.get(r.id);
+                      const vTrace = applicantId ? applicantTraceMap.get(applicantId) : undefined;
+                      return (
+                        <RequestRow
+                          key={r.id}
+                          id={r.id}
+                          who={r.name}
+                          role={ROLES[r.role].name}
+                          ago={r.at.slice(0, 16).replace('T', ' ') + ' UTC'}
+                          note={r.note}
+                          link={r.link}
+                          imageUrl={r.imageUrl}
+                          hiq={proposalHiqMap.get(r.id) ?? null}
+                          verifiedTrace={vTrace ? { hciScore: vTrace.hciScore, verifiedProjects: vTrace.verifiedProjects, profession: vTrace.profession } : null}
+                        />
+                      );
+                    })}
                   </ul>
                 </div>
               ) : null}

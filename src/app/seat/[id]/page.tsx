@@ -16,6 +16,9 @@ import { clearingDaysFor } from '@/lib/trust.ts';
 import { autoApproveAt } from '@/lib/takes.ts';
 import { TakeView } from '@/components/TakeView.tsx';
 import { IconExternal, RewardPill, RoleBadge, SeatStatusPill, timeLeft } from '@/components/ui.tsx';
+import { getOrCreateSeatAssessment } from '@/lib/trace/store.ts';
+import { EVIDENCE_KIND_META, REQUIRED_EVIDENCE_BY_TIER, type EvidenceKind } from '@/lib/trace/scoring.ts';
+import { addSeatTraceEvidenceAction } from '@/app/actions/trace.ts';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Your seat', robots: { index: false } };
@@ -47,6 +50,11 @@ export default async function SeatPage({ params, searchParams }: { params: Promi
   const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '');
   const selfApproveOn = seat.status === 'submitted' ? day(autoApproveAt(seat)?.toISOString() ?? null) : '';
   const here = `/seat/${seat.id}`;
+  const trace = await getOrCreateSeatAssessment(db, seat.id, user.id);
+  const recommendedKinds: EvidenceKind[] = trace
+    ? [...REQUIRED_EVIDENCE_BY_TIER[trace.complexity_tier]]
+    : ['brief_interpretation', 'proposed_approach', 'final_deliverable'];
+  const contributorKinds = (Object.keys(EVIDENCE_KIND_META) as EvidenceKind[]).filter((k) => k !== 'client_feedback');
 
   return (
     <div className="wrap section">
@@ -136,6 +144,103 @@ export default async function SeatPage({ params, searchParams }: { params: Promi
               <RequestInfoForm seatId={seat.id} />
             </div>
           ) : null}
+
+          {trace ? (
+            <section className="card stack" style={{ ['--gap' as string]: '12px' }} aria-labelledby="trace-ev-title">
+              <div className="row spread row-wrap">
+                <div>
+                  <h2 id="trace-ev-title" className="h3">
+                    TRACE Evidence Record
+                  </h2>
+                  <p className="tiny muted">
+                    {trace.profession} · {trace.complexity_tier} complexity tier · {trace.status === 'verified' ? 'Human verified' : 'Preliminary until reviewed'}
+                  </p>
+                </div>
+                <Link className="btn btn-sm" href={`/seat/${seat.id}/receipt`}>
+                  Full TRACE receipt
+                </Link>
+              </div>
+              <div className="tr-metrics">
+                <div className="tr-metric">
+                  <span>Human Skill Score</span>
+                  <b>{trace.human_skill_score != null ? `${trace.human_skill_score}/100` : '—'}</b>
+                  <small>Demonstrated domain capability</small>
+                </div>
+                <div className="tr-metric">
+                  <span>Human Contribution (HCI)</span>
+                  <b>{trace.final_hci != null ? `${trace.final_hci}/100` : '—'}</b>
+                  <small>{trace.status === 'verified' ? 'Verified TRACE score' : 'Preliminary score'}</small>
+                </div>
+                <div className="tr-metric">
+                  <span>Evidence Confidence</span>
+                  <b>{trace.evidence_confidence}%</b>
+                  <small>{trace.evidence.length} evidence item{trace.evidence.length === 1 ? '' : 's'} logged</small>
+                </div>
+              </div>
+              <p className="tiny muted">
+                Recommended for this {trace.complexity_tier} project: {recommendedKinds.map((k) => EVIDENCE_KIND_META[k].label).join(' · ')}. Using AI tools is allowed and never automatically treated as non-human contribution—document your judgment, iterations, and decisions.
+              </p>
+              {trace.evidence.length ? (
+                <ul className="stack small" style={{ ['--gap' as string]: '8px', margin: 0, padding: 0, listStyle: 'none' }}>
+                  {trace.evidence.map((ev) => (
+                    <li key={ev.id} className="hiq-review-item">
+                      <div className="row spread">
+                        <b>{EVIDENCE_KIND_META[ev.kind]?.label ?? ev.kind}</b>
+                        <span className="tiny muted">{ev.created_at.slice(0, 10)}</span>
+                      </div>
+                      {ev.title ? <span className="tiny muted">{ev.title}</span> : null}
+                      <p className="hiq-review-a">{ev.content}</p>
+                      {ev.artifact_url ? (
+                        <a className="link tiny" href={ev.artifact_url} target="_blank" rel="noopener noreferrer nofollow ugc">
+                          Artifact link ↗
+                        </a>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <form action={addSeatTraceEvidenceAction} className="stack" style={{ ['--gap' as string]: '10px', borderTop: '1px solid var(--line)', paddingTop: 12 }}>
+                <input type="hidden" name="seatId" value={seat.id} />
+                <div className="hiq-grid-2">
+                  <label className="ap-field">
+                    <span className="label small">Evidence type</span>
+                    <select className="input" name="kind" defaultValue={recommendedKinds[0]}>
+                      {contributorKinds.map((k) => (
+                        <option key={k} value={k}>
+                          {EVIDENCE_KIND_META[k].label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="ap-field">
+                    <span className="label small">Short label</span>
+                    <input className="input" name="title" maxLength={120} placeholder="e.g. Why we cut the 3-step modal" />
+                  </label>
+                </div>
+                <label className="ap-field">
+                  <span className="label small">Reasoning, decisions, or iteration notes</span>
+                  <textarea
+                    className="textarea"
+                    name="content"
+                    rows={3}
+                    maxLength={2500}
+                    required
+                    placeholder="Document what you decided, what alternatives you ruled out, or how the work evolved."
+                  />
+                </label>
+                <label className="ap-field">
+                  <span className="label small">Working file / revision / deliverable link (optional)</span>
+                  <input className="input" name="artifactUrl" maxLength={350} placeholder="https://…" />
+                </label>
+                <div>
+                  <button type="submit" className="btn btn-ink btn-sm">
+                    Add TRACE evidence
+                  </button>
+                </div>
+              </form>
+            </section>
+          ) : null}
+
           <MessageThread seatId={seat.id} back={here} me={user.id} messages={messages} canPost={seat.status !== 'open'} />
           {seat.status === 'approved' && !rated ? <RateCreatorForm seatId={seat.id} /> : null}
           <div className="row row-wrap" style={{ ['--gap' as string]: '10px' }}>

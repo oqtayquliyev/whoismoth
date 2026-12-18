@@ -5,6 +5,9 @@ import { requireUser, isAdmin } from '@/lib/session.ts';
 import { receiptFor, checkSummary, EVENT_LABELS, type CheckState } from '@/lib/protocol.ts';
 import { AI_USE, EVIDENCE, MODES, ROLES, money } from '@/lib/roles.ts';
 import { RoleBadge, SeatStatusPill, shortDate } from '@/components/ui.tsx';
+import { getDb } from '@/lib/db.ts';
+import { getSeatTraceAssessment } from '@/lib/trace/store.ts';
+import { BEHAVIORAL_LABELS, EVIDENCE_KIND_META, type BehavioralScore } from '@/lib/trace/scoring.ts';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Contribution Receipt', robots: { index: false } };
@@ -33,6 +36,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   const automated = r.events.filter((e) => e.kind.startsWith('check:'));
   const timeline = r.events.filter((e) => !e.kind.startsWith('check:'));
   const quality = r.take && r.take.q_relevance !== null ? r.take : null;
+  const trace = await getSeatTraceAssessment(await getDb(), id);
 
   return (
     <div className="wrap section" >
@@ -100,6 +104,87 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
             </table>
           </div>
         </section>
+
+        {trace ? (
+          <section className="card stack" style={{ ['--gap' as string]: '12px' }}>
+            <div className="row spread row-wrap">
+              <div>
+                <h2 className="h3">TRACE Assessment ({trace.profession})</h2>
+                <p className="tiny muted">
+                  Task ownership, Reasoning, Authorship, Contribution &amp; Evidence · Rubric {trace.rubric_version} · {trace.complexity_tier} tier
+                </p>
+              </div>
+              <span className={trace.status === 'verified' ? 'pill pill-ok' : trace.status === 'flagged' ? 'pill pill-bad' : 'pill'}>
+                {trace.status === 'verified' ? 'Verified by human review' : trace.status === 'flagged' ? 'Flagged for review' : 'Preliminary automated assessment'}
+              </span>
+            </div>
+            <div className="tr-metrics">
+              <div className="tr-metric">
+                <span>Human Skill Score</span>
+                <b>{trace.human_skill_score != null ? `${trace.human_skill_score}/100` : '—'}</b>
+                <small>Demonstrated professional capability</small>
+              </div>
+              <div className="tr-metric">
+                <span>Human Contribution (HCI)</span>
+                <b>{trace.final_hci != null ? `${trace.final_hci}/100` : '—'}</b>
+                <small>Project-specific weighted contribution</small>
+              </div>
+              <div className="tr-metric">
+                <span>Evidence Confidence</span>
+                <b>{trace.evidence_confidence}%</b>
+                <small>Completeness &amp; reliability of artifacts</small>
+              </div>
+            </div>
+            <p className="tiny muted">
+              TRACE evaluates demonstrable human judgment and evidence — never AI-text detection and never claiming 100% human authorship certainty. AI-assisted work can earn strong HCI scores when human decisions, craft, and accountability are evidenced.
+            </p>
+            {trace.scores.length ? (
+              <div className="dt-wrap">
+                <table className="tr-table">
+                  <thead>
+                    <tr>
+                      <th>Dimension</th>
+                      <th>Weight</th>
+                      <th>Score (0–4)</th>
+                      <th>Weighted</th>
+                      <th>Evidence rationale</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {trace.scores.map((s) => (
+                      <tr key={s.dimension_code}>
+                        <td><b>{s.dimension_name}</b></td>
+                        <td>{s.weight_snapshot}%</td>
+                        <td>{s.behavioral_score}/4 · {BEHAVIORAL_LABELS[s.behavioral_score as BehavioralScore] ?? ''}</td>
+                        <td>{s.weighted_points}</td>
+                        <td className="muted">{s.rationale}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+            {trace.evidence.length ? (
+              <div className="stack" style={{ ['--gap' as string]: '6px' }}>
+                <p className="small strong">Structured evidence trail ({trace.evidence.length})</p>
+                {trace.evidence.map((ev) => (
+                  <div key={ev.id} className="hiq-review-item">
+                    <div className="row spread">
+                      <b>{EVIDENCE_KIND_META[ev.kind]?.label ?? ev.kind}</b>
+                      <span className="tiny muted">{ev.created_at.slice(0, 10)}</span>
+                    </div>
+                    <p className="hiq-review-a">{ev.content}</p>
+                    {ev.artifact_url ? (
+                      <a className="link tiny" href={ev.artifact_url} target="_blank" rel="noopener noreferrer nofollow ugc">
+                        {ev.artifact_url}
+                      </a>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
 
         {automated.length ? (
           <section className="card stack" style={{ ['--gap' as string]: '10px' }}>

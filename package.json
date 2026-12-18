@@ -21,6 +21,7 @@
     "preview": "npm run cf:build && opennextjs-cloudflare preview"
   },
   "dependencies": {
+    "@google/genai": "^3.12.0",
     "next": "^15.5.0",
     "postgres": "^3.4.5",
     "react": "^19.1.0",

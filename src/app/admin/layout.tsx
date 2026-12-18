@@ -20,6 +20,7 @@ const LINKS = [
   ['/admin/reports', 'Reports'],
   ['/admin/errors', 'Errors'],
   ['/admin/human', 'Human Advantage'],
+  ['/admin/trace', 'TRACE & HIQ'],
   ['/admin/audit', 'Audit log'],
 ];
 

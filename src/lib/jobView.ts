@@ -3,6 +3,7 @@ import type { TableCard } from './tables.ts';
 import { seatName } from './roles.ts';
 import { getDb } from './db.ts';
 import { skillChipsFor } from './human/store.ts';
+import type { VerifiedTraceSummary } from './trace/store.ts';
 
 export interface JobRole {
   name: string;
@@ -38,6 +39,7 @@ export interface JobView {
   roles: JobRole[];
   client: JobClient;
   example?: boolean;
+  trace?: VerifiedTraceSummary | null;
 }
 
 export function postedAgo(iso: string, now = Date.now()): string {
@@ -100,7 +102,12 @@ export async function clientFacts(ownerIds: string[]): Promise<Map<string, JobCl
 
 const LIVE = ['taken', 'revision', 'submitted'];
 
-export function jobFromTable(card: TableCard, client: JobClient | undefined, now = Date.now()): JobView {
+export function jobFromTable(
+  card: TableCard,
+  client: JobClient | undefined,
+  now = Date.now(),
+  trace?: VerifiedTraceSummary | null,
+): JobView {
   const p = card.product;
   const seats = card.seats as (TableCard['seats'][number] & { working_at?: string | null; pricing?: string })[];
   const tags = [p.stage ? p.stage[0].toUpperCase() + p.stage.slice(1) : '', p.audience].filter((x) => x && x.length <= 40) as string[];
@@ -124,5 +131,6 @@ export function jobFromTable(card: TableCard, client: JobClient | undefined, now
       skills: skillChipsFor(seatName(s), (s as { human_skills?: string }).human_skills),
     })),
     client: client ?? { country: null, paymentVerified: Boolean(p.funded_at), spentCents: 0, rating: null, projects: 1 },
+    trace: trace ?? null,
   };
 }

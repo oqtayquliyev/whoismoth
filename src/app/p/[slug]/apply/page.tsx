@@ -11,7 +11,9 @@ import { getDb } from '@/lib/db.ts';
 import { timeLeft } from '@/components/ui.tsx';
 import { seatColor } from '@/components/MiniTable.tsx';
 import { IPin, IStar, IVerified } from '@/components/Icons.tsx';
-import { ApplyForm } from '@/components/ApplyForm.tsx';
+import { ApplyForm, type SeatHiqPack } from '@/components/ApplyForm.tsx';
+import { getOrGenerateQuestionsForSeat } from '@/lib/trace/store.ts';
+import { QIS_TIER_LABELS } from '@/lib/trace/scoring.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return { title: p ? `Apply · ${p.name}` : 'Apply' };
 }
 
-/** The application page: the project on top, a big proposal box below, Connects next to the submit button. */
+/** The application page: the project on top, contextual Human Insight Questions below, Connects next to submit. */
 export default async function ApplyPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ seat?: string }> }) {
   const { slug } = await params;
   const { seat: wanted } = await searchParams;
@@ -41,6 +43,35 @@ export default async function ApplyPage({ params, searchParams }: { params: Prom
   const sent = await db.get<{ seat_id: string; status: string }>("SELECT seat_id, status FROM seat_requests WHERE product_id = ? AND user_id = ? AND note <> '' ORDER BY created_at DESC", [p.id, user.id]);
   const closed = p.status !== 'open' || p.deadline_at <= new Date().toISOString();
   const budget = seats.reduce((a, s) => a + s.reward_cents, 0);
+
+  // Preload contextual Human Insight Questions for each open seat
+  const hiqBySeat: Record<string, SeatHiqPack> = {};
+  if (!seated && !sent && !closed && open.length) {
+    const projectBrief = [p.tagline, p.description, p.question].filter(Boolean).join('\n');
+    for (const s of open) {
+      const pack = await getOrGenerateQuestionsForSeat(db, {
+        productId: p.id,
+        seatId: s.id,
+        projectTitle: p.name,
+        projectBrief,
+        roleTitle: seatName(s),
+        deliverable: s.criteria || p.question || p.tagline,
+        budgetCents: Number(s.reward_cents),
+      });
+      hiqBySeat[s.id] = {
+        profession: pack.framework.profession,
+        complexityTier: pack.complexityTier,
+        questions: pack.questions.map((q) => ({
+          id: q.id,
+          questionText: q.question_text,
+          skill: q.skill,
+          qisScore: q.qis_score,
+          qisTierLabel: QIS_TIER_LABELS[q.qis_tier] ?? 'Contextual',
+          contextualRelevance: q.contextual_relevance,
+        })),
+      };
+    }
+  }
 
   return (
     <div className="wrap section ap">
@@ -112,8 +143,14 @@ export default async function ApplyPage({ params, searchParams }: { params: Prom
         <p className="notice">All roles are filled.</p>
       ) : (
         <ApplyForm
-          seats={open.map((s) => ({ id: s.id, name: seatName(s), pay: s.pricing === 'hourly' && s.hourly_rate_cents ? `${money(s.hourly_rate_cents)}/h · cap ${money(s.reward_cents)}` : `${money(s.reward_cents)} fixed` }))}
+          seats={open.map((s) => ({
+            id: s.id,
+            name: seatName(s),
+            pay: s.pricing === 'hourly' && s.hourly_rate_cents ? `${money(s.hourly_rate_cents)}/h · cap ${money(s.reward_cents)}` : `${money(s.reward_cents)} fixed`,
+            defaultBudgetDollars: Math.round(Number(s.reward_cents) / 100),
+          }))}
           initialSeat={open.some((s) => s.id === wanted) ? wanted! : open[0].id}
+          hiqBySeat={hiqBySeat}
           connects={{ left: connects.left, total: connects.total, resets: new Date(connects.resetsAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) }}
           needsApproval={Boolean(p.approve_seats)}
         />

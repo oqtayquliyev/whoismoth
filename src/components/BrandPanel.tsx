@@ -91,7 +91,61 @@ export function BrandPanel({ productId, back, logoUrl, color, approveSeats }: { 
   );
 }
 
-export function RequestRow({ id, who, role, ago, note, link, imageUrl }: { id: string; who: string; role: string; ago: string; note?: string; link?: string; imageUrl?: string | null }) {
+export type RequestRowHiq = {
+  avgAhis: number | null;
+  meta: {
+    intro: string;
+    proposedApproach: string;
+    estimatedBudgetCents: number | null;
+    deliveryDays: number | null;
+    additionalComments: string;
+  } | null;
+  items: Array<{
+    responseId: string;
+    questionText: string;
+    questionQis: number;
+    answerText: string;
+    ahisScore: number | null;
+    status: string;
+    explanation: {
+      summary?: string;
+      preliminary_notice?: string;
+    };
+    followups: Array<{
+      attemptNumber: number;
+      followupQuestion: string;
+      answerText: string;
+    }>;
+  }>;
+};
+
+export type RequestRowTrace = {
+  hciScore: number | null;
+  verifiedProjects: number;
+  profession: string;
+};
+
+export function RequestRow({
+  id,
+  who,
+  role,
+  ago,
+  note,
+  link,
+  imageUrl,
+  hiq,
+  verifiedTrace,
+}: {
+  id: string;
+  who: string;
+  role: string;
+  ago: string;
+  note?: string;
+  link?: string;
+  imageUrl?: string | null;
+  hiq?: RequestRowHiq | null;
+  verifiedTrace?: RequestRowTrace | null;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
@@ -102,21 +156,89 @@ export function RequestRow({ id, who, role, ago, note, link, imageUrl }: { id: s
       else router.refresh();
     });
   return (
-    <li className="rq">
-      <span className="small">
-        <b>{who}</b> proposes for the <b>{role}</b> seat <span className="muted">· {ago}</span>
-        {note ? <span style={{ display: 'block', whiteSpace: 'pre-wrap', marginTop: 4 }}>{note}</span> : null}
+    <li className="rq" style={{ display: 'grid', gap: 8 }}>
+      <div className="small">
+        <div className="row spread" style={{ flexWrap: 'wrap', gap: 6 }}>
+          <span>
+            <b>{who}</b> proposes for <b>{role}</b> <span className="muted">· {ago}</span>
+          </span>
+          <span className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'wrap' }}>
+            {verifiedTrace?.hciScore != null ? (
+              <span className="hiq-tag">
+                Verified TRACE HCI {verifiedTrace.hciScore}/100 · {verifiedTrace.verifiedProjects} project{verifiedTrace.verifiedProjects === 1 ? '' : 's'}
+              </span>
+            ) : null}
+            {hiq?.avgAhis != null ? (
+              <span className="hiq-tag">Preliminary AHIS {hiq.avgAhis}/100</span>
+            ) : null}
+          </span>
+        </div>
+
+        {hiq ? (
+          <div className="hiq-review">
+            {hiq.meta?.intro ? (
+              <div>
+                <span className="tiny muted">Introduction</span>
+                <p className="hiq-review-a">{hiq.meta.intro}</p>
+              </div>
+            ) : null}
+            {hiq.meta?.proposedApproach ? (
+              <div>
+                <span className="tiny muted">Proposed approach</span>
+                <p className="hiq-review-a">{hiq.meta.proposedApproach}</p>
+              </div>
+            ) : null}
+            {(hiq.meta?.estimatedBudgetCents != null || hiq.meta?.deliveryDays != null) ? (
+              <div className="hiq-review-head">
+                {hiq.meta.estimatedBudgetCents != null ? <span>Est. budget: <b>${Math.round(hiq.meta.estimatedBudgetCents / 100)}</b></span> : null}
+                {hiq.meta.deliveryDays != null ? <span>Est. delivery: <b>{hiq.meta.deliveryDays} days</b></span> : null}
+              </div>
+            ) : null}
+            {hiq.items.map((item, idx) => (
+              <div key={item.responseId} className="hiq-review-item">
+                <div className="hiq-review-q">
+                  Q{idx + 1}: {item.questionText}
+                </div>
+                <p className="hiq-review-a">{item.answerText}</p>
+                {item.followups.map((fu) => (
+                  <div key={fu.attemptNumber} className="hiq-followup">
+                    <p className="hiq-followup-q">Follow-up {fu.attemptNumber}: {fu.followupQuestion}</p>
+                    <p className="hiq-review-a">{fu.answerText || 'No follow-up answer provided.'}</p>
+                  </div>
+                ))}
+                <div className="hiq-review-score">
+                  <span>
+                    <b>Preliminary AHIS: {item.ahisScore ?? '—'}/100</b>
+                    {item.explanation?.summary ? ` · ${item.explanation.summary}` : ''}
+                  </span>
+                  <span className="hiq-prelim">
+                    {item.status === 'reviewed' || item.status === 'overridden' ? 'Human reviewed' : 'Preliminary automated assessment'}
+                  </span>
+                </div>
+              </div>
+            ))}
+            {hiq.meta?.additionalComments ? (
+              <div>
+                <span className="tiny muted">Additional comments</span>
+                <p className="hiq-review-a">{hiq.meta.additionalComments}</p>
+              </div>
+            ) : null}
+          </div>
+        ) : note ? (
+          <span style={{ display: 'block', whiteSpace: 'pre-wrap', marginTop: 4 }}>{note}</span>
+        ) : null}
+
         {link ? (
-          <a className="link" href={link} target="_blank" rel="noopener noreferrer nofollow ugc" style={{ display: 'block' }}>
-            🔗 {link}
+          <a className="link" href={link} target="_blank" rel="noopener noreferrer nofollow ugc" style={{ display: 'block', marginTop: 6 }}>
+            Portfolio / work link: {link}
           </a>
         ) : null}
         {imageUrl ? (
-          <a className="link" href={imageUrl} target="_blank" rel="noopener" style={{ display: 'block' }}>
+          <a className="link" href={imageUrl} target="_blank" rel="noopener" style={{ display: 'block', marginTop: 4 }}>
             Open attachment ↗
           </a>
         ) : null}
-      </span>
+      </div>
       <span className="row" style={{ ['--gap' as string]: '6px' }}>
         <button type="button" className="btn btn-sm btn-ember" disabled={pending} onClick={() => decide(true)}>
           Approve
