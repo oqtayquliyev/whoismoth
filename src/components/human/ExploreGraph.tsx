@@ -1,14 +1,16 @@
 'use client';
-// The explorer graph. The focus is the glowing orb on the left; its branches sit in the middle; the chosen
-// branch fans out into items on the right. Every item can be opened in place: it flies into the orb and becomes
-// the new focus with branches of its own, so the whole dataset can be walked without leaving the page.
-// Pages of a branch (1, 2, 3 …) and the trail back are handled here too, with no page reload.
+// The interactive explorer infographic. The focus is the glowing orb on the left; its branches sit in the middle;
+// the chosen branch fans out into items on the right. Every item can be opened in place: it flies into the orb and
+// becomes the new focus with branches of its own, so the whole global job market dataset can be walked without
+// leaving the page. Supports expandable fullscreen mode, live market statistics, and opening a detailed interactive table.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GHit, GItem, GKind, GTone, GView } from '@/lib/human/graph.ts';
+import type { GlobalMarketOverview } from '@/lib/human/projectIntelligence.ts';
 import { HxIcon } from './HxIcon.tsx';
 import { pageHref } from './graphLinks.ts';
 import { SuggestBox } from './SuggestBox.tsx';
 import { ExposureBand, OutlookTrend } from './MarketCharts.tsx';
+import { InfographicTableModal } from './InfographicTableModal.tsx';
 
 type Step = { kind: GKind; id: string; title: string; branch?: string; page?: number };
 type Anim = 'drill' | 'back' | 'branch' | 'page' | 'none';
@@ -46,14 +48,28 @@ function pageList(page: number, pages: number): (number | '…')[] {
   return out;
 }
 
-export function ExploreGraph({ initial, start, sync = false }: { initial: GView | null; start: { kind: GKind; id: string; branch?: string; page?: number }; sync?: boolean }) {
+export function ExploreGraph({
+  initial,
+  start,
+  sync = false,
+  variant = 'default',
+  liveStats,
+}: {
+  initial: GView | null;
+  start: { kind: GKind; id: string; branch?: string; page?: number };
+  sync?: boolean;
+  variant?: 'default' | 'landing';
+  liveStats?: GlobalMarketOverview;
+}) {
   const [view, setView] = useState<GView | null>(initial);
-  const [trail, setTrail] = useState<Step[]>(() => [{ ...start, title: initial?.focus.title ?? '…', branch: initial?.branch, page: initial?.page }]);
+  const [trail, setTrail] = useState<Step[]>(() => [{ ...start, title: initial?.focus.title ?? 'Global Job Market', branch: initial?.branch, page: initial?.page }]);
   const [busy, setBusy] = useState<string | null>(initial ? null : 'start');
   const [error, setError] = useState('');
   const [anim, setAnim] = useState<Anim>('none');
   const [gen, setGen] = useState(0);
   const [from, setFrom] = useState({ x: 0, y: 0 });
+  const [expanded, setExpanded] = useState(false);
+  const [tableOpen, setTableOpen] = useState(false);
   const cache = useRef(new Map<string, GView>());
   const latest = useRef(0);
 
@@ -103,6 +119,20 @@ export function ExploreGraph({ initial, start, sync = false }: { initial: GView 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Escape exits fullscreen expanded mode.
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !tableOpen) setExpanded(false);
+    };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [expanded, tableOpen]);
+
   // Keep the address in step (no navigation, no reload), so the view can be shared or bookmarked.
   useEffect(() => {
     if (!sync || !view) return;
@@ -146,7 +176,7 @@ export function ExploreGraph({ initial, start, sync = false }: { initial: GView 
     setTrail((t) => [...t, { kind: it.kind, id: it.id, title: v.focus.title, branch: v.branch, page: v.page }]);
     show(v, 'drill');
   }
-  /** From the search bar: open any role, capability, industry, family or future job as the new focus. */
+  /** From the search bar or detailed table: open any role, capability, industry, family or future job as the new focus. */
   async function jump(h: GHit) {
     if (busy) return;
     setBusy('jump');
@@ -188,16 +218,17 @@ export function ExploreGraph({ initial, start, sync = false }: { initial: GView 
     void drill(it, i);
   };
 
-  const search = (
-    <SuggestBox size="lg" onPick={jump} placeholder="Search any role, capability, industry or future job" ariaLabel="Search the explorer" per={4} className="gx-search" />
-  );
+  const search =
+    variant === 'landing' ? null : (
+      <SuggestBox size="lg" onPick={jump} placeholder="Search any role, capability, industry or future job" ariaLabel="Search the explorer" per={4} className="gx-search" />
+    );
 
   if (!view) {
     return (
-      <div className="gx-wrap">
+      <div className={`gx-wrap${variant === 'landing' ? ' gx-landing' : ''}`}>
         {search}
         <section className="mr gx gx-empty" aria-busy={Boolean(busy)}>
-          <div className="gx-wait">{error || 'Loading the explorer…'}</div>
+          <div className="gx-wait">{error || 'Loading global job market graph…'}</div>
         </section>
       </div>
     );
@@ -207,186 +238,245 @@ export function ExploreGraph({ initial, start, sync = false }: { initial: GView 
   const [o1, o2, o3] = ORB_STOPS[f.tone];
   const glow = TONE[f.tone];
   const style = { ['--fx' as string]: `${from.x}px`, ['--fy' as string]: `${from.y}px`, ['--glow' as string]: glow } as React.CSSProperties;
+  const displayTitle = variant === 'landing' && f.kind === 'market' && !f.id ? 'Global Job Market' : f.title;
+  const displayEyebrow = variant === 'landing' && f.kind === 'market' && !f.id ? 'Live global market graph · 2026–2030' : f.eyebrow;
+
   return (
-    <div className="gx-wrap">
+    <div className={`gx-wrap${variant === 'landing' ? ' gx-landing' : ''}${expanded ? ' gx-expanded' : ''}`}>
       {search}
-      <section className={`mr gx gx-${anim} gx-t-${f.tone}${busy ? ' gx-busy' : ''}`} aria-label={`${f.title}: explorer`} aria-busy={Boolean(busy)} style={style}>
-        <div className="gx-bar">
-          <nav className="gx-trail" aria-label="Your path">
-            {trail.map((s, i) =>
-              i < trail.length - 1 ? (
-                <span key={`${s.kind}${s.id}${i}`}>
-                  <button type="button" onClick={() => back(i)}>
-                    {s.title}
-                  </button>
-                  <HxIcon name="chevronRight" size={12} />
-                </span>
-              ) : (
-                <span key={`${s.kind}${s.id}${i}`} aria-current="location">
-                  {f.title}
-                </span>
-              ),
-            )}
-          </nav>
-          <a className="gx-open" href={f.href}>
-            Open <HxIcon name="arrowRight" size={13} />
-          </a>
-        </div>
-
-        <header className="gx-head" key={`t${gen}`}>
-          <p className="gx-eyebrow">{f.eyebrow}</p>
-          <h2 className="gx-h">{f.title}</h2>
-          <p className="gx-facts">
-            <span className={`gx-badge ${f.tone}`}>{TONE_WORD[f.tone]}</span>
-            {f.facts.filter((x) => x !== TONE_WORD[f.tone]).map((x) => (
-              <span key={x}>{x}</span>
-            ))}
-          </p>
-        </header>
-
-        <div className="gx-stage">
-          <svg className="mr-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${f.title}, ${f.total} ${f.unit}`}>
-            <defs>
-              <radialGradient id="gx-orb" cx="40%" cy="35%" r="70%">
-                <stop offset="0%" stopColor={o1} />
-                <stop offset="45%" stopColor={o2} />
-                <stop offset="100%" stopColor={o3} />
-              </radialGradient>
-              <radialGradient id="gx-halo" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor={glow} stopOpacity="0.3" />
-                <stop offset="100%" stopColor={glow} stopOpacity="0" />
-              </radialGradient>
-            </defs>
-            <g key={`c${gen}`} className="gx-core">
-              <circle cx={ORB.x} cy={ORB.y} r="150" fill="url(#gx-halo)" className="gx-halo" />
-              <circle cx={ORB.x} cy={ORB.y} r="118" fill="none" stroke="rgba(255,255,255,0.06)" />
-              {nodes.map((n, i) => (
-                <path
-                  key={n.key}
-                  pathLength={1}
-                  className="gx-trunk"
-                  style={{ animationDelay: `${0.12 + i * 0.05}s` }}
-                  d={`M 205 ${ORB.y} C 260 ${ORB.y}, 270 ${ny(i)}, 330 ${ny(i)}`}
-                  fill="none"
-                  stroke={n.key === view.branch ? glow : 'rgba(255,255,255,0.18)'}
-                  strokeOpacity={n.key === view.branch ? 0.9 : 1}
-                  strokeWidth={n.key === view.branch ? 1.8 : 1}
-                />
-              ))}
-              <g className="gx-orbg">
-                <circle cx={ORB.x} cy={ORB.y} r="44" fill="url(#gx-orb)" className="mr-orb gx-orb" />
-                <circle cx={ORB.x} cy={ORB.y} r="52" fill="none" stroke={glow} strokeOpacity="0.5" strokeDasharray="2 5" className="gx-ring" />
-              </g>
-              <text x={ORB.x} y={ORB.y + 86} textAnchor="middle" className="mr-total">
-                {f.total.toLocaleString('en-US')}
-              </text>
-              <text x={ORB.x} y={ORB.y + 106} textAnchor="middle" className="mr-total-k">
-                {f.unit}
-              </text>
-            </g>
-            <g key={`r${gen}`} className="gx-roots">
-              {items.map((it, i) => (
-                <path
-                  key={i}
-                  pathLength={1}
-                  className="gx-root"
-                  style={{ animationDelay: `${0.2 + i * 0.025}s` }}
-                  d={`M 486 ${nodeY} C 560 ${nodeY}, ${ix(i) - 90} ${iy(i)}, ${ix(i) - 6} ${iy(i)}`}
-                  fill="none"
-                  stroke={TONE[it.tone]}
-                  strokeOpacity={0.3 + it.level * 0.14}
-                  strokeWidth={0.7 + it.level * 0.45}
-                />
-              ))}
-              {items.map((it, i) => (
-                <a
-                  key={`i${i}`}
-                  href={pageHref(it.kind, it.id)}
-                  className={`mr-item gx-item${busy === `i${i}` ? ' gx-picked' : ''}`}
-                  style={{ animationDelay: `${0.28 + i * 0.03}s` }}
-                  onClick={(e) => onItem(e, it, i)}
-                  aria-label={`${it.label}, ${it.meta}. Explore`}
-                >
-                  <circle cx={ix(i)} cy={iy(i)} r="3.6" fill={TONE[it.tone]} className="gx-dot" />
-                  <text x={ix(i) + 12} y={iy(i) - 2} className="mr-item-t">
-                    {it.label.length > 34 ? `${it.label.slice(0, 33)}…` : it.label}
-                  </text>
-                  <text x={ix(i) + 12} y={iy(i) + 12} className="mr-item-m">
-                    {it.meta.length > 30 ? `${it.meta.slice(0, 29)}…` : it.meta}
-                  </text>
-                  {[0, 1, 2].map((k) => (
-                    <rect key={k} x={ix(i) + 12 + Math.min(30, it.meta.length) * 6.2 + 8 + k * 9} y={iy(i) + 5} width="7" height="6" rx="1.5" fill={k < it.level ? TONE[it.tone] : 'rgba(255,255,255,0.14)'} />
-                  ))}
-                </a>
-              ))}
-            </g>
-          </svg>
-
-          <div className="mr-nodes" key={`n${gen}`}>
-            {nodes.map((n, i) => (
-              <button
-                key={n.key}
-                type="button"
-                className={`mr-node gx-node${n.key === view.branch ? ' on' : ''}${busy === `b${n.key}` ? ' gx-picked' : ''}`}
-                style={{ top: `${(ny(i) / H) * 100}%`, animationDelay: `${0.1 + i * 0.05}s` }}
-                onClick={() => branch(n.key)}
-                disabled={!n.count}
-                aria-pressed={n.key === view.branch}
-              >
-                <HxIcon name={n.icon} size={14} />
-                <b>{n.count.toLocaleString('en-US')}</b>
-                <span>{n.label}</span>
-              </button>
-            ))}
-          </div>
-
-          {view.pages > 1 ? (
-            <nav className="gx-pager" aria-label="Pages">
-              <button type="button" onClick={() => goPage(view.page - 1)} disabled={view.page <= 1} aria-label="Previous page">
-                <HxIcon name="chevronRight" size={13} className="gx-flip" />
-              </button>
-              {pageList(view.page, view.pages).map((p, i) =>
-                p === '…' ? (
-                  <span key={`e${i}`}>…</span>
+      <div className="gx-shell-inner">
+        <section className={`mr gx gx-${anim} gx-t-${f.tone}${busy ? ' gx-busy' : ''}`} aria-label={`${displayTitle}: interactive market graph`} aria-busy={Boolean(busy)} style={style}>
+          <div className="gx-bar">
+            <nav className="gx-trail" aria-label="Graph navigation trail">
+              {trail.map((s, i) =>
+                i < trail.length - 1 ? (
+                  <span key={`${s.kind}${s.id}${i}`}>
+                    <button type="button" onClick={() => back(i)}>
+                      {variant === 'landing' && i === 0 && s.kind === 'market' && !s.id ? 'Global Job Market' : s.title}
+                    </button>
+                    <HxIcon name="chevronRight" size={12} />
+                  </span>
                 ) : (
-                  <button key={p} type="button" onClick={() => goPage(p)} aria-current={p === view.page ? 'page' : undefined}>
-                    {p}
-                  </button>
+                  <span key={`${s.kind}${s.id}${i}`} aria-current="location">
+                    {displayTitle}
+                  </span>
                 ),
               )}
-              <button type="button" onClick={() => goPage(view.page + 1)} disabled={view.page >= view.pages} aria-label="Next page">
-                <HxIcon name="chevronRight" size={13} />
-              </button>
             </nav>
-          ) : null}
-        </div>
-
-        {error ? (
-          <p className="gx-err" role="alert">
-            {error}
-          </p>
-        ) : null}
-
-        {/* phones: the same data as a list */}
-        <ul className="mr-list" key={`l${gen}`}>
-          {items.map((it, i) => (
-            <li key={i}>
-              <a href={pageHref(it.kind, it.id)} onClick={(e) => onItem(e, it, i)}>
-                <b>{it.label}</b>
-                <span>{it.meta}</span>
-                <i className={it.tone} />
+            <div className="gx-actions">
+              <button type="button" className="gx-act-btn" onClick={() => setTableOpen(true)}>
+                <HxIcon name="layers" size={13} /> Open table
+              </button>
+              <button
+                type="button"
+                className="gx-act-btn"
+                onClick={() => setExpanded((v) => !v)}
+                aria-pressed={expanded}
+                aria-label={expanded ? 'Collapse full-screen graph' : 'Expand graph to full screen'}
+              >
+                {expanded ? 'Collapse' : 'Expand'}
+              </button>
+              <a className="gx-open" href={f.href}>
+                Details <HxIcon name="arrowRight" size={13} />
               </a>
-            </li>
-          ))}
-        </ul>
-      </section>
+            </div>
+          </div>
 
-      {view.stats && view.stats.total ? (
-        <div className="mk-charts gx-charts" key={`s${f.kind}${f.id}`}>
-          <ExposureBand total={view.stats.total} growing={view.stats.growing} exposure={view.stats.exposure} of={view.stats.expoOf} />
-          <OutlookTrend trend={view.stats.trend} of={view.stats.trendOf} />
-        </div>
-      ) : null}
+          {liveStats ? (
+            <dl className="gx-live-strip" aria-label="Live global job market statistics">
+              <div>
+                <dd>{liveStats.totalRoles.toLocaleString('en-US')}</dd>
+                <dt>Professions</dt>
+              </div>
+              <div>
+                <dd>{liveStats.industriesCount}</dd>
+                <dt>Industries</dt>
+              </div>
+              <div>
+                <dd>{liveStats.capabilitiesCount.toLocaleString('en-US')}</dd>
+                <dt>Human capabilities</dt>
+              </div>
+              <div>
+                <dd className="up">{liveStats.growingPct}%</dd>
+                <dt>Growing to 2030</dt>
+              </div>
+              <div>
+                <dd>{liveStats.futureRolesCount}</dd>
+                <dt>Future roles</dt>
+              </div>
+              <div>
+                <dd>{liveStats.openSeatsCount.toLocaleString('en-US')}</dd>
+                <dt>Open roles now</dt>
+              </div>
+            </dl>
+          ) : null}
+
+          <header className="gx-head" key={`t${gen}`}>
+            <p className="gx-eyebrow">{displayEyebrow}</p>
+            <h2 className="gx-h">{displayTitle}</h2>
+            <p className="gx-facts">
+              <span className={`gx-badge ${f.tone}`}>{TONE_WORD[f.tone]}</span>
+              {f.facts.filter((x) => x !== TONE_WORD[f.tone]).map((x) => (
+                <span key={x}>{x}</span>
+              ))}
+            </p>
+          </header>
+
+          <div className="gx-stage">
+            <svg className="mr-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${displayTitle}, ${f.total} ${f.unit}`}>
+              <defs>
+                <radialGradient id="gx-orb" cx="40%" cy="35%" r="70%">
+                  <stop offset="0%" stopColor={o1} />
+                  <stop offset="45%" stopColor={o2} />
+                  <stop offset="100%" stopColor={o3} />
+                </radialGradient>
+                <radialGradient id="gx-halo" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor={glow} stopOpacity="0.3" />
+                  <stop offset="100%" stopColor={glow} stopOpacity="0" />
+                </radialGradient>
+              </defs>
+              <g key={`c${gen}`} className="gx-core">
+                <circle cx={ORB.x} cy={ORB.y} r="150" fill="url(#gx-halo)" className="gx-halo" />
+                <circle cx={ORB.x} cy={ORB.y} r="118" fill="none" stroke="rgba(255,255,255,0.06)" />
+                {nodes.map((n, i) => (
+                  <path
+                    key={n.key}
+                    pathLength={1}
+                    className="gx-trunk"
+                    style={{ animationDelay: `${0.12 + i * 0.05}s` }}
+                    d={`M 205 ${ORB.y} C 260 ${ORB.y}, 270 ${ny(i)}, 330 ${ny(i)}`}
+                    fill="none"
+                    stroke={n.key === view.branch ? glow : 'rgba(255,255,255,0.18)'}
+                    strokeOpacity={n.key === view.branch ? 0.9 : 1}
+                    strokeWidth={n.key === view.branch ? 1.8 : 1}
+                  />
+                ))}
+                <g className="gx-orbg">
+                  <circle cx={ORB.x} cy={ORB.y} r="44" fill="url(#gx-orb)" className="mr-orb gx-orb" />
+                  <circle cx={ORB.x} cy={ORB.y} r="52" fill="none" stroke={glow} strokeOpacity="0.5" strokeDasharray="2 5" className="gx-ring" />
+                </g>
+                <text x={ORB.x} y={ORB.y + 86} textAnchor="middle" className="mr-total">
+                  {f.total.toLocaleString('en-US')}
+                </text>
+                <text x={ORB.x} y={ORB.y + 106} textAnchor="middle" className="mr-total-k">
+                  {f.unit}
+                </text>
+              </g>
+              <g key={`r${gen}`} className="gx-roots">
+                {items.map((it, i) => (
+                  <path
+                    key={i}
+                    pathLength={1}
+                    className="gx-root"
+                    style={{ animationDelay: `${0.2 + i * 0.025}s` }}
+                    d={`M 486 ${nodeY} C 560 ${nodeY}, ${ix(i) - 90} ${iy(i)}, ${ix(i) - 6} ${iy(i)}`}
+                    fill="none"
+                    stroke={TONE[it.tone]}
+                    strokeOpacity={0.3 + it.level * 0.14}
+                    strokeWidth={0.7 + it.level * 0.45}
+                  />
+                ))}
+                {items.map((it, i) => (
+                  <a
+                    key={`i${i}`}
+                    href={pageHref(it.kind, it.id)}
+                    className={`mr-item gx-item${busy === `i${i}` ? ' gx-picked' : ''}`}
+                    style={{ animationDelay: `${0.28 + i * 0.03}s` }}
+                    onClick={(e) => onItem(e, it, i)}
+                    aria-label={`${it.label}, ${it.meta}. Explore`}
+                  >
+                    <circle cx={ix(i)} cy={iy(i)} r="3.6" fill={TONE[it.tone]} className="gx-dot" />
+                    <text x={ix(i) + 12} y={iy(i) - 2} className="mr-item-t">
+                      {it.label.length > 34 ? `${it.label.slice(0, 33)}…` : it.label}
+                    </text>
+                    <text x={ix(i) + 12} y={iy(i) + 12} className="mr-item-m">
+                      {it.meta.length > 30 ? `${it.meta.slice(0, 29)}…` : it.meta}
+                    </text>
+                    {[0, 1, 2].map((k) => (
+                      <rect key={k} x={ix(i) + 12 + Math.min(30, it.meta.length) * 6.2 + 8 + k * 9} y={iy(i) + 5} width="7" height="6" rx="1.5" fill={k < it.level ? TONE[it.tone] : 'rgba(255,255,255,0.14)'} />
+                    ))}
+                  </a>
+                ))}
+              </g>
+            </svg>
+
+            <div className="mr-nodes" key={`n${gen}`}>
+              {nodes.map((n, i) => (
+                <button
+                  key={n.key}
+                  type="button"
+                  className={`mr-node gx-node${n.key === view.branch ? ' on' : ''}${busy === `b${n.key}` ? ' gx-picked' : ''}`}
+                  style={{ top: `${(ny(i) / H) * 100}%`, animationDelay: `${0.1 + i * 0.05}s` }}
+                  onClick={() => branch(n.key)}
+                  disabled={!n.count}
+                  aria-pressed={n.key === view.branch}
+                >
+                  <HxIcon name={n.icon} size={14} />
+                  <b>{n.count.toLocaleString('en-US')}</b>
+                  <span>{n.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {view.pages > 1 ? (
+              <nav className="gx-pager" aria-label="Pages">
+                <button type="button" onClick={() => goPage(view.page - 1)} disabled={view.page <= 1} aria-label="Previous page">
+                  <HxIcon name="chevronRight" size={13} className="gx-flip" />
+                </button>
+                {pageList(view.page, view.pages).map((p, i) =>
+                  p === '…' ? (
+                    <span key={`e${i}`}>…</span>
+                  ) : (
+                    <button key={p} type="button" onClick={() => goPage(p)} aria-current={p === view.page ? 'page' : undefined}>
+                      {p}
+                    </button>
+                  ),
+                )}
+                <button type="button" onClick={() => goPage(view.page + 1)} disabled={view.page >= view.pages} aria-label="Next page">
+                  <HxIcon name="chevronRight" size={13} />
+                </button>
+              </nav>
+            ) : null}
+          </div>
+
+          {error ? (
+            <p className="gx-err" role="alert">
+              {error}
+            </p>
+          ) : null}
+
+          {/* phones: the same data as a list */}
+          <ul className="mr-list" key={`l${gen}`}>
+            {items.map((it, i) => (
+              <li key={i}>
+                <a href={pageHref(it.kind, it.id)} onClick={(e) => onItem(e, it, i)}>
+                  <b>{it.label}</b>
+                  <span>{it.meta}</span>
+                  <i className={it.tone} />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {view.stats && view.stats.total ? (
+          <div className="mk-charts gx-charts" key={`s${f.kind}${f.id}`}>
+            <ExposureBand total={view.stats.total} growing={view.stats.growing} exposure={view.stats.exposure} of={view.stats.expoOf} />
+            <OutlookTrend trend={view.stats.trend} of={view.stats.trendOf} />
+          </div>
+        ) : null}
+      </div>
+
+      <InfographicTableModal
+        open={tableOpen}
+        focusKind={f.kind}
+        focusId={f.id}
+        focusTitle={displayTitle}
+        onClose={() => setTableOpen(false)}
+        onSelectRole={(rid, title) => {
+          void jump({ kind: 'role', id: String(rid), label: title, meta: 'Role' });
+        }}
+      />
     </div>
   );
 }

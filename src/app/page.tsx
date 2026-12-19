@@ -1,8 +1,5 @@
 import Link from 'next/link';
 import { currentUser } from '@/lib/session.ts';
-import { HeroStory } from '@/components/HeroStory.tsx';
-import { HERO_SCENARIOS } from '@/lib/people.ts';
-import { hasPhoto } from '@/lib/photos.ts';
 import { listTables } from '@/lib/tables.ts';
 import { getDb } from '@/lib/db.ts';
 import { verifiedTraceForProducts } from '@/lib/trace/store.ts';
@@ -15,20 +12,29 @@ import { liveFees } from '@/lib/content/fees.ts';
 import { ldScript } from '@/lib/content/jsonld.ts';
 import { faqJsonLd } from '@/lib/seo.ts';
 import { Faq } from '@/components/SeoBits.tsx';
+import { ExploreGraph } from '@/components/human/ExploreGraph.tsx';
+import { cachedGraph } from '@/lib/human/cache.ts';
+import { budget } from '@/lib/human/store.ts';
+import { getGlobalMarketOverview } from '@/lib/human/projectIntelligence.ts';
 
 export const metadata: Metadata = {
-  title: { absolute: 'WhoIsMoth · Hire a whole team for your project, paid on approval' },
+  title: { absolute: 'WhoIsMoth · Global Job Market Intelligence & Multi-Role Project Teams' },
   description:
-    'Put every role your project needs on one table. Evaluate real human judgment, pay once, and release money role by role on approval.',
+    'Explore the global job market in real time, see where your profession is heading to 2030, or map the exact roles and human capabilities your project needs.',
   alternates: { canonical: '/' },
 };
 
 export const dynamic = 'force-dynamic';
 
 export default async function Home() {
-  const user = await currentUser();
-  // Three projects: real ones first, topped up with clearly marked examples until there are enough.
-  const real = await listTables({ sort: 'top', limit: 3 });
+  const [user, real, fees, graph, liveStats] = await Promise.all([
+    currentUser(),
+    listTables({ sort: 'top', limit: 3 }),
+    liveFees(),
+    budget('home global graph', cachedGraph('market', '', '', 1), 4000),
+    budget('home market overview', getGlobalMarketOverview(), 4000),
+  ]);
+
   const [facts, traceMap] = await Promise.all([
     clientFacts(real.map((t) => t.product.owner_id)),
     real.length ? verifiedTraceForProducts(await getDb(), real.map((t) => t.product.id)) : Promise.resolve(new Map()),
@@ -37,11 +43,10 @@ export default async function Home() {
     ...real.map((t) => jobFromTable(t, facts.get(t.product.owner_id), Date.now(), traceMap.get(t.product.id))),
     ...DEMO_PROJECTS,
   ].slice(0, 3);
-  const clientHref = user ? '/submit' : '/signup?as=client&next=%2Fsubmit';
   const proHref = user ? '/tables?start=1&as=pro' : '/signup?as=pro';
-  const fees = await liveFees();
+
   const faq: [string, string][] = [
-    ['What is WhoIsMoth?', 'One project table for your entire team. Set a brief and budget per role, pay once, and release funds as each part is approved.'],
+    ['What is WhoIsMoth?', 'One project table for your entire team, powered by global profession intelligence. Map the roles your project needs, pay once, and release funds as each part is approved.'],
     ['How is it different from Upwork or Fiverr?', `Built for multi-role projects, not scattered gigs. Flat ${fees.clientPct}% client fee, pros keep ${100 - fees.proPct}%, and zero paid proposals or subscriptions.`],
     ['How do you verify real human expertise?', 'Every proposal uses project-specific Human Insight Questions and completed work is documented through TRACE—measuring reasoning, craft, and ownership.'],
     ['What if a role goes unfilled?', 'Unfilled roles are refunded automatically. Filled roles stay held until you approve the delivery.'],
@@ -49,52 +54,42 @@ export default async function Home() {
 
   return (
     <>
-      <section className="lp-hero">
+      <section className="lp-market-hero" aria-label="Global Job Market interactive infographic">
         <script type="application/ld+json" dangerouslySetInnerHTML={ldScript(faqJsonLd(faq))} />
-        <div className="wrap lp-hero-in">
-          <div className="lp-text">
-            <h1 className="lp-title">
-              Hire the <em>team</em>.<br />
-              <span className="lp-title-muted">Verify the craft.</span>
-            </h1>
-            <p className="lp-lead">
-              Every role on one table. Real human judgment in every proposal. Pay once, release on approval.
-            </p>
-            <div className="lp-paths">
-              <Link href={clientHref} className="lp-path lp-path-main">
-                <IBriefcase size={19} />
-                <span>
-                  <b>Publish a project</b>
-                  <i>free · every role in one place</i>
-                </span>
-                <IArrowUpRight size={17} />
-              </Link>
-              <Link href={proHref} className="lp-path">
-                <ISearch size={19} />
-                <span>
-                  <b>Find a project</b>
-                  <i>apply free · keep {100 - fees.proPct}%</i>
-                </span>
-                <IArrowUpRight size={17} />
-              </Link>
-            </div>
-            <ul className="lp-points">
-              <li>
-                <b>One table</b>
-                <span>Designers, engineers, writers, and strategists aligned on one brief.</span>
-              </li>
-              <li>
-                <b>Human proof</b>
-                <span>Project-specific questions replace generic cover letters.</span>
-              </li>
-              <li>
-                <b>Paid on approval</b>
-                <span>Held safely and released role by role. Unfilled seats refund.</span>
-              </li>
-            </ul>
-          </div>
-          <div className="lp-art">
-            <HeroStory scenarios={HERO_SCENARIOS.map((s) => ({ ...s, photos: s.seats.map((x) => hasPhoto(x.name)) }))} />
+        <div className="wrap lp-market-in">
+          <ExploreGraph
+            initial={graph ?? null}
+            start={{ kind: 'market', id: '' }}
+            variant="landing"
+            liveStats={liveStats ?? undefined}
+          />
+
+          <div className="lp-entry-grid" aria-label="Choose your workspace">
+            <Link href="/human-jobs/roles" className="lp-entry-btn lp-entry-employee">
+              <span className="lp-entry-ico">
+                <ISearch size={22} />
+              </span>
+              <span className="lp-entry-copy">
+                <b>Where is your profession heading?</b>
+                <i>Explore 2030 outlook, AI exposure, human capabilities, alternative careers & open projects</i>
+              </span>
+              <span className="lp-entry-go" aria-hidden="true">
+                <IArrowUpRight size={20} />
+              </span>
+            </Link>
+
+            <Link href="/project-planner" className="lp-entry-btn lp-entry-employer">
+              <span className="lp-entry-ico">
+                <IBriefcase size={22} />
+              </span>
+              <span className="lp-entry-copy">
+                <b>What kind of project do you need done?</b>
+                <i>Generate a visual team blueprint, required roles, human capabilities & interactive project table</i>
+              </span>
+              <span className="lp-entry-go" aria-hidden="true">
+                <IArrowUpRight size={20} />
+              </span>
+            </Link>
           </div>
         </div>
       </section>
@@ -132,8 +127,8 @@ export default async function Home() {
             <Link href="/tables" className="btn btn-ink btn-lg">
               Find a project
             </Link>
-            <Link href="/submit" className="btn btn-lg">
-              Publish a project
+            <Link href="/project-planner" className="btn btn-lg">
+              Plan a project
             </Link>
           </div>
         </div>

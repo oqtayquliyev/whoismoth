@@ -46,6 +46,7 @@ export async function Header() {
         {
           label: 'Hire talent',
           items: [
+            { href: '/project-planner', label: 'Project planner', icon: <ITable />, hint: 'Map required roles, human skills & team table' },
             { href: '/signup?as=client', label: 'Post a project', icon: <IPlus />, hint: 'Add roles and a budget for each' },
             { href: '/pros', label: 'Find talent', icon: <IUsers /> },
             { href: '/hire', label: 'Hire by role', icon: <IGrid />, hint: 'Ready briefs for 20+ roles, new AI roles included' },
@@ -76,6 +77,7 @@ export async function Header() {
           {
             label: 'Hire',
             items: [
+              { href: '/project-planner', label: 'Project planner', icon: <ITable />, hint: 'Interactive role graph & project table' },
               { href: '/submit', label: 'Post a project', icon: <IPlus />, hint: 'Templates or your own team' },
               { href: '/dashboard?tab=tables', label: 'My projects', icon: <IBriefcase /> },
               { href: '/pros', label: 'Find talent', icon: <IUsers /> },

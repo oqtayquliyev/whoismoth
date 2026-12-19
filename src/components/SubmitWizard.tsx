@@ -78,7 +78,14 @@ export interface WizardInitial {
   draft: Partial<Draft>;
   roles: RoleKey[];
   cents: number[];
-  specials?: { label: string; role: RoleKey }[];
+  specials?: {
+    label: string;
+    role: RoleKey;
+    cents?: number;
+    requirements?: string;
+    responsibilities?: string;
+    skills?: { id: string; name: string }[];
+  }[];
   workOrder: 'parallel' | 'sequential';
   budgetCents?: number;
 }
@@ -121,7 +128,16 @@ export function SubmitWizard({ minCents, feeTiers, minHourlyCents, rules, countr
     const out: TeamRole[] = [];
     if (initial) {
       initial.roles.forEach((k, i) => out.push(makeRole(ROLES[k].name, initial.cents[i] ?? 0)));
-      (initial.specials ?? []).forEach((s) => out.push({ ...makeRole(s.label), role: s.role }));
+      (initial.specials ?? []).forEach((s) => {
+        const base = makeRole(s.label, s.cents ?? 0, s.responsibilities ?? '');
+        out.push({
+          ...base,
+          role: s.role,
+          requirements: s.requirements ?? '',
+          skills: s.skills?.length ? s.skills.map((sk) => ({ ...sk, auto: true })) : [],
+          loaded: Boolean(s.skills?.length),
+        });
+      });
     }
     if (preRole) out.push(makeRole(preRole));
     return out;

@@ -5,9 +5,10 @@ import { ActiveFilters, CompareBox, CompareProvider, Pager } from '@/components/
 import { ExploreGraph } from '@/components/human/ExploreGraph.tsx';
 import { LoadGate, Ready } from '@/components/human/LoadGate.tsx';
 import { SuggestBox } from '@/components/human/SuggestBox.tsx';
-import type { GKind } from '@/lib/human/graph.ts';
+import { parseFocus, type GKind } from '@/lib/human/graph.ts';
 import { budget, roleGrowth, type RoleFilters } from '@/lib/human/store.ts';
 import { cachedFacets, cachedGraph, cachedIndustries, cachedRoles } from '@/lib/human/cache.ts';
+import { getGlobalMarketOverview } from '@/lib/human/projectIntelligence.ts';
 import { parseRoleFilters } from '@/lib/human/params.ts';
 import { CLASS_LABEL, OUTLOOK_LABEL, TIMELINE_LABEL, type Outlook } from '@/lib/human/mapping.ts';
 import { FAMILIES, IMPORTANCE } from '@/lib/human/families.ts';
@@ -88,12 +89,15 @@ async function Head({ f, fKey }: { f: RoleFilters; fKey: string }) {
   );
 }
 
-async function Graph({ start }: { start: { kind: GKind; id: string } }) {
-  const graph = await budget('role market graph', cachedGraph(start.kind, start.id, '', 1), 8000);
+async function Graph({ start }: { start: { kind: GKind; id: string; branch?: string; page?: number } }) {
+  const [graph, liveStats] = await Promise.all([
+    budget('role market graph', cachedGraph(start.kind, start.id, start.branch ?? '', start.page ?? 1), 8000),
+    budget('role market stats', getGlobalMarketOverview(), 4000),
+  ]);
   // Slow or empty: the explorer loads itself in the browser instead.
   return (
     <>
-      <ExploreGraph key={`${start.kind}.${start.id}`} initial={graph ?? null} start={start} />
+      <ExploreGraph key={`${start.kind}.${start.id}`} initial={graph ?? null} start={start} sync liveStats={liveStats ?? undefined} />
       <Ready id="graph" />
     </>
   );
@@ -168,11 +172,12 @@ export default async function RolesPage({ searchParams }: { searchParams: Promis
   const fKey = JSON.stringify({ ...f, size: 20 });
   // The explorer starts from what the filters point at: one industry, capability or family on its own becomes the
   // focus; anything else is "this selection" of the market. From there it can be walked in place.
-  const keys = Object.entries(sp).filter(([k, v]) => v && !['page', 'sort'].includes(k));
+  const keys = Object.entries(sp).filter(([k, v]) => v && !['page', 'sort', 'x', 'b', 'p'].includes(k));
   const only = keys.length === 1 ? keys[0] : null;
   const single = only && !String(only[1]).includes(',') ? only : null;
-  const start: { kind: GKind; id: string } =
-    single?.[0] === 'ind'
+  const start: { kind: GKind; id: string; branch?: string; page?: number } = sp.x
+    ? { ...parseFocus(sp.x), branch: (sp.b ?? '').slice(0, 20) || undefined, page: Math.max(1, Number(sp.p) || 1) }
+    : single?.[0] === 'ind'
       ? { kind: 'industry', id: String(single[1]) }
       : single?.[0] === 'c'
         ? { kind: 'capability', id: String(single[1]) }

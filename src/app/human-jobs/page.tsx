@@ -21,6 +21,7 @@ import { parseFocus } from '@/lib/human/graph.ts';
 import { cachedGraph } from '@/lib/human/cache.ts';
 import { CLASS_LABEL, OUTLOOK_LABEL } from '@/lib/human/mapping.ts';
 import { IMPORTANCE, type Importance } from '@/lib/human/families.ts';
+import { OpenRoleTableButton } from '@/components/human/OpenRoleTableButton.tsx';
 
 // Role and industry views live on query URLs (?role=, ?industry=), so each gets its own title, description and
 // canonical: without this every role page shared the overview's metadata and competed with it in search.
@@ -494,9 +495,10 @@ async function RoleDetail({ r, live }: { r: Role; live: Live }) {
             </p>
           </div>
           <div className="rd-cta">
-            <Link className="btn btn-ink" href={`/submit?role=${encodeURIComponent(r.title)}`}>
-              Start a project with this role
+            <Link className="btn btn-ink" href={`/project-planner?role=${encodeURIComponent(r.title)}`}>
+              Plan a project with this role
             </Link>
+            <OpenRoleTableButton roleId={r.id} title={r.title} />
             <Link className="btn" href={`/pros?q=${encodeURIComponent(r.title)}`}>
               <IUsers size={16} /> Find professionals
             </Link>
