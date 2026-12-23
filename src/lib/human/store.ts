@@ -197,15 +197,46 @@ async function loadIndex(): Promise<HxIndex> {
   await ensureHuman();
   const db = await getDb();
   const fams = await db.all<Omit<FamilyRow, 'count'>>('SELECT id, code, name, icon, color, summary, why, ai_assist, human_remains FROM hx_families ORDER BY position, name');
-  const caps = await db.all<Omit<CapRow, 'roles' | 'essential'>>(
-    'SELECT id, num, name, family_id, basis, definition, why_value, ai_assist, human_remains, industries, indicators, related_caps, ai_exposure, assessment_methods, development_methods, importance_tier, status, origin FROM hx_capabilities ORDER BY num, name',
-  );
+  let caps: Omit<CapRow, 'roles' | 'essential'>[];
+  try {
+    caps = await db.all<Omit<CapRow, 'roles' | 'essential'>>(
+      'SELECT id, num, name, family_id, basis, definition, why_value, ai_assist, human_remains, industries, indicators, related_caps, ai_exposure, assessment_methods, development_methods, importance_tier, status, origin FROM hx_capabilities ORDER BY num, name',
+    );
+  } catch {
+    // Graceful fallback if the database schema is momentarily on 025_human_advantage.sql without 028 columns.
+    const legacy = await db.all<Omit<CapRow, 'roles' | 'essential' | 'indicators' | 'related_caps' | 'ai_exposure' | 'assessment_methods' | 'development_methods' | 'importance_tier'>>(
+      'SELECT id, num, name, family_id, basis, definition, why_value, ai_assist, human_remains, industries, status, origin FROM hx_capabilities ORDER BY num, name',
+    );
+    caps = legacy.map((c) => ({
+      ...c,
+      indicators: '',
+      related_caps: '',
+      ai_exposure: 'Low',
+      assessment_methods: '',
+      development_methods: '',
+      importance_tier: 'essential',
+    }));
+  }
   const counts = await db.all<{ capability_id: string; n: number; e: number }>(
     `SELECT rc.capability_id, COUNT(*) AS n, SUM(CASE WHEN rc.importance = 'essential' THEN 1 ELSE 0 END) AS e
      FROM hx_role_caps rc JOIN hx_roles r ON r.id = rc.role_id WHERE r.status = 'published' GROUP BY rc.capability_id`,
   );
   const cm = new Map(counts.map((c) => [c.capability_id, c]));
-  const list = caps.map((c) => ({ ...c, num: Number(c.num), roles: Number(cm.get(c.id)?.n ?? 0), essential: Number(cm.get(c.id)?.e ?? 0) }));
+  const list = caps.map((c) => {
+    const seed = CAP_SEED_BY_ID.get(c.id);
+    return {
+      ...c,
+      indicators: c.indicators || (seed ? seed.indicators.join('\n') : ''),
+      related_caps: c.related_caps || (seed ? seed.relatedCaps.join('\n') : ''),
+      ai_exposure: c.ai_exposure || seed?.aiExposure || 'Low',
+      assessment_methods: c.assessment_methods || (seed ? seed.assessmentMethods.join('\n') : ''),
+      development_methods: c.development_methods || (seed ? seed.developmentMethods.join('\n') : ''),
+      importance_tier: c.importance_tier || seed?.importanceTier || 'essential',
+      num: Number(c.num),
+      roles: Number(cm.get(c.id)?.n ?? 0),
+      essential: Number(cm.get(c.id)?.e ?? 0),
+    };
+  });
   const published = list.filter((c) => c.status === 'published');
   return {
     families: fams.map((f) => ({ ...f, count: published.filter((c) => c.family_id === f.id).length })),

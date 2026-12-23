@@ -36,6 +36,10 @@ export async function GET() {
       { status: 503 },
     );
   }
+  const { ensurePostgresSchema } = await import('@/lib/pgAutoMigrate.ts');
+  if (db.kind === 'postgres') {
+    await ensurePostgresSchema(db);
+  }
   const current = await currentSchema(db);
   // SQLite (local) always runs every migration; only Postgres can lag behind the code.
   const check = db.kind === 'sqlite' ? ({ ok: true, version: current ?? EXPECTED_SCHEMA } as const) : compareSchema(current);

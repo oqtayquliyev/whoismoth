@@ -775,50 +775,54 @@ async function seedAssessments(db: Db): Promise<void> {
 }
 
 export async function listAssessments(): Promise<AssessmentDef[]> {
-  await ensureAssessments();
-  const db = await getDb();
-  const rows = await db.all<{
-    id: string;
-    slug: string;
-    title: string;
-    family_id: string;
-    instrument_type: string;
-    methodology: string;
-    duration_min: number;
-    summary: string;
-    measures_text: string;
-    how_it_works: string;
-    capability_ids: string;
-    scenarios_json: string;
-  }>("SELECT * FROM hx_assessments WHERE published = 1 ORDER BY CASE WHEN instrument_type = 'validated' THEN 0 ELSE 1 END, title");
+  try {
+    await ensureAssessments();
+    const db = await getDb();
+    const rows = await db.all<{
+      id: string;
+      slug: string;
+      title: string;
+      family_id: string;
+      instrument_type: string;
+      methodology: string;
+      duration_min: number;
+      summary: string;
+      measures_text: string;
+      how_it_works: string;
+      capability_ids: string;
+      scenarios_json: string;
+    }>("SELECT * FROM hx_assessments WHERE published = 1 ORDER BY CASE WHEN instrument_type = 'validated' THEN 0 ELSE 1 END, title");
 
-  if (!rows.length) return ASSESSMENT_SEED;
-  return rows.map((r) => {
-    let parsed: { dimensions?: AssessmentDimension[]; scenarios?: AssessmentScenario[]; relatedRoles?: string[] } = {};
-    try {
-      parsed = JSON.parse(r.scenarios_json);
-    } catch {
-      parsed = {};
-    }
-    const capIds = (r.capability_ids ?? '').split('\n').map((x) => x.trim()).filter(Boolean);
-    const seedFallback = ASSESSMENT_SEED.find((x) => x.slug === r.slug);
-    return {
-      id: r.id,
-      slug: r.slug,
-      title: r.title,
-      summary: r.summary,
-      whatItMeasures: r.measures_text,
-      howItWorks: r.how_it_works,
-      methodology: r.methodology,
-      validationStatus: r.instrument_type === 'experimental' ? 'experimental' : 'validated',
-      durationMinutes: Number(r.duration_min) || 5,
-      familyId: r.family_id,
-      capabilityIds: capIds,
-      relatedRoles: parsed.relatedRoles ?? seedFallback?.relatedRoles ?? [],
-      dimensions: parsed.dimensions ?? seedFallback?.dimensions ?? [],
-      scenarios: parsed.scenarios ?? seedFallback?.scenarios ?? [],
-    };
-  });
+    if (!rows.length) return ASSESSMENT_SEED;
+    return rows.map((r) => {
+      let parsed: { dimensions?: AssessmentDimension[]; scenarios?: AssessmentScenario[]; relatedRoles?: string[] } = {};
+      try {
+        parsed = JSON.parse(r.scenarios_json);
+      } catch {
+        parsed = {};
+      }
+      const capIds = (r.capability_ids ?? '').split('\n').map((x) => x.trim()).filter(Boolean);
+      const seedFallback = ASSESSMENT_SEED.find((x) => x.slug === r.slug);
+      return {
+        id: r.id,
+        slug: r.slug,
+        title: r.title,
+        summary: r.summary,
+        whatItMeasures: r.measures_text,
+        howItWorks: r.how_it_works,
+        methodology: r.methodology,
+        validationStatus: r.instrument_type === 'experimental' ? 'experimental' : 'validated',
+        durationMinutes: Number(r.duration_min) || 5,
+        familyId: r.family_id,
+        capabilityIds: capIds,
+        relatedRoles: parsed.relatedRoles ?? seedFallback?.relatedRoles ?? [],
+        dimensions: parsed.dimensions ?? seedFallback?.dimensions ?? [],
+        scenarios: parsed.scenarios ?? seedFallback?.scenarios ?? [],
+      };
+    });
+  } catch {
+    return ASSESSMENT_SEED;
+  }
 }
 
 export async function getAssessmentBySlug(slug: string): Promise<AssessmentDef | null> {
@@ -898,44 +902,50 @@ export async function recordAssessmentAttempt(input: {
   const assessment = await getAssessmentBySlug(input.assessmentSlug);
   if (!assessment) return null;
 
-  const db = await getDb();
-  const cleanSession = input.sessionKey.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'anon';
-  const prev = input.userId
-    ? await db.get<{ score: number }>(
-        'SELECT score FROM hx_assessment_attempts WHERE assessment_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 1',
-        [assessment.id, input.userId],
-      )
-    : await db.get<{ score: number }>(
-        'SELECT score FROM hx_assessment_attempts WHERE assessment_id = ? AND session_key = ? ORDER BY created_at DESC LIMIT 1',
-        [assessment.id, cleanSession],
-      );
-
   const scored = scoreAssessment(assessment, input.answers);
   const id = `att_${randomId(12)}`;
   const now = nowIso();
   const durationSeconds = Math.max(5, Math.min(7200, Math.round(input.durationSeconds ?? 90)));
+  const cleanSession = input.sessionKey.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'anon';
 
-  await db.run(
-    `INSERT INTO hx_assessment_attempts (
-      id, user_id, session_key, assessment_id, score, level_label,
-      answers_json, dimensions_json, recommendations_json, duration_sec, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      id,
-      input.userId,
-      cleanSession,
-      assessment.id,
-      scored.score,
-      scored.level,
-      JSON.stringify(input.answers),
-      JSON.stringify(scored.dimensionScores),
-      JSON.stringify(scored.recommendations),
-      durationSeconds,
-      now,
-    ],
-  );
+  let previousScore: number | null = null;
+  try {
+    await ensureAssessments();
+    const db = await getDb();
+    const prev = input.userId
+      ? await db.get<{ score: number }>(
+          'SELECT score FROM hx_assessment_attempts WHERE assessment_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 1',
+          [assessment.id, input.userId],
+        )
+      : await db.get<{ score: number }>(
+          'SELECT score FROM hx_assessment_attempts WHERE assessment_id = ? AND session_key = ? ORDER BY created_at DESC LIMIT 1',
+          [assessment.id, cleanSession],
+        );
+    previousScore = prev ? Number(prev.score) : null;
 
-  const previousScore = prev ? Number(prev.score) : null;
+    await db.run(
+      `INSERT INTO hx_assessment_attempts (
+        id, user_id, session_key, assessment_id, score, level_label,
+        answers_json, dimensions_json, recommendations_json, duration_sec, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        input.userId,
+        cleanSession,
+        assessment.id,
+        scored.score,
+        scored.level,
+        JSON.stringify(input.answers),
+        JSON.stringify(scored.dimensionScores),
+        JSON.stringify(scored.recommendations),
+        durationSeconds,
+        now,
+      ],
+    );
+  } catch {
+    // Return computed assessment result even if DB persistence is temporarily unavailable.
+  }
+
   return {
     attempt: {
       id,
@@ -959,68 +969,72 @@ export async function listAssessmentAttempts(input: {
   assessmentSlug?: string;
   limit?: number;
 }): Promise<AttemptSummary[]> {
-  await ensureAssessments();
-  const db = await getDb();
-  const limit = Math.max(1, Math.min(30, input.limit ?? 15));
-  const cleanSession = (input.sessionKey ?? '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
-  if (!input.userId && !cleanSession) return [];
+  try {
+    await ensureAssessments();
+    const db = await getDb();
+    const limit = Math.max(1, Math.min(30, input.limit ?? 15));
+    const cleanSession = (input.sessionKey ?? '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+    if (!input.userId && !cleanSession) return [];
 
-  const whereParts: string[] = [];
-  const params: unknown[] = [];
-  if (input.userId) {
-    whereParts.push('t.user_id = ?');
-    params.push(input.userId);
-  } else {
-    whereParts.push('t.session_key = ?');
-    params.push(cleanSession);
-  }
-  if (input.assessmentSlug) {
-    whereParts.push('a.slug = ?');
-    params.push(input.assessmentSlug);
-  }
-  params.push(limit);
-
-  const rows = await db.all<{
-    id: string;
-    slug: string;
-    score: number;
-    level_label: string;
-    dimensions_json: string;
-    recommendations_json: string;
-    duration_sec: number;
-    created_at: string;
-  }>(
-    `SELECT t.id, a.slug, t.score, t.level_label, t.dimensions_json, t.recommendations_json, t.duration_sec, t.created_at
-     FROM hx_assessment_attempts t
-     JOIN hx_assessments a ON a.id = t.assessment_id
-     WHERE ${whereParts.join(' AND ')}
-     ORDER BY t.created_at DESC
-     LIMIT ?`,
-    params,
-  );
-
-  return rows.map((r) => {
-    let dim: Record<string, number> = {};
-    let recs: string[] = [];
-    try {
-      dim = JSON.parse(r.dimensions_json);
-    } catch {
-      dim = {};
+    const whereParts: string[] = [];
+    const params: unknown[] = [];
+    if (input.userId) {
+      whereParts.push('t.user_id = ?');
+      params.push(input.userId);
+    } else {
+      whereParts.push('t.session_key = ?');
+      params.push(cleanSession);
     }
-    try {
-      recs = JSON.parse(r.recommendations_json);
-    } catch {
-      recs = [];
+    if (input.assessmentSlug) {
+      whereParts.push('a.slug = ?');
+      params.push(input.assessmentSlug);
     }
-    return {
-      id: r.id,
-      assessmentSlug: r.slug,
-      score: Number(r.score),
-      level: r.level_label,
-      dimensionScores: dim,
-      recommendations: recs,
-      durationSeconds: Number(r.duration_sec),
-      createdAt: r.created_at,
-    };
-  });
+    params.push(limit);
+
+    const rows = await db.all<{
+      id: string;
+      slug: string;
+      score: number;
+      level_label: string;
+      dimensions_json: string;
+      recommendations_json: string;
+      duration_sec: number;
+      created_at: string;
+    }>(
+      `SELECT t.id, a.slug, t.score, t.level_label, t.dimensions_json, t.recommendations_json, t.duration_sec, t.created_at
+       FROM hx_assessment_attempts t
+       JOIN hx_assessments a ON a.id = t.assessment_id
+       WHERE ${whereParts.join(' AND ')}
+       ORDER BY t.created_at DESC
+       LIMIT ?`,
+      params,
+    );
+
+    return rows.map((r) => {
+      let dim: Record<string, number> = {};
+      let recs: string[] = [];
+      try {
+        dim = JSON.parse(r.dimensions_json);
+      } catch {
+        dim = {};
+      }
+      try {
+        recs = JSON.parse(r.recommendations_json);
+      } catch {
+        recs = [];
+      }
+      return {
+        id: r.id,
+        assessmentSlug: r.slug,
+        score: Number(r.score),
+        level: r.level_label,
+        dimensionScores: dim,
+        recommendations: recs,
+        durationSeconds: Number(r.duration_sec),
+        createdAt: r.created_at,
+      };
+    });
+  } catch {
+    return [];
+  }
 }

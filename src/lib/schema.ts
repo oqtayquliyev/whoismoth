@@ -9,7 +9,11 @@ export const EXPECTED_SCHEMA = '028_master_evolution.sql';
 
 export async function currentSchema(db: Db): Promise<string | null> {
   try {
-    const r = await db.get<{ name: string | null }>('SELECT MAX(name) AS name FROM schema_migrations');
+    const sql =
+      db.kind === 'postgres'
+        ? 'SELECT MAX(name) AS name FROM schema_migrations WHERE now() IS NOT NULL'
+        : 'SELECT MAX(name) AS name FROM schema_migrations';
+    const r = await db.get<{ name: string | null }>(sql);
     return r?.name ?? null;
   } catch {
     return null;

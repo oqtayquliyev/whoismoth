@@ -50,7 +50,7 @@ async function seedBlueprints(db: Db): Promise<void> {
   }
 
   const now = nowIso();
-  const CHUNK = 25;
+  const CHUNK = db.kind === 'postgres' ? 100 : 25;
   for (let i = 0; i < PROJECT_BLUEPRINTS.length; i += CHUNK) {
     const slice = PROJECT_BLUEPRINTS.slice(i, i + CHUNK);
     const placeholders = slice.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'seed', 'published', ?)").join(', ');
@@ -175,8 +175,12 @@ export interface GlobalMarketOverview {
 }
 
 export async function getGlobalMarketOverview(): Promise<GlobalMarketOverview> {
-  const { ensureAssessments } = await import('./assessments.ts');
-  await Promise.all([ensureHuman(), ensureProjectBlueprints(), ensureAssessments()]);
+  const { ensureAssessments, ASSESSMENT_SEED } = await import('./assessments.ts');
+  await Promise.all([
+    ensureHuman(),
+    ensureProjectBlueprints().catch(() => undefined),
+    ensureAssessments().catch(() => undefined),
+  ]);
   const db = await getDb();
   const [idx, futures, roleAgg, liveAgg] = await Promise.all([
     hxIndex(),
@@ -191,8 +195,8 @@ export async function getGlobalMarketOverview(): Promise<GlobalMarketOverview> {
       db.get<{ n: number }>("SELECT COUNT(*) AS n FROM products WHERE status = 'open' AND visibility = 'public'"),
       db.get<{ n: number }>("SELECT COUNT(*) AS n FROM seats s JOIN products p ON p.id = s.product_id WHERE p.status = 'open' AND p.visibility = 'public' AND s.status = 'open'"),
       db.get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE account_type = 'pro' OR skills <> ''"),
-      db.get<{ n: number }>("SELECT COUNT(*) AS n FROM hx_project_blueprints WHERE status = 'published'"),
-      db.get<{ n: number }>('SELECT COUNT(*) AS n FROM hx_assessments WHERE published = 1').catch(() => ({ n: 0 })),
+      db.get<{ n: number }>("SELECT COUNT(*) AS n FROM hx_project_blueprints WHERE status = 'published'").catch(() => ({ n: PROJECT_BLUEPRINTS.length })),
+      db.get<{ n: number }>('SELECT COUNT(*) AS n FROM hx_assessments WHERE published = 1').catch(() => ({ n: ASSESSMENT_SEED.length })),
     ]),
   ]);
   const totalRoles = Number(roleAgg?.total ?? 0);
@@ -207,8 +211,8 @@ export async function getGlobalMarketOverview(): Promise<GlobalMarketOverview> {
     openProjectsCount: Number(liveAgg[0]?.n ?? 0),
     openSeatsCount: Number(liveAgg[1]?.n ?? 0),
     activeProsCount: Number(liveAgg[2]?.n ?? 0),
-    templatesCount: Number(liveAgg[3]?.n ?? 0),
-    assessmentsCount: Number(liveAgg[4]?.n ?? 0),
+    templatesCount: Number(liveAgg[3]?.n ?? 0) || PROJECT_BLUEPRINTS.length,
+    assessmentsCount: Number(liveAgg[4]?.n ?? 0) || ASSESSMENT_SEED.length,
   };
 }
 
@@ -222,12 +226,31 @@ export interface ProjectSearchHit {
 }
 
 export async function searchProjectsAndTemplates(q: string, limit = 6): Promise<ProjectSearchHit[]> {
-  await ensureProjectBlueprints();
+  await ensureProjectBlueprints().catch(() => undefined);
   const db = await getDb();
   const clean = q.trim().toLowerCase();
   const like = `%${clean}%`;
+  const templateFallback = () => {
+    const matched = clean
+      ? PROJECT_BLUEPRINTS.filter(
+          (b) =>
+            b.name.toLowerCase().includes(clean) ||
+            b.category.toLowerCase().includes(clean) ||
+            b.summary.toLowerCase().includes(clean) ||
+            b.keywords.toLowerCase().includes(clean),
+        )
+      : PROJECT_BLUEPRINTS;
+    return matched.slice(0, limit).map((b) => ({
+      slug: b.slug,
+      name: b.name,
+      category: b.category,
+      summary: b.summary,
+      typical_weeks: b.typicalWeeks ?? 6,
+      typical_budget_cents: b.typicalBudgetCents ?? 0,
+    }));
+  };
   const [templates, openProjects] = await Promise.all([
-    clean
+    (clean
       ? db.all<{ slug: string; name: string; category: string; summary: string; typical_weeks: number; typical_budget_cents: number }>(
           `SELECT slug, name, category, summary, typical_weeks, typical_budget_cents
            FROM hx_project_blueprints
@@ -244,8 +267,9 @@ export async function searchProjectsAndTemplates(q: string, limit = 6): Promise<
            ORDER BY CASE WHEN id IN ('bp-saas-product','bp-ai-system','bp-website-redesign','bp-security-audit','bp-mobile-app','bp-market-strategy') THEN 0 ELSE 1 END, name
            LIMIT ?`,
           [limit],
-        ),
-    clean
+        )
+    ).catch(templateFallback),
+    (clean
       ? db.all<{ slug: string; name: string; category: string; tagline: string; budget_cents: number }>(
           `SELECT slug, name, category, tagline, budget_cents
            FROM products
@@ -262,7 +286,8 @@ export async function searchProjectsAndTemplates(q: string, limit = 6): Promise<
            ORDER BY created_at DESC
            LIMIT ?`,
           [Math.max(3, Math.ceil(limit / 2))],
-        ),
+        )
+    ).catch(() => []),
   ]);
 
   const out: ProjectSearchHit[] = [];

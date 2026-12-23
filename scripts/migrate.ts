@@ -7,6 +7,7 @@ import path from 'node:path';
 import { getDb, nowIso } from '../src/lib/db.ts';
 
 process.env.WM_DB_TIMEOUT_MS = '0'; // long-running script: no per-query limit
+process.env.WM_SKIP_AUTO_MIGRATE = '1'; // CLI applies all files from supabase/migrations directly
 const db = await getDb();
 if (db.kind === 'sqlite') {
   console.log('Local SQLite database is migrated automatically.');

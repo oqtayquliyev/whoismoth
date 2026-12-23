@@ -5,6 +5,9 @@
 // because those hold locks that would otherwise block the seed and every page that touches these tables.
 import { getDb } from '../src/lib/db.ts';
 import { seedHuman, SEED_VERSION } from '../src/lib/human/store.ts';
+import { ensureProjectBlueprints } from '../src/lib/human/projectIntelligence.ts';
+import { ensureAssessments } from '../src/lib/human/assessments.ts';
+import { ensureTraceSeeded } from '../src/lib/trace/store.ts';
 
 const t = Date.now();
 process.env.WM_DB_TIMEOUT_MS = '0'; // long-running script: no per-query limit
@@ -18,5 +21,8 @@ if (db.kind === 'postgres') {
   if (stuck.length) console.log(`Closed ${stuck.length} stuck database session(s).`);
 }
 const r = await seedHuman();
-console.log(`Human Advantage data ${r === 'seeded' ? 'seeded' : 'already current'} (${SEED_VERSION}) in ${Date.now() - t} ms.`);
+await ensureProjectBlueprints(db);
+await ensureAssessments(db);
+await ensureTraceSeeded(db);
+console.log(`Human Advantage + assessments + blueprints + TRACE data ${r === 'seeded' ? 'seeded' : 'already current'} (${SEED_VERSION}) in ${Date.now() - t} ms.`);
 process.exit(0);

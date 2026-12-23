@@ -9,7 +9,7 @@ if (process.env.SKIP_MIGRATE === '1' || process.env.SKIP_MIGRATE === 'true') {
 } else if (!process.env.DATABASE_URL) {
   console.log('predeploy: no DATABASE_URL, nothing to migrate.');
 } else {
-  const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', 'scripts/migrate.ts'], { stdio: 'inherit', env: process.env });
+  const r = spawnSync(process.execPath, ['--experimental-strip-types', '--disable-warning=ExperimentalWarning', 'scripts/migrate.ts'], { stdio: 'inherit', env: process.env });
   if (r.status !== 0) {
     console.error('predeploy: migrations failed, so the build is stopped instead of shipping code the database cannot run.');
     process.exit(r.status ?? 1);

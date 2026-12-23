@@ -248,7 +248,10 @@ async function openPostgres(url: string, perRequest = false, viaHyperdrive = fal
   };
   const sql = postgres(url, options as never) as unknown as Sql;
   if (!perRequest) g.__wmDbRoot = sql;
-  return pgAdapter(sql, sql);
+  const db = pgAdapter(sql, sql);
+  const { ensurePostgresSchema } = await import('./pgAutoMigrate.ts');
+  await ensurePostgresSchema(db);
+  return db;
 }
 
 // ---------- Cloudflare Workers ----------

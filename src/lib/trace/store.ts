@@ -1417,7 +1417,7 @@ export async function verifiedTraceForProducts(
   if (!productIds.length) return map;
 
   const placeholders = productIds.map(() => '?').join(', ');
-  const rows = await db.all<{
+  let rows: {
     id: string;
     product_id: string;
     user_id: string;
@@ -1425,14 +1425,19 @@ export async function verifiedTraceForProducts(
     human_skill_score: number | null;
     evidence_confidence: number;
     profession: string;
-  }>(
-    `SELECT a.id, a.product_id, a.user_id, a.final_hci, a.human_skill_score, a.evidence_confidence, f.profession
-     FROM trace_assessments a
-     JOIN trace_frameworks f ON f.id = a.framework_id
-     WHERE a.product_id IN (${placeholders}) AND a.status = 'verified' AND a.final_hci IS NOT NULL
-     ORDER BY a.verified_at DESC`,
-    productIds,
-  );
+  }[];
+  try {
+    rows = await db.all(
+      `SELECT a.id, a.product_id, a.user_id, a.final_hci, a.human_skill_score, a.evidence_confidence, f.profession
+       FROM trace_assessments a
+       JOIN trace_frameworks f ON f.id = a.framework_id
+       WHERE a.product_id IN (${placeholders}) AND a.status = 'verified' AND a.final_hci IS NOT NULL
+       ORDER BY a.verified_at DESC`,
+      productIds,
+    );
+  } catch {
+    return map;
+  }
   if (!rows.length) return map;
 
   const assessmentIds = rows.map((r) => r.id);
