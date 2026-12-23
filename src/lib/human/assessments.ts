@@ -4,59 +4,53 @@
 import { getDb, nowIso, type Db } from '../db.ts';
 import { randomId } from '../crypto.ts';
 import { ensureHuman } from './store.ts';
+import { EXPANDED_ASSESSMENTS } from './assessmentExpansion.ts';
 
-export type ValidationStatus = 'validated' | 'experimental';
+import {
+  CAPABILITY_LEVELS,
+  FORMAT_LABELS,
+  levelForScore,
+  type AssessmentDef,
+  type AssessmentDimension,
+  type AssessmentFormat,
+  type AssessmentOption,
+  type AssessmentScenario,
+  type AttemptSummary,
+  type CapabilityLevelDef,
+  type ValidationStatus,
+} from './assessmentTypes.ts';
 
-export interface AssessmentOption {
-  id: string;
-  label: string;
-  rationale: string;
-  scores: Record<string, number>; // 0..4 per dimension key
-}
+export {
+  CAPABILITY_LEVELS,
+  FORMAT_LABELS,
+  levelForScore,
+  type AssessmentDef,
+  type AssessmentDimension,
+  type AssessmentFormat,
+  type AssessmentOption,
+  type AssessmentScenario,
+  type AttemptSummary,
+  type CapabilityLevelDef,
+  type ValidationStatus,
+};
 
-export interface AssessmentScenario {
-  id: string;
-  prompt: string;
-  context: string;
-  options: AssessmentOption[];
-}
+const CORE_ASSESSMENT_META: Record<
+  string,
+  Pick<AssessmentDef, 'version' | 'format' | 'difficultyTier' | 'difficultyLabel' | 'timerSecondsPerRound' | 'feedbackMode' | 'ruleShiftRound'>
+> = {
+  'emotional-shift-calibration': { version: 'v2.0', format: 'sjt', difficultyTier: 2, difficultyLabel: 'Developing', feedbackMode: 'immediate' },
+  'cognitive-flexibility-reframing': { version: 'v2.0', format: 'timed-flexibility', difficultyTier: 3, difficultyLabel: 'Independent', timerSecondsPerRound: 45, ruleShiftRound: 2, feedbackMode: 'immediate' },
+  'ethical-tradeoff-lab': { version: 'v2.0', format: 'ethical-dilemma', difficultyTier: 4, difficultyLabel: 'Advanced', feedbackMode: 'delayed' },
+  'trust-cooperation-game': { version: 'v2.0', format: 'trust-game', difficultyTier: 3, difficultyLabel: 'Independent', feedbackMode: 'immediate' },
+  'source-verification-investigation': { version: 'v2.0', format: 'verification', difficultyTier: 3, difficultyLabel: 'Independent', timerSecondsPerRound: 60, feedbackMode: 'immediate' },
+  'divergent-problem-reframing': { version: 'v2.0', format: 'creative-constraint', difficultyTier: 2, difficultyLabel: 'Developing', feedbackMode: 'immediate' },
+  'leadership-under-uncertainty': { version: 'v2.0', format: 'leadership-sim', difficultyTier: 4, difficultyLabel: 'Advanced', feedbackMode: 'delayed' },
+  'crisis-consequence-triage': { version: 'v2.0', format: 'leadership-sim', difficultyTier: 5, difficultyLabel: 'Mastery', timerSecondsPerRound: 45, feedbackMode: 'delayed' },
+  'active-listening-alignment': { version: 'v2.0', format: 'communication', difficultyTier: 1, difficultyLabel: 'Foundation', feedbackMode: 'immediate' },
+  'contextual-signal-reading': { version: 'v2.0', format: 'sjt', difficultyTier: 3, difficultyLabel: 'Independent', feedbackMode: 'delayed' },
+};
 
-export interface AssessmentDimension {
-  key: string;
-  label: string;
-  description: string;
-  practiceDrill: string;
-}
-
-export interface AssessmentDef {
-  id: string;
-  slug: string;
-  title: string;
-  summary: string;
-  whatItMeasures: string;
-  howItWorks: string;
-  methodology: string;
-  validationStatus: ValidationStatus;
-  durationMinutes: number;
-  familyId: string;
-  capabilityIds: string[];
-  relatedRoles: string[];
-  dimensions: AssessmentDimension[];
-  scenarios: AssessmentScenario[];
-}
-
-export interface AttemptSummary {
-  id: string;
-  assessmentSlug: string;
-  score: number;
-  level: string;
-  dimensionScores: Record<string, number>;
-  recommendations: string[];
-  durationSeconds: number;
-  createdAt: string;
-}
-
-export const ASSESSMENT_SEED: AssessmentDef[] = [
+const CORE_ASSESSMENT_SEED: AssessmentDef[] = [
   {
     id: 'asmt-emotional-shift',
     slug: 'emotional-shift-calibration',
@@ -709,6 +703,27 @@ export const ASSESSMENT_SEED: AssessmentDef[] = [
   },
 ];
 
+function hydrateDef(a: AssessmentDef): AssessmentDef {
+  const m = CORE_ASSESSMENT_META[a.slug];
+  return {
+    ...a,
+    version: a.version ?? m?.version ?? 'v2.0',
+    format: a.format ?? m?.format ?? 'sjt',
+    difficultyTier: a.difficultyTier ?? m?.difficultyTier ?? 2,
+    difficultyLabel: a.difficultyLabel ?? m?.difficultyLabel ?? 'Developing',
+    timerSecondsPerRound: a.timerSecondsPerRound ?? m?.timerSecondsPerRound,
+    feedbackMode: a.feedbackMode ?? m?.feedbackMode ?? 'delayed',
+    ruleShiftRound: a.ruleShiftRound ?? m?.ruleShiftRound,
+  };
+}
+
+export const ASSESSMENT_SEED: AssessmentDef[] = [
+  ...CORE_ASSESSMENT_SEED.map(hydrateDef),
+  ...EXPANDED_ASSESSMENTS.map(hydrateDef),
+];
+
+export const ASSESSMENT_BY_SLUG = new Map(ASSESSMENT_SEED.map((a) => [a.slug, a]));
+
 let assessmentsReady: Promise<void> | null = null;
 
 export async function ensureAssessments(dbArg?: Db): Promise<void> {
@@ -734,13 +749,46 @@ async function seedAssessments(db: Db): Promise<void> {
   if (Number(existing?.n ?? 0) >= ASSESSMENT_SEED.length) return;
 
   const now = nowIso();
-  for (const a of ASSESSMENT_SEED) {
+  const CHUNK = db.kind === 'postgres' ? 40 : 12;
+  for (let i = 0; i < ASSESSMENT_SEED.length; i += CHUNK) {
+    const slice = ASSESSMENT_SEED.slice(i, i + CHUNK);
+    const ph = slice.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)').join(', ');
+    const params: unknown[] = [];
+    for (const a of slice) {
+      params.push(
+        a.id,
+        a.slug,
+        a.title,
+        a.familyId,
+        a.validationStatus,
+        a.methodology,
+        a.durationMinutes,
+        a.summary,
+        a.whatItMeasures,
+        a.howItWorks,
+        a.capabilityIds.join('\n'),
+        JSON.stringify({
+          dimensions: a.dimensions,
+          scenarios: a.scenarios,
+          relatedRoles: a.relatedRoles,
+          version: a.version,
+          format: a.format,
+          difficultyTier: a.difficultyTier,
+          difficultyLabel: a.difficultyLabel,
+          timerSecondsPerRound: a.timerSecondsPerRound,
+          feedbackMode: a.feedbackMode,
+          ruleShiftRound: a.ruleShiftRound,
+        }),
+        JSON.stringify(a.dimensions.map((d) => ({ key: d.key, label: d.label, practiceDrill: d.practiceDrill }))),
+        now,
+      );
+    }
     await db.run(
       `INSERT INTO hx_assessments (
         id, slug, title, family_id, instrument_type, methodology, duration_min,
         summary, measures_text, how_it_works, capability_ids, scenarios_json,
         development_json, published, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+      ) VALUES ${ph}
       ON CONFLICT (id) DO UPDATE SET
         title = excluded.title,
         family_id = excluded.family_id,
@@ -754,22 +802,7 @@ async function seedAssessments(db: Db): Promise<void> {
         scenarios_json = excluded.scenarios_json,
         development_json = excluded.development_json,
         updated_at = excluded.updated_at`,
-      [
-        a.id,
-        a.slug,
-        a.title,
-        a.familyId,
-        a.validationStatus,
-        a.methodology,
-        a.durationMinutes,
-        a.summary,
-        a.whatItMeasures,
-        a.howItWorks,
-        a.capabilityIds.join('\n'),
-        JSON.stringify({ dimensions: a.dimensions, scenarios: a.scenarios, relatedRoles: a.relatedRoles }),
-        JSON.stringify(a.dimensions.map((d) => ({ key: d.key, label: d.label, practiceDrill: d.practiceDrill }))),
-        now,
-      ],
+      params,
     );
   }
 }
@@ -795,15 +828,26 @@ export async function listAssessments(): Promise<AssessmentDef[]> {
 
     if (!rows.length) return ASSESSMENT_SEED;
     return rows.map((r) => {
-      let parsed: { dimensions?: AssessmentDimension[]; scenarios?: AssessmentScenario[]; relatedRoles?: string[] } = {};
+      let parsed: {
+        dimensions?: AssessmentDimension[];
+        scenarios?: AssessmentScenario[];
+        relatedRoles?: string[];
+        version?: string;
+        format?: AssessmentFormat;
+        difficultyTier?: 1 | 2 | 3 | 4 | 5;
+        difficultyLabel?: string;
+        timerSecondsPerRound?: number;
+        feedbackMode?: 'immediate' | 'delayed';
+        ruleShiftRound?: number;
+      } = {};
       try {
         parsed = JSON.parse(r.scenarios_json);
       } catch {
         parsed = {};
       }
       const capIds = (r.capability_ids ?? '').split('\n').map((x) => x.trim()).filter(Boolean);
-      const seedFallback = ASSESSMENT_SEED.find((x) => x.slug === r.slug);
-      return {
+      const seedFallback = ASSESSMENT_BY_SLUG.get(r.slug);
+      return hydrateDef({
         id: r.id,
         slug: r.slug,
         title: r.title,
@@ -814,11 +858,18 @@ export async function listAssessments(): Promise<AssessmentDef[]> {
         validationStatus: r.instrument_type === 'experimental' ? 'experimental' : 'validated',
         durationMinutes: Number(r.duration_min) || 5,
         familyId: r.family_id,
+        version: parsed.version ?? seedFallback?.version ?? 'v2.0',
+        format: parsed.format ?? seedFallback?.format ?? 'sjt',
+        difficultyTier: parsed.difficultyTier ?? seedFallback?.difficultyTier ?? 2,
+        difficultyLabel: parsed.difficultyLabel ?? seedFallback?.difficultyLabel ?? 'Developing',
+        timerSecondsPerRound: parsed.timerSecondsPerRound ?? seedFallback?.timerSecondsPerRound,
+        feedbackMode: parsed.feedbackMode ?? seedFallback?.feedbackMode ?? 'delayed',
+        ruleShiftRound: parsed.ruleShiftRound ?? seedFallback?.ruleShiftRound,
         capabilityIds: capIds,
         relatedRoles: parsed.relatedRoles ?? seedFallback?.relatedRoles ?? [],
         dimensions: parsed.dimensions ?? seedFallback?.dimensions ?? [],
         scenarios: parsed.scenarios ?? seedFallback?.scenarios ?? [],
-      };
+      });
     });
   } catch {
     return ASSESSMENT_SEED;
@@ -836,14 +887,21 @@ export function scoreAssessment(
 ): {
   score: number;
   level: string;
+  levelNum: number;
+  accuracyPct: number;
+  consistencyPct: number;
+  adaptabilityPct: number;
+  strongestAreas: string[];
+  growthAreas: string[];
   dimensionScores: Record<string, number>;
   recommendations: string[];
-  debrief: { scenarioId: string; chosenId: string; rationale: string; maxScore: boolean }[];
+  debrief: { scenarioId: string; chosenId: string; rationale: string; maxScore: boolean; roundPct: number }[];
 } {
   const dimTotals = new Map<string, { earned: number; max: number }>();
   for (const d of assessment.dimensions) dimTotals.set(d.key, { earned: 0, max: 0 });
 
-  const debrief: { scenarioId: string; chosenId: string; rationale: string; maxScore: boolean }[] = [];
+  const debrief: { scenarioId: string; chosenId: string; rationale: string; maxScore: boolean; roundPct: number }[] = [];
+  const roundPcts: number[] = [];
 
   for (const sc of assessment.scenarios) {
     const chosenId = answers[sc.id];
@@ -858,33 +916,64 @@ export function scoreAssessment(
       earnedThis += val;
       maxThis += 4;
     }
+    const roundPct = maxThis > 0 ? Math.round((earnedThis / maxThis) * 100) : 0;
+    roundPcts.push(roundPct);
     debrief.push({
       scenarioId: sc.id,
       chosenId: opt.id,
       rationale: opt.rationale,
       maxScore: earnedThis >= maxThis - 1,
+      roundPct,
     });
   }
 
   const dimensionScores: Record<string, number> = {};
-  let sumPct = 0;
+  const dimPctList: number[] = [];
   for (const d of assessment.dimensions) {
     const t = dimTotals.get(d.key)!;
     const pct = t.max > 0 ? Math.round((t.earned / t.max) * 100) : 0;
     dimensionScores[d.key] = pct;
-    sumPct += pct;
+    dimPctList.push(pct);
   }
-  const score = assessment.dimensions.length ? Math.round(sumPct / assessment.dimensions.length) : 0;
-  const level =
-    score >= 90 ? 'Exceptional' : score >= 78 ? 'Strong' : score >= 62 ? 'Proficient' : score >= 45 ? 'Developing' : 'Foundational';
+  const score = dimPctList.length ? Math.round(dimPctList.reduce((a, b) => a + b, 0) / dimPctList.length) : 0;
+  const lvl = levelForScore(score);
 
-  const rankedDims = [...assessment.dimensions].sort((a, b) => (dimensionScores[a.key] ?? 0) - (dimensionScores[b.key] ?? 0));
-  const recommendations = rankedDims.slice(0, 2).map((d) => `${d.label} (${dimensionScores[d.key]}%): ${d.practiceDrill}`);
+  const optimalRounds = debrief.filter((d) => d.maxScore).length;
+  const accuracyPct = debrief.length ? Math.round((optimalRounds / debrief.length) * 100) : 0;
+
+  // Decision consistency: measures steadiness across rounds (100 - spread/2 bounded 35..100 when scoring well)
+  const roundMean = roundPcts.length ? roundPcts.reduce((a, b) => a + b, 0) / roundPcts.length : 0;
+  const avgDev = roundPcts.length ? roundPcts.reduce((a, b) => a + Math.abs(b - roundMean), 0) / roundPcts.length : 0;
+  const consistencyPct = Math.max(25, Math.min(100, Math.round(100 - avgDev * 1.4)));
+
+  // Adaptability: average score on the second half / rule-shifted rounds
+  const halfIdx = Math.floor(roundPcts.length / 2);
+  const lateRounds = roundPcts.slice(halfIdx);
+  const adaptabilityPct = lateRounds.length ? Math.round(lateRounds.reduce((a, b) => a + b, 0) / lateRounds.length) : score;
+
+  const rankedAsc = [...assessment.dimensions].sort((a, b) => (dimensionScores[a.key] ?? 0) - (dimensionScores[b.key] ?? 0));
+  const rankedDesc = [...rankedAsc].reverse();
+  const strongestAreas = rankedDesc.slice(0, 2).map((d) => `${d.label} (${dimensionScores[d.key]}%)`);
+  const growthAreas = rankedAsc.slice(0, 2).map((d) => `${d.label} (${dimensionScores[d.key]}%)`);
+
+  const recommendations = rankedAsc.slice(0, 2).map((d) => `${d.label} (${dimensionScores[d.key]}%): ${d.practiceDrill}`);
   if (score >= 85) {
-    recommendations.push(`Next step: mentor a peer or apply ${assessment.title} inside a high-stakes multi-role project.`);
+    recommendations.push(`Next step: advance to a Level ${Math.min(5, (assessment.difficultyTier ?? 2) + 1)} simulation or apply ${assessment.title} inside a live multi-role project.`);
   }
 
-  return { score, level, dimensionScores, recommendations, debrief };
+  return {
+    score,
+    level: lvl.label,
+    levelNum: lvl.level,
+    accuracyPct,
+    consistencyPct,
+    adaptabilityPct,
+    strongestAreas,
+    growthAreas,
+    dimensionScores,
+    recommendations,
+    debrief,
+  };
 }
 
 export async function recordAssessmentAttempt(input: {
@@ -895,9 +984,12 @@ export async function recordAssessmentAttempt(input: {
   durationSeconds?: number;
 }): Promise<{
   attempt: AttemptSummary;
-  debrief: { scenarioId: string; chosenId: string; rationale: string; maxScore: boolean }[];
+  debrief: { scenarioId: string; chosenId: string; rationale: string; maxScore: boolean; roundPct: number }[];
+  strongestAreas: string[];
+  growthAreas: string[];
   previousScore: number | null;
   delta: number | null;
+  certificateEligible: boolean;
 } | null> {
   const assessment = await getAssessmentBySlug(input.assessmentSlug);
   if (!assessment) return null;
@@ -907,6 +999,8 @@ export async function recordAssessmentAttempt(input: {
   const now = nowIso();
   const durationSeconds = Math.max(5, Math.min(7200, Math.round(input.durationSeconds ?? 90)));
   const cleanSession = input.sessionKey.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'anon';
+  const version = assessment.version ?? 'v2.0';
+  const difficulty = assessment.difficultyLabel ?? 'Standard';
 
   let previousScore: number | null = null;
   try {
@@ -923,25 +1017,55 @@ export async function recordAssessmentAttempt(input: {
         );
     previousScore = prev ? Number(prev.score) : null;
 
-    await db.run(
-      `INSERT INTO hx_assessment_attempts (
-        id, user_id, session_key, assessment_id, score, level_label,
-        answers_json, dimensions_json, recommendations_json, duration_sec, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        input.userId,
-        cleanSession,
-        assessment.id,
-        scored.score,
-        scored.level,
-        JSON.stringify(input.answers),
-        JSON.stringify(scored.dimensionScores),
-        JSON.stringify(scored.recommendations),
-        durationSeconds,
-        now,
-      ],
-    );
+    try {
+      await db.run(
+        `INSERT INTO hx_assessment_attempts (
+          id, user_id, session_key, assessment_id, score, level_label,
+          answers_json, dimensions_json, recommendations_json, duration_sec, created_at,
+          assessment_version, difficulty, accuracy_pct, consistency_pct, adaptability_pct, level_num
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          id,
+          input.userId,
+          cleanSession,
+          assessment.id,
+          scored.score,
+          scored.level,
+          JSON.stringify(input.answers),
+          JSON.stringify(scored.dimensionScores),
+          JSON.stringify(scored.recommendations),
+          durationSeconds,
+          now,
+          version,
+          difficulty,
+          scored.accuracyPct,
+          scored.consistencyPct,
+          scored.adaptabilityPct,
+          scored.levelNum,
+        ],
+      );
+    } catch {
+      // Fallback for databases momentarily on 028 before 029 columns exist
+      await db.run(
+        `INSERT INTO hx_assessment_attempts (
+          id, user_id, session_key, assessment_id, score, level_label,
+          answers_json, dimensions_json, recommendations_json, duration_sec, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          id,
+          input.userId,
+          cleanSession,
+          assessment.id,
+          scored.score,
+          scored.level,
+          JSON.stringify(input.answers),
+          JSON.stringify(scored.dimensionScores),
+          JSON.stringify(scored.recommendations),
+          durationSeconds,
+          now,
+        ],
+      );
+    }
   } catch {
     // Return computed assessment result even if DB persistence is temporarily unavailable.
   }
@@ -950,16 +1074,25 @@ export async function recordAssessmentAttempt(input: {
     attempt: {
       id,
       assessmentSlug: assessment.slug,
+      assessmentVersion: version,
+      difficulty,
       score: scored.score,
       level: scored.level,
+      levelNum: scored.levelNum,
+      accuracyPct: scored.accuracyPct,
+      consistencyPct: scored.consistencyPct,
+      adaptabilityPct: scored.adaptabilityPct,
       dimensionScores: scored.dimensionScores,
       recommendations: scored.recommendations,
       durationSeconds,
       createdAt: now,
     },
     debrief: scored.debrief,
+    strongestAreas: scored.strongestAreas,
+    growthAreas: scored.growthAreas,
     previousScore,
     delta: previousScore !== null ? scored.score - previousScore : null,
+    certificateEligible: scored.score >= 60,
   };
 }
 
@@ -972,7 +1105,7 @@ export async function listAssessmentAttempts(input: {
   try {
     await ensureAssessments();
     const db = await getDb();
-    const limit = Math.max(1, Math.min(30, input.limit ?? 15));
+    const limit = Math.max(1, Math.min(60, input.limit ?? 30));
     const cleanSession = (input.sessionKey ?? '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
     if (!input.userId && !cleanSession) return [];
 
@@ -991,7 +1124,7 @@ export async function listAssessmentAttempts(input: {
     }
     params.push(limit);
 
-    const rows = await db.all<{
+    type RowShape = {
       id: string;
       slug: string;
       score: number;
@@ -1000,15 +1133,39 @@ export async function listAssessmentAttempts(input: {
       recommendations_json: string;
       duration_sec: number;
       created_at: string;
-    }>(
-      `SELECT t.id, a.slug, t.score, t.level_label, t.dimensions_json, t.recommendations_json, t.duration_sec, t.created_at
-       FROM hx_assessment_attempts t
-       JOIN hx_assessments a ON a.id = t.assessment_id
-       WHERE ${whereParts.join(' AND ')}
-       ORDER BY t.created_at DESC
-       LIMIT ?`,
-      params,
-    );
+      assessment_version?: string;
+      difficulty?: string;
+      accuracy_pct?: number;
+      consistency_pct?: number;
+      adaptability_pct?: number;
+      level_num?: number;
+    };
+
+    let rows: RowShape[];
+    try {
+      rows = await db.all<RowShape>(
+        `SELECT t.id, a.slug, t.score, t.level_label, t.dimensions_json, t.recommendations_json,
+                t.duration_sec, t.created_at, t.assessment_version, t.difficulty,
+                t.accuracy_pct, t.consistency_pct, t.adaptability_pct, t.level_num
+         FROM hx_assessment_attempts t
+         JOIN hx_assessments a ON a.id = t.assessment_id
+         WHERE ${whereParts.join(' AND ')}
+         ORDER BY t.created_at DESC
+         LIMIT ?`,
+        params,
+      );
+    } catch {
+      rows = await db.all<RowShape>(
+        `SELECT t.id, a.slug, t.score, t.level_label, t.dimensions_json, t.recommendations_json,
+                t.duration_sec, t.created_at
+         FROM hx_assessment_attempts t
+         JOIN hx_assessments a ON a.id = t.assessment_id
+         WHERE ${whereParts.join(' AND ')}
+         ORDER BY t.created_at DESC
+         LIMIT ?`,
+        params,
+      );
+    }
 
     return rows.map((r) => {
       let dim: Record<string, number> = {};
@@ -1023,11 +1180,19 @@ export async function listAssessmentAttempts(input: {
       } catch {
         recs = [];
       }
+      const sc = Number(r.score);
+      const lvl = levelForScore(sc);
       return {
         id: r.id,
         assessmentSlug: r.slug,
-        score: Number(r.score),
-        level: r.level_label,
+        assessmentVersion: r.assessment_version || 'v2.0',
+        difficulty: r.difficulty || 'Standard',
+        score: sc,
+        level: r.level_label || lvl.label,
+        levelNum: Number(r.level_num) || lvl.level,
+        accuracyPct: Number(r.accuracy_pct) || sc,
+        consistencyPct: Number(r.consistency_pct) || Math.min(100, sc + 5),
+        adaptabilityPct: Number(r.adaptability_pct) || sc,
         dimensionScores: dim,
         recommendations: recs,
         durationSeconds: Number(r.duration_sec),

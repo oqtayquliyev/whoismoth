@@ -1,59 +1,78 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { currentUser } from '@/lib/session.ts';
-import { listAssessmentAttempts, listAssessments } from '@/lib/human/assessments.ts';
-import { AssessmentsCatalog } from '@/components/human/AssessmentsCatalog.tsx';
+import { FORMAT_LABELS, listAssessmentAttempts, listAssessments } from '@/lib/human/assessments.ts';
+import { hxIndex } from '@/lib/human/store.ts';
+import {
+  buildDashboardSummary,
+  buildRoleDevelopmentPath,
+  buildTrendingInfographicsData,
+  getFeaturedRoles,
+  getUserDevPath,
+  listCertificates,
+} from '@/lib/human/development.ts';
+import { CapabilityPlatform } from '@/components/human/CapabilityPlatform.tsx';
 
 export const metadata: Metadata = {
-  title: 'Capability Assessments & Behavioral Lab',
+  title: 'Human Capability Development Platform · WhoIsMoth',
   description:
-    'Measure and develop human capabilities through situational judgment tests, cognitive flexibility tasks, trust games, and realistic consequence simulations.',
+    'Build the human skills that move your career forward: interactive behavioral tests across 15 capability families, personalized role pathways, and verifiable completion certificates.',
   alternates: { canonical: '/assessments' },
 };
 
 export const dynamic = 'force-dynamic';
 
 export default async function AssessmentsPage() {
-  const [user, assessments] = await Promise.all([currentUser(), listAssessments()]);
-  const attempts = user ? await listAssessmentAttempts({ userId: user.id, limit: 30 }) : [];
+  const user = await currentUser();
+  const [assessments, idx, featuredRoles, attempts, certificates, savedPath] = await Promise.all([
+    listAssessments(),
+    hxIndex(),
+    getFeaturedRoles(),
+    listAssessmentAttempts({ userId: user?.id ?? null, limit: 80 }),
+    listCertificates({ userId: user?.id ?? null, limit: 30 }),
+    getUserDevPath({ userId: user?.id ?? null }),
+  ]);
+
+  const initialRoleId = savedPath?.currentRoleId ?? featuredRoles[0]?.id ?? null;
+  const initialTargetRoleId = savedPath?.targetRoleId ?? null;
+  const initialPathway = await buildRoleDevelopmentPath({
+    currentRoleId: initialRoleId,
+    targetRoleId: initialTargetRoleId,
+    attempts,
+  });
+
+  const [initialInfographics, initialDashboard] = await Promise.all([
+    buildTrendingInfographicsData(initialPathway, idx),
+    Promise.resolve(buildDashboardSummary(attempts, certificates, initialPathway, idx)),
+  ]);
 
   return (
-    <main className="asmt-page">
-      <header className="asmt-page-head">
-        <div>
-          <p className="hx-eyebrow">Human Capability Measurement Lab</p>
-          <h1>Measure what actually holds up under pressure.</h1>
-          <p className="asmt-page-sub">
-            Interactive situational judgment tests, cognitive flexibility tasks, trust games, and crisis simulations.
-            No personality labels—only observable behavioral choices, calibrated feedback, and concrete development drills.
-          </p>
-        </div>
-        <div className="asmt-page-links">
-          <Link href="/human-jobs/capabilities" className="btn btn-sm">
-            Explore capability index
-          </Link>
-          <Link href="/project-planner" className="btn btn-sm btn-orange">
-            Map team capabilities →
-          </Link>
-        </div>
-      </header>
-
-      <div className="asmt-evidence-bar">
-        <div>
-          <strong>Self-reported</strong>
-          <span>Useful for reflection, prone to bias. Never used alone for scoring here.</span>
-        </div>
-        <div>
-          <strong>Observed performance</strong>
-          <span>Measured live through structured trade-offs, rule shifts, and consequence simulations.</span>
-        </div>
-        <div>
-          <strong>Externally validated</strong>
-          <span>Verified inside real projects via TRACE human contribution evidence &amp; peer review.</span>
-        </div>
-      </div>
-
-      <AssessmentsCatalog assessments={assessments} initialAttempts={attempts} />
-    </main>
+    <CapabilityPlatform
+      assessments={assessments.map((a) => ({
+        id: a.id,
+        slug: a.slug,
+        title: a.title,
+        summary: a.summary,
+        methodology: a.methodology,
+        validationStatus: a.validationStatus,
+        durationMinutes: a.durationMinutes,
+        familyId: a.familyId,
+        version: a.version ?? 'v2.0',
+        format: a.format ?? 'sjt',
+        formatLabel: FORMAT_LABELS[a.format ?? 'sjt'],
+        difficultyTier: a.difficultyTier ?? 2,
+        difficultyLabel: a.difficultyLabel ?? 'Developing',
+        timerSecondsPerRound: a.timerSecondsPerRound ?? null,
+        feedbackMode: a.feedbackMode ?? 'immediate',
+        capabilityIds: a.capabilityIds,
+        scenarioCount: a.scenarios.length,
+      }))}
+      families={idx.families.map((f) => ({ id: f.id, name: f.name, color: f.color }))}
+      featuredRoles={featuredRoles}
+      initialPathway={initialPathway}
+      initialInfographics={initialInfographics}
+      initialDashboard={initialDashboard}
+      initialAttempts={attempts}
+      initialCertificates={certificates}
+    />
   );
 }

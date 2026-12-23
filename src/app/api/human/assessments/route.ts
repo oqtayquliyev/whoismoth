@@ -1,12 +1,15 @@
-// GET /api/human/assessments — list published behavioral assessments + caller's recent attempt history
-// POST /api/human/assessments — score & persist an interactive assessment attempt with improvement delta
+// GET /api/human/assessments — list published behavioral assessments + caller's recent attempt history & certificates
+// POST /api/human/assessments — score & persist an interactive assessment attempt with improvement delta & performance telemetry
 import { currentUser } from '@/lib/session.ts';
 import { hitRateLimit } from '@/lib/ratelimit.ts';
 import {
+  ASSESSMENT_BY_SLUG,
+  FORMAT_LABELS,
   listAssessmentAttempts,
   listAssessments,
   recordAssessmentAttempt,
 } from '@/lib/human/assessments.ts';
+import { listCertificates } from '@/lib/human/development.ts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,12 +21,19 @@ export async function GET(req: Request) {
 
   try {
     const [user, assessments] = await Promise.all([currentUser(), listAssessments()]);
-    const attempts = await listAssessmentAttempts({
-      userId: user?.id ?? null,
-      sessionKey,
-      assessmentSlug: slug || undefined,
-      limit: 20,
-    });
+    const [attempts, certificates] = await Promise.all([
+      listAssessmentAttempts({
+        userId: user?.id ?? null,
+        sessionKey,
+        assessmentSlug: slug || undefined,
+        limit: 40,
+      }),
+      listCertificates({
+        userId: user?.id ?? null,
+        sessionKey,
+        limit: 20,
+      }),
+    ]);
 
     return Response.json({
       assessments: assessments.map((a) => ({
@@ -35,10 +45,19 @@ export async function GET(req: Request) {
         validationStatus: a.validationStatus,
         durationMinutes: a.durationMinutes,
         familyId: a.familyId,
+        version: a.version ?? 'v2.0',
+        format: a.format ?? 'sjt',
+        formatLabel: FORMAT_LABELS[a.format ?? 'sjt'],
+        difficultyTier: a.difficultyTier ?? 2,
+        difficultyLabel: a.difficultyLabel ?? 'Developing',
+        timerSecondsPerRound: a.timerSecondsPerRound ?? null,
+        feedbackMode: a.feedbackMode ?? 'immediate',
+        ruleShiftRound: a.ruleShiftRound ?? null,
         capabilityIds: a.capabilityIds,
         scenarioCount: a.scenarios.length,
       })),
       attempts,
+      certificates,
     });
   } catch (err) {
     console.error('[api/human/assessments] GET error:', err instanceof Error ? err.message : err);
@@ -86,16 +105,50 @@ export async function POST(req: Request) {
     });
     if (!result) return Response.json({ error: 'Assessment not found.' }, { status: 404 });
 
+    const def = ASSESSMENT_BY_SLUG.get(slug);
+    const enrichedDebrief = result.debrief.map((d) => {
+      const sc = def?.scenarios.find((s) => s.id === d.scenarioId);
+      const chosen = sc?.options.find((o) => o.id === d.chosenId);
+      const best = sc
+        ? [...sc.options].sort(
+            (a, b) =>
+              Object.values(b.scores).reduce((x, y) => x + y, 0) -
+              Object.values(a.scores).reduce((x, y) => x + y, 0),
+          )[0]
+        : undefined;
+      return {
+        ...d,
+        chosenLabel: chosen?.label ?? '',
+        bestLabel: best?.label ?? '',
+        bestRationale: best?.rationale ?? '',
+      };
+    });
+
     const history = await listAssessmentAttempts({
       userId: user?.id ?? null,
       sessionKey,
       assessmentSlug: slug,
-      limit: 10,
+      limit: 12,
     });
 
     return Response.json({
       ok: true,
-      ...result,
+      attempt: result.attempt,
+      attemptId: result.attempt.id,
+      score: result.attempt.score,
+      level: result.attempt.level,
+      levelNum: result.attempt.levelNum,
+      accuracyPct: result.attempt.accuracyPct,
+      consistencyPct: result.attempt.consistencyPct,
+      adaptabilityPct: result.attempt.adaptabilityPct,
+      dimensionScores: result.attempt.dimensionScores,
+      recommendations: result.attempt.recommendations,
+      strongestAreas: result.strongestAreas,
+      growthAreas: result.growthAreas,
+      previousScore: result.previousScore,
+      delta: result.delta,
+      certificateEligible: result.certificateEligible,
+      debrief: enrichedDebrief,
       history,
     });
   } catch (err) {

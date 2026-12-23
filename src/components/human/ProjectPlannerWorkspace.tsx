@@ -404,13 +404,13 @@ export function ProjectPlannerWorkspace({
       {/* Compact Header & Step Navigation */}
       <header className="pp-head">
         <div>
-          <p className="hx-eyebrow">Project Intelligence · {blueprints.length.toLocaleString()} Templates</p>
           <h1>Project Planner</h1>
           <p className="pp-sub">
             Turn an initiative into phases, roles, human capabilities, and an actionable hiring table—step by step.
           </p>
         </div>
         <div className="pp-head-actions">
+          <span className="count-chip tnum">{blueprints.length.toLocaleString()} Project templates</span>
           <LiquidTabs<StepKey>
             ariaLabel="Project planner steps"
             value={step}
@@ -630,7 +630,6 @@ export function ProjectPlannerWorkspace({
         <div className="pp-stack">
           <section className="pp-summary-bar">
             <div>
-              <span className="hx-eyebrow">{plan.category} · {workOrder === 'parallel' ? 'Parallel tracks' : 'Sequential phases'}</span>
               <h2>{projectTitle || plan.title}</h2>
               <p className="pp-muted">{brief || plan.summary}</p>
             </div>
@@ -936,16 +935,18 @@ export function ProjectPlannerWorkspace({
             <section className="pp-panel pp-inspector">
               <div className="pp-panel-head">
                 <div>
-                  <span className="hx-eyebrow">
-                    Role Inspector · {selectedRole.industry} · 2030 outlook: {selectedRole.outlookLabel} ({selectedRole.growth2030 >= 0 ? '+' : ''}{selectedRole.growth2030}%)
-                  </span>
                   <h3>{selectedRole.title} — {selectedRole.specialization}</h3>
                 </div>
-                {selectedRole.roleId && (
-                  <Link href={`/human-jobs?role=${selectedRole.roleId}`} className="btn btn-sm">
-                    Full profession outlook →
-                  </Link>
-                )}
+                <div className="res-sec-right">
+                  <span className="count-chip tnum">
+                    2030: {selectedRole.growth2030 >= 0 ? '+' : ''}{selectedRole.growth2030}%
+                  </span>
+                  {selectedRole.roleId && (
+                    <Link href={`/human-jobs?role=${selectedRole.roleId}`} className="btn btn-sm">
+                      Full profession outlook →
+                    </Link>
+                  )}
+                </div>
               </div>
 
               <div className="pp-insp-grid">

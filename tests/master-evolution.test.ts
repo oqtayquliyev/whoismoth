@@ -147,7 +147,7 @@ describe('Master Product Evolution: 1,000+ Capabilities, 1,000+ Roles, 200+ Temp
     });
     assert.ok(r2, 'Second attempt should succeed');
     assert.equal(r2.attempt.score, 100);
-    assert.equal(r2.attempt.level, 'Exceptional');
+    assert.equal(r2.attempt.level, 'Professional Mastery');
     assert.ok((r2.delta ?? 0) > 0, 'Second attempt should show positive score improvement delta');
 
     const history = await listAssessmentAttempts({ userId: null, sessionKey: 'test_session_01', assessmentSlug: asmt.slug });

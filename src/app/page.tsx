@@ -9,6 +9,7 @@ import { DEMO_PROJECTS } from '@/lib/demoProjects.ts';
 import { ProjectBox } from '@/components/ProjectBox.tsx';
 import { CentralSearch } from '@/components/CentralSearch.tsx';
 import { ExploreGraph } from '@/components/human/ExploreGraph.tsx';
+import { EmpathyValueInfographic } from '@/components/human/EmpathyValueInfographic.tsx';
 import { CounterRoll, FlipCard } from '@/components/MotionEffects.tsx';
 import { cachedGraph } from '@/lib/human/cache.ts';
 import { budget, hxIndex } from '@/lib/human/store.ts';
@@ -117,7 +118,7 @@ export default async function Home() {
     .slice(0, 4);
 
   const faq: [string, string][] = [
-    ['What is WhoIsMoth?', 'A human capabilities research platform and multi-role project workspace mapping what makes humans irreplaceable, measuring behavioral judgment, and turning complex initiatives into accountable teams.'],
+    ['What is WhoIsMoth?', 'A human capabilities research platform and multi-role project workspace mapping what makes humans valuable, measuring behavioral judgment, and turning complex initiatives into accountable teams.'],
     ['How are capabilities measured?', 'Through situational judgment tests, cognitive flexibility tasks, trust games, and project-based TRACE Human Contribution evidence—clearly distinguishing self-reported, observed, and externally validated signals.'],
     ['How does the Project Planner work?', `Pick from ${stats.templatesCount.toLocaleString()} structured templates or describe a custom initiative to generate phases, deliverables, roles, required human capabilities, and a live hiring table.`],
     ['How do live multi-role projects work?', `One project table for your entire team with a flat ${fees.clientPct}% client fee, pros keeping ${100 - fees.proPct}%, and verified Human Insight Question proposals.`],
@@ -131,7 +132,6 @@ export default async function Home() {
       <section className="res-hero">
         <div className="wrap res-hero-in">
           <div className="res-hero-copy">
-            <p className="hx-eyebrow">Human Capabilities Research · Labor Intelligence · Accountable Teams</p>
             <h1>Understanding what makes humans valuable.</h1>
             <p className="res-hero-sub">
               An open research index of <strong className="tnum">{stats.capabilitiesCount.toLocaleString()}</strong> human capabilities,{' '}
@@ -160,6 +160,9 @@ export default async function Home() {
           </div>
         </div>
       </section>
+
+      {/* EDITORIAL INTERACTIVE INFOGRAPHIC DIRECTLY BELOW HERO */}
+      <EmpathyValueInfographic />
 
       {/* LIVE RESEARCH METRICS STRIP */}
       <section className="res-metrics-band" aria-label="Live research database metrics">
@@ -195,15 +198,17 @@ export default async function Home() {
       <section className="wrap res-sec" aria-labelledby="res-caps-h">
         <div className="res-sec-head">
           <div>
-            <p className="hx-eyebrow">Capability Taxonomy · {stats.familiesCount} Research Families</p>
             <h2 id="res-caps-h">Explore Human Capabilities</h2>
             <p className="res-sec-sub">
               Every capability is documented with observable behavioral indicators, AI exposure context, assessment methods, and deliberate practice pathways.
             </p>
           </div>
-          <Link href="/human-jobs/capabilities" className="btn btn-sm">
-            View all {stats.capabilitiesCount.toLocaleString()} capabilities →
-          </Link>
+          <div className="res-sec-right">
+            <span className="count-chip tnum">{stats.familiesCount} Research families</span>
+            <Link href="/human-jobs/capabilities" className="btn btn-sm">
+              View all {stats.capabilitiesCount.toLocaleString()} capabilities →
+            </Link>
+          </div>
         </div>
 
         <div className="res-fam-grid">
@@ -212,8 +217,8 @@ export default async function Home() {
             return (
               <Link key={fam.id} href={`/human-jobs/capabilities?f=${fam.id}`} className="res-fam-card m-spot">
                 <div className="res-fam-top">
-                  <span className="res-fam-count tnum">{count} capabilities</span>
                   <span className="res-fam-arrow" aria-hidden="true">→</span>
+                  <span className="count-chip tnum">{count} capabilities</span>
                 </div>
                 <h3>{fam.name}</h3>
                 <p>{fam.summary}</p>
@@ -228,15 +233,17 @@ export default async function Home() {
         <div className="wrap res-sec">
           <div className="res-sec-head">
             <div>
-              <p className="hx-eyebrow">Behavioral Measurement Lab</p>
               <h2 id="res-asmt-h">Measure Your Human Capabilities</h2>
               <p className="res-sec-sub">
                 Skip personality quizzes. Test your judgment through situational dilemmas, rule shifts, trust games, and crisis triage—with concrete development drills.
               </p>
             </div>
-            <Link href="/assessments" className="btn btn-ink btn-sm">
-              Open assessments lab ({stats.assessmentsCount}) →
-            </Link>
+            <div className="res-sec-right">
+              <span className="count-chip tnum">{stats.assessmentsCount} Assessments</span>
+              <Link href="/assessments" className="btn btn-ink btn-sm">
+                Open development platform →
+              </Link>
+            </div>
           </div>
 
           <div className="res-asmt-grid">
@@ -246,13 +253,13 @@ export default async function Home() {
                   <span className={a.validationStatus === 'validated' ? 'asmt-val' : 'asmt-exp'}>
                     {a.validationStatus === 'validated' ? 'Validated' : 'Experimental'}
                   </span>
-                  <span className="tnum res-asmt-dur">~{a.durationMinutes} min</span>
+                  <span className="count-chip tnum">~{a.durationMinutes} min</span>
                 </div>
                 <h3>{a.title}</h3>
                 <p>{a.summary}</p>
                 <div className="res-asmt-foot">
                   <span>{a.methodology}</span>
-                  <Link href={`/assessments/${a.slug}`} className="res-inline-link">
+                  <Link href={`/assessments/${a.slug}?start=1`} className="res-inline-link">
                     Launch →
                   </Link>
                 </div>
@@ -266,15 +273,17 @@ export default async function Home() {
       <section className="wrap res-sec" aria-labelledby="res-fow-h">
         <div className="res-sec-head">
           <div>
-            <p className="hx-eyebrow">Live Labor Intelligence · 2026–2030 Forecast</p>
             <h2 id="res-fow-h">Understand the Future of Work</h2>
             <p className="res-sec-sub">
               Explore how {stats.totalRoles.toLocaleString()} professions connect to human capabilities, AI exposure, and emerging roles. Click any node to drill in or expand fullscreen.
             </p>
           </div>
-          <Link href="/human-jobs/roles" className="btn btn-sm">
-            Explore role market →
-          </Link>
+          <div className="res-sec-right">
+            <span className="count-chip tnum">{stats.totalRoles.toLocaleString()} Professions</span>
+            <Link href="/human-jobs/roles" className="btn btn-sm">
+              Explore role market →
+            </Link>
+          </div>
         </div>
 
         <ExploreGraph
@@ -290,25 +299,29 @@ export default async function Home() {
         <div className="wrap res-sec">
           <div className="res-sec-head">
             <div>
-              <p className="hx-eyebrow">For Organizations · {stats.templatesCount.toLocaleString()} Project Templates</p>
               <h2 id="res-org-h">Design capability-backed project teams.</h2>
               <p className="res-sec-sub">
                 Start from an industry template or describe your initiative. Generate clear execution phases, required roles, essential human capabilities, and an actionable hiring table.
               </p>
             </div>
-            <Link href="/project-planner" className="btn btn-orange btn-sm">
-              Open Project Planner →
-            </Link>
+            <div className="res-sec-right">
+              <span className="count-chip tnum">{stats.templatesCount.toLocaleString()} Project templates</span>
+              <Link href="/project-planner" className="btn btn-orange btn-sm">
+                Open Project Planner →
+              </Link>
+            </div>
           </div>
 
           <div className="res-org-grid">
             {featuredTemplates.map((bp) => (
               <Link key={bp.slug} href={`/project-planner?type=${encodeURIComponent(bp.slug)}`} className="res-org-card m-spot">
-                <span className="pp-tpl-cat">{bp.category}</span>
-                <h3>{bp.name}</h3>
+                <div className="res-org-top">
+                  <h3>{bp.name}</h3>
+                  <span className="count-chip tnum">{bp.roles.length} roles</span>
+                </div>
                 <p>{bp.summary}</p>
                 <div className="pp-tpl-meta tnum">
-                  <span>{bp.roles.length} roles</span>
+                  <span>{bp.category}</span>
                   <span>·</span>
                   <span>~{bp.typicalWeeks}w</span>
                   <span>·</span>
@@ -324,15 +337,17 @@ export default async function Home() {
       <section className="wrap res-sec" aria-labelledby="pj-title">
         <div className="res-sec-head">
           <div>
-            <p className="hx-eyebrow">Live Multi-Role Workspaces · Verified TRACE Proposals</p>
             <h2 id="pj-title">Open Projects</h2>
             <p className="res-sec-sub">
               Apply directly to specific roles with your reasoning and human judgment—no paid bids, transparent role budgets.
             </p>
           </div>
-          <Link href="/tables" className="btn btn-sm">
-            See all open projects →
-          </Link>
+          <div className="res-sec-right">
+            <span className="count-chip tnum">{jobs.length} Featured tables</span>
+            <Link href="/tables" className="btn btn-sm">
+              See all open projects →
+            </Link>
+          </div>
         </div>
         <div className="pb-grid">
           {jobs.map((j) => (
@@ -346,11 +361,13 @@ export default async function Home() {
         <div className="wrap res-sec">
           <div className="res-sec-head">
             <div>
-              <p className="hx-eyebrow">Scientific Grounding &amp; Measurement Integrity</p>
               <h2 id="res-meth-h">Research &amp; Methodology</h2>
               <p className="res-sec-sub">
                 We separate self-perception from observed behavior and real-world project proof. Flip any method card to inspect how it works.
               </p>
+            </div>
+            <div className="res-sec-right">
+              <span className="count-chip tnum">{RESEARCH_METHODS.length} Methods</span>
             </div>
           </div>
 
@@ -369,7 +386,6 @@ export default async function Home() {
                 }
                 back={
                   <div className="res-flip-face res-flip-back">
-                    <span className="hx-eyebrow">Scoring &amp; Evidence</span>
                     <h3>{m.name}</h3>
                     <p>{m.back}</p>
                     <span className="res-flip-hint">← Flip back</span>
@@ -400,7 +416,6 @@ export default async function Home() {
       <section className="wrap res-sec">
         <div className="res-final-cta">
           <div>
-            <p className="hx-eyebrow">WhoIsMoth Research &amp; Platform</p>
             <h2>The future of work needs a better understanding of people.</h2>
             <p>
               Explore human capabilities, benchmark your judgment in the lab, or structure your next multi-role initiative.

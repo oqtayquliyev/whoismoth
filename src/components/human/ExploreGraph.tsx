@@ -312,7 +312,6 @@ export function ExploreGraph({
           ) : null}
 
           <header className="gx-head" key={`t${gen}`}>
-            <p className="gx-eyebrow">{displayEyebrow}</p>
             <h2 className="gx-h">{displayTitle}</h2>
             <p className="gx-facts">
               <span className={`gx-badge ${f.tone}`}>{TONE_WORD[f.tone]}</span>

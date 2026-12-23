@@ -1,8 +1,13 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
 import { currentUser } from '@/lib/session.ts';
-import { getAssessmentBySlug, listAssessmentAttempts } from '@/lib/human/assessments.ts';
+import {
+  FORMAT_LABELS,
+  getAssessmentBySlug,
+  listAssessmentAttempts,
+  listAssessments,
+} from '@/lib/human/assessments.ts';
 import { hxIndex } from '@/lib/human/store.ts';
 import { AssessmentRunner } from '@/components/human/AssessmentRunner.tsx';
 
@@ -10,58 +15,94 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const a = await getAssessmentBySlug(slug);
-  if (!a) return { title: 'Assessment not found' };
+  const assessment = await getAssessmentBySlug(slug);
+  if (!assessment) return { title: 'Assessment not found · WhoIsMoth' };
   return {
-    title: `${a.title} · Capability Assessment`,
-    description: a.summary,
-    alternates: { canonical: `/assessments/${a.slug}` },
+    title: `${assessment.title} · Capability Assessment · WhoIsMoth`,
+    description: assessment.summary,
+    alternates: { canonical: `/assessments/${assessment.slug}` },
   };
 }
 
-export default async function AssessmentDetailPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  const [assessment, user, idx] = await Promise.all([getAssessmentBySlug(slug), currentUser(), hxIndex()]);
+export default async function AssessmentDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ start?: string }>;
+}) {
+  const [{ slug }, sp, user] = await Promise.all([params, searchParams, currentUser()]);
+  const [assessment, allAssessments, idx] = await Promise.all([
+    getAssessmentBySlug(slug),
+    listAssessments(),
+    hxIndex(),
+  ]);
   if (!assessment) notFound();
 
-  const initialHistory = user
-    ? await listAssessmentAttempts({ userId: user.id, assessmentSlug: assessment.slug, limit: 10 })
-    : [];
+  const history = await listAssessmentAttempts({
+    userId: user?.id ?? null,
+    assessmentSlug: assessment.slug,
+    limit: 12,
+  });
 
-  const linkedCapabilities = assessment.capabilityIds
-    .map((id) => {
-      const found = idx.caps.get(id);
-      return found ? { id: found.id, name: found.name } : null;
-    })
-    .filter((x): x is { id: string; name: string } => Boolean(x));
+  const caps = assessment.capabilityIds
+    .map((id) => idx.caps.get(id))
+    .filter((c): c is NonNullable<typeof c> => Boolean(c));
 
-  // Fallback to family capabilities if exact slug aliases differ
-  const fallbackCaps =
-    linkedCapabilities.length >= 2
-      ? linkedCapabilities
-      : idx.list
-          .filter((c) => c.family_id === assessment.familyId)
-          .slice(0, 4)
-          .map((c) => ({ id: c.id, name: c.name }));
+  const currentIdx = allAssessments.findIndex((a) => a.slug === assessment.slug);
+  const nextDef =
+    allAssessments.find((a, i) => i > currentIdx && a.familyId === assessment.familyId) ??
+    allAssessments[(currentIdx + 1) % allAssessments.length] ??
+    null;
 
   return (
-    <main className="asmt-page">
-      <div className="asmt-crumb">
-        <Link href="/assessments">← All capability assessments</Link>
-      </div>
+    <div className="wrap asmt-detail-page">
+      <nav className="asmt-crumb" aria-label="Breadcrumb">
+        <Link href="/assessments">← Capability Development Platform</Link>
+        <div className="asmt-crumb-chips">
+          <span className="count-chip">{FORMAT_LABELS[assessment.format ?? 'sjt']}</span>
+          <span className="count-chip tnum">
+            Level {assessment.difficultyTier ?? 2} · ~{assessment.durationMinutes} min
+          </span>
+        </div>
+      </nav>
+
       <header className="asmt-detail-head">
-        <p className="hx-eyebrow">
-          {assessment.methodology} · {assessment.validationStatus === 'validated' ? 'Validated instrument' : 'Experimental exercise'}
-        </p>
         <h1>{assessment.title}</h1>
-        <p className="asmt-page-sub">{assessment.summary}</p>
+        <p>{assessment.summary}</p>
       </header>
 
       <AssessmentRunner
         assessment={assessment}
-        initialHistory={initialHistory}
-        linkedCapabilities={fallbackCaps}
+        initialHistory={history}
+        autoStart={sp.start === '1'}
+        defaultHolderName={user?.name ?? ''}
+        nextAssessment={nextDef && nextDef.slug !== assessment.slug ? { slug: nextDef.slug, title: nextDef.title } : null}
       />
-    </main>
+
+      {/* Related Capabilities & Professions */}
+      <section className="asmt-related">
+        <div className="asmt-rel-col">
+          <h3>Capabilities measured</h3>
+          <div className="asmt-rel-chips">
+            {caps.map((c) => (
+              <Link key={c.id} href={`/human-jobs/capabilities/${c.id}`} className="asmt-rel-chip">
+                {c.name}
+              </Link>
+            ))}
+          </div>
+        </div>
+        <div className="asmt-rel-col">
+          <h3>Professions where this capability is critical</h3>
+          <div className="asmt-rel-chips">
+            {assessment.relatedRoles.map((r) => (
+              <Link key={r} href={`/human-jobs/roles?q=${encodeURIComponent(r)}`} className="asmt-rel-chip">
+                {r}
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }
