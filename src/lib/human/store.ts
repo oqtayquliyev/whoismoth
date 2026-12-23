@@ -13,7 +13,7 @@ import { rank, toDevelop, type Candidate, type EnvKey, type MatchResult, type Pr
 import { cleanSkillIds, LENS_CONTRIBUTION, LENS_SKILLS, MAX_SEAT_SKILLS, splitSkills } from './skills.ts';
 import { SOURCES, SOURCE_REVIEWED } from './sources.ts';
 
-export const SEED_VERSION = `2026-11-11.2:${CAPABILITY_SEED.length}:${RESEARCH.length}:${FUTURE_SEED.length}:${SOURCES.length}`;
+export const SEED_VERSION = `2026-12-23.1:${CAPABILITY_SEED.length}:${RESEARCH.length}:${FUTURE_SEED.length}:${SOURCES.length}`;
 
 // ---------- seeding ----------
 
@@ -41,10 +41,21 @@ async function seed(db: Db) {
   await insertMany(
     db,
     'hx_capabilities',
-    ['id', 'num', 'aliases', 'name', 'family_id', 'basis', 'definition', 'industries', 'sections', 'search', 'updated_at'],
-    CAPABILITY_SEED.map((c) => [c.id, c.num, c.aliases.join(','), c.name, c.familyId, c.basis, c.definition, c.industries.join('\n'), c.sections.join('\n'), `${c.name} ${c.definition}`.toLowerCase(), now]),
+    [
+      'id', 'num', 'aliases', 'name', 'family_id', 'basis', 'definition', 'industries', 'sections',
+      'indicators', 'related_caps', 'ai_exposure', 'assessment_methods', 'development_methods', 'importance_tier',
+      'search', 'updated_at',
+    ],
+    CAPABILITY_SEED.map((c) => [
+      c.id, c.num, c.aliases.join(','), c.name, c.familyId, c.basis, c.definition, c.industries.join('\n'), c.sections.join('\n'),
+      c.indicators.join('\n'), c.relatedCaps.join('\n'), c.aiExposure, c.assessmentMethods.join('\n'), c.developmentMethods.join('\n'), c.importanceTier,
+      `${c.name} ${c.definition} ${c.indicators.join(' ')}`.toLowerCase(), now,
+    ]),
     `ON CONFLICT (id) DO UPDATE SET num = excluded.num, aliases = excluded.aliases, name = excluded.name, family_id = excluded.family_id, basis = excluded.basis,
-       definition = excluded.definition, industries = excluded.industries, sections = excluded.sections, search = excluded.search, updated_at = excluded.updated_at
+       definition = excluded.definition, industries = excluded.industries, sections = excluded.sections,
+       indicators = excluded.indicators, related_caps = excluded.related_caps, ai_exposure = excluded.ai_exposure,
+       assessment_methods = excluded.assessment_methods, development_methods = excluded.development_methods, importance_tier = excluded.importance_tier,
+       search = excluded.search, updated_at = excluded.updated_at
      WHERE hx_capabilities.origin = 'seed'`,
   );
   await insertMany(
@@ -165,6 +176,12 @@ export interface CapRow {
   ai_assist: string;
   human_remains: string;
   industries: string;
+  indicators: string;
+  related_caps: string;
+  ai_exposure: string;
+  assessment_methods: string;
+  development_methods: string;
+  importance_tier: string;
   status: string;
   origin: string;
   roles: number; // number of published roles where it matters
@@ -180,7 +197,9 @@ async function loadIndex(): Promise<HxIndex> {
   await ensureHuman();
   const db = await getDb();
   const fams = await db.all<Omit<FamilyRow, 'count'>>('SELECT id, code, name, icon, color, summary, why, ai_assist, human_remains FROM hx_families ORDER BY position, name');
-  const caps = await db.all<Omit<CapRow, 'roles' | 'essential'>>('SELECT id, num, name, family_id, basis, definition, why_value, ai_assist, human_remains, industries, status, origin FROM hx_capabilities ORDER BY num, name');
+  const caps = await db.all<Omit<CapRow, 'roles' | 'essential'>>(
+    'SELECT id, num, name, family_id, basis, definition, why_value, ai_assist, human_remains, industries, indicators, related_caps, ai_exposure, assessment_methods, development_methods, importance_tier, status, origin FROM hx_capabilities ORDER BY num, name',
+  );
   const counts = await db.all<{ capability_id: string; n: number; e: number }>(
     `SELECT rc.capability_id, COUNT(*) AS n, SUM(CASE WHEN rc.importance = 'essential' THEN 1 ELSE 0 END) AS e
      FROM hx_role_caps rc JOIN hx_roles r ON r.id = rc.role_id WHERE r.status = 'published' GROUP BY rc.capability_id`,
@@ -327,10 +346,18 @@ export async function capabilityDetail(id: string) {
      WHERE a.capability_id = ? GROUP BY b.capability_id ORDER BY n DESC LIMIT 12`,
     [id],
   );
-  const related = co.map((x) => idx.caps.get(x.id)).filter((x): x is CapRow => Boolean(x && x.status === 'published'));
+  const seedRelated = (c.related_caps ? c.related_caps.split('\n').filter(Boolean) : [])
+    .map((rid) => idx.caps.get(rid))
+    .filter((x): x is CapRow => Boolean(x && x.status === 'published'));
+  const coRelated = co.map((x) => idx.caps.get(x.id)).filter((x): x is CapRow => Boolean(x && x.status === 'published'));
+  const seenRel = new Set<string>();
+  const related = [...coRelated, ...seedRelated].filter((r) => (seenRel.has(r.id) ? false : (seenRel.add(r.id), true))).slice(0, 12);
   const sameFamily = idx.list.filter((x) => x.family_id === c.family_id && x.id !== c.id && !related.some((r) => r.id === x.id)).slice(0, 6);
   const fam = idx.families.find((f) => f.id === c.family_id)!;
   const industries = [...new Set([...(c.industries ? c.industries.split('\n') : []), ...roles.map((r) => r.industry)])].filter(Boolean).slice(0, 12);
+  const indicators = c.indicators ? c.indicators.split('\n').filter(Boolean) : [];
+  const assessmentMethods = c.assessment_methods ? c.assessment_methods.split('\n').filter(Boolean) : [];
+  const developmentMethods = c.development_methods ? c.development_methods.split('\n').filter(Boolean) : [];
   const examples = roles
     .slice(0, 3)
     .map((r) => {
@@ -338,7 +365,23 @@ export async function capabilityDetail(id: string) {
       return res ? { role: r.title, id: r.id, text: res.daily } : null;
     })
     .filter((x): x is { role: string; id: number; text: string } => Boolean(x));
-  return { cap: c, card: toCard(c, idx), family: fam, roles, futures, related, sameFamily, industries, examples, basis: BASIS[c.basis] };
+  return {
+    cap: c,
+    card: toCard(c, idx),
+    family: fam,
+    roles,
+    futures,
+    related,
+    sameFamily,
+    industries,
+    indicators,
+    assessmentMethods,
+    developmentMethods,
+    aiExposure: c.ai_exposure || 'Low',
+    importanceTier: c.importance_tier || 'essential',
+    examples,
+    basis: BASIS[c.basis],
+  };
 }
 
 // ---------- roles ----------

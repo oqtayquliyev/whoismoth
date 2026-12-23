@@ -27,6 +27,10 @@ export interface RecommendedAdditionDef {
   triggerKeywords?: string[];
 }
 
+import { PROJECT_TEMPLATES_CATALOG, type ExtendedProjectBlueprint, type ProjectPhaseDef } from './projectTemplatesCatalog.ts';
+
+export type { ExtendedProjectBlueprint, ProjectPhaseDef };
+
 export interface ProjectBlueprintSeed {
   id: string;
   slug: string;
@@ -40,6 +44,9 @@ export interface ProjectBlueprintSeed {
   edges: BlueprintEdgeDef[];
   recommendedAdditions: RecommendedAdditionDef[];
   keywords: string;
+  phases?: ProjectPhaseDef[];
+  typicalBudgetCents?: number;
+  typicalWeeks?: number;
 }
 
 export const OBJECTIVE_OPTIONS = [
@@ -64,7 +71,7 @@ export const OUTCOME_OPTIONS = [
   'Legal, privacy, and risk readiness',
 ] as const;
 
-export const PROJECT_BLUEPRINTS: ProjectBlueprintSeed[] = [
+const CURATED_BLUEPRINTS: ProjectBlueprintSeed[] = [
   {
     id: 'bp-saas-product',
     slug: 'saas-product',
@@ -895,3 +902,86 @@ export const PROJECT_BLUEPRINTS: ProjectBlueprintSeed[] = [
     keywords: 'research strategy pitch deck fundraising business plan market validation financial',
   },
 ];
+
+function defaultPhasesFor(bp: ProjectBlueprintSeed): ProjectPhaseDef[] {
+  const byStage = (stage: BlueprintRoleDef['stage']) =>
+    bp.roles.filter((r) => r.stage === stage).map((r) => r.title);
+  const allTitles = bp.roles.map((r) => r.title);
+  const p1Owners = byStage('discover').length ? byStage('discover') : allTitles.slice(0, 2);
+  const p2Owners = byStage('design').length ? byStage('design') : allTitles.slice(1, 3);
+  const p3Owners = byStage('build').length ? byStage('build') : allTitles.slice(1, 3);
+  const p4Owners = [...byStage('verify'), ...byStage('launch')];
+  return [
+    {
+      id: `${bp.slug}-p1`,
+      name: '1. Scope & Alignment',
+      window: 'Weeks 1–2',
+      ownerRoles: p1Owners.length ? p1Owners : allTitles.slice(0, 1),
+      tasks: [
+        'Align on project objectives, constraints, and measurable success criteria',
+        'Review existing context, stakeholders, and key risks before execution',
+      ],
+      deliverables: [bp.roles[0]?.deliverables ?? 'Signed scope brief and milestone roadmap'],
+    },
+    {
+      id: `${bp.slug}-p2`,
+      name: '2. Architecture & Design',
+      window: 'Weeks 3–4',
+      ownerRoles: p2Owners.length ? p2Owners : allTitles.slice(0, 2),
+      tasks: [
+        'Develop core design, messaging, or structural architecture',
+        'Pressure-test key decisions and trade-offs with stakeholders',
+      ],
+      deliverables: [bp.roles[1]?.deliverables ?? 'Approved design and architecture specifications'],
+      dependsOn: '1. Scope & Alignment',
+    },
+    {
+      id: `${bp.slug}-p3`,
+      name: '3. Execution & Build',
+      window: 'Weeks 5–7',
+      ownerRoles: p3Owners.length ? p3Owners : allTitles.slice(0, 2),
+      tasks: [
+        'Execute core deliverables with transparent reasoning and checkpoints',
+        'Integrate handoffs across roles and address edge cases early',
+      ],
+      deliverables: [bp.roles[2]?.deliverables ?? bp.outcomes[0] ?? 'Core production deliverables'],
+      dependsOn: '2. Architecture & Design',
+    },
+    {
+      id: `${bp.slug}-p4`,
+      name: '4. Verification & Launch',
+      window: 'Week 8',
+      ownerRoles: p4Owners.length ? p4Owners : allTitles.slice(-2),
+      tasks: [
+        'Run independent quality, security, or editorial verification',
+        'Complete launch readiness checks and clean handoff documentation',
+      ],
+      deliverables: [bp.roles[bp.roles.length - 1]?.deliverables ?? 'Verified launch sign-off and handoff'],
+      dependsOn: '3. Execution & Build',
+    },
+  ];
+}
+
+export const PROJECT_BLUEPRINTS: ExtendedProjectBlueprint[] = (() => {
+  const out: ExtendedProjectBlueprint[] = [];
+  const seen = new Set<string>();
+  for (const bp of CURATED_BLUEPRINTS) {
+    seen.add(bp.slug);
+    const total = bp.roles.reduce((s, r) => s + r.budgetCents, 0);
+    out.push({
+      ...bp,
+      phases: bp.phases ?? defaultPhasesFor(bp),
+      typicalBudgetCents: bp.typicalBudgetCents ?? total,
+      typicalWeeks: bp.typicalWeeks ?? 8,
+    });
+  }
+  for (const bp of PROJECT_TEMPLATES_CATALOG) {
+    if (seen.has(bp.slug)) continue;
+    seen.add(bp.slug);
+    out.push(bp);
+  }
+  return out;
+})();
+
+export const TEMPLATE_CATEGORIES: string[] = [...new Set(PROJECT_BLUEPRINTS.map((b) => b.category))];
+

@@ -29,6 +29,7 @@ export default async function ProjectPlannerPage({
   const [user, blueprints] = await Promise.all([currentUser(), listProjectBlueprints()]);
 
   let initialPlan: ProjectPlanResponse | null = null;
+  let initialStep: 'templates' | 'describe' | 'plan' | 'table' = 'templates';
 
   if (sp.plan) {
     const saved = await getProjectPlan(sp.plan);
@@ -46,11 +47,17 @@ export default async function ProjectPlannerPage({
         objectives: saved.objectives,
         outcomes: saved.outcomes,
         brief: saved.brief,
+        constraints: saved.constraints,
+        targetBudgetCents: saved.targetBudgetCents,
+        deadline: saved.deadline,
+        typicalWeeks: bp?.typicalWeeks ?? 6,
         totalBudgetCents: saved.roles.reduce((s, r) => s + (Number(r.budgetCents) || 0), 0),
+        phases: saved.phases.length ? saved.phases : (bp?.phases ?? []),
         roles: saved.roles,
         edges: saved.edges,
         ...analysis,
       };
+      initialStep = 'table';
     }
   }
 
@@ -58,9 +65,10 @@ export default async function ProjectPlannerPage({
     initialPlan = await generateProjectPlan({
       blueprintSlug: sp.type || 'saas-product',
     });
-    // If opened from a specific profession (e.g. "Hire role" or "Plan a project with this role"), ensure that role is in the plan.
+    if (sp.type) initialStep = 'describe';
     if (sp.role && sp.role.trim()) {
       const want = sp.role.trim();
+      initialStep = 'plan';
       if (!initialPlan.roles.some((r) => r.title.toLowerCase() === want.toLowerCase())) {
         const extra = await enrichRoleIntelligence({ title: want });
         const nextRoles = [extra, ...initialPlan.roles.slice(0, 4)];
@@ -88,12 +96,16 @@ export default async function ProjectPlannerPage({
   return (
     <ProjectPlannerWorkspace
       initialPlan={initialPlan}
+      initialStep={initialStep}
       blueprints={blueprints.map((b) => ({
         slug: b.slug,
         name: b.name,
         category: b.category,
         summary: b.summary,
         roleCount: b.roles.length,
+        typicalBudgetCents: b.typicalBudgetCents,
+        typicalWeeks: b.typicalWeeks,
+        workOrder: b.workOrder,
       }))}
       allRoleTitles={allRoleTitles}
       signedIn={Boolean(user)}

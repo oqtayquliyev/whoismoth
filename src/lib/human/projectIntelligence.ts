@@ -18,7 +18,7 @@ import { CAP_SEED_BY_ID } from './capabilitySeed.ts';
 import { IMPORTANCE, type Importance } from './families.ts';
 import { deriveRoleCaps, OUTLOOK_LABEL, type Outlook } from './mapping.ts';
 import { ensureHuman, hxIndex, listFutures, roleBrief, roleCaps, roleGrowth, searchRoles, similarRoles } from './store.ts';
-import { PROJECT_BLUEPRINTS, type BlueprintEdgeDef, type BlueprintRoleDef, type ProjectBlueprintSeed, type RecommendedAdditionDef } from './projectBlueprints.ts';
+import { PROJECT_BLUEPRINTS, type BlueprintEdgeDef, type BlueprintRoleDef, type ExtendedProjectBlueprint, type ProjectBlueprintSeed, type ProjectPhaseDef, type RecommendedAdditionDef } from './projectBlueprints.ts';
 import type { GKind } from './graph.ts';
 
 // ---------- Blueprints seeding & retrieval ----------
@@ -43,28 +43,20 @@ export async function ensureProjectBlueprints(dbArg?: Db): Promise<void> {
 }
 
 async function seedBlueprints(db: Db): Promise<void> {
+  const existing = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM hx_project_blueprints WHERE origin = 'seed'");
+  const sample = await db.get<{ phases_json: string | null }>("SELECT phases_json FROM hx_project_blueprints WHERE id = 'bp-saas-product'");
+  if (Number(existing?.n ?? 0) >= PROJECT_BLUEPRINTS.length && sample?.phases_json && sample.phases_json !== '[]') {
+    return;
+  }
+
   const now = nowIso();
-  for (const bp of PROJECT_BLUEPRINTS) {
-    await db.run(
-      `INSERT INTO hx_project_blueprints (
-        id, slug, name, category, summary, work_order,
-        objectives_json, outcomes_json, roles_json, edges_json, recommended_additions_json,
-        keywords, origin, status, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'seed', 'published', ?)
-      ON CONFLICT (id) DO UPDATE SET
-        name = excluded.name,
-        category = excluded.category,
-        summary = excluded.summary,
-        work_order = excluded.work_order,
-        objectives_json = excluded.objectives_json,
-        outcomes_json = excluded.outcomes_json,
-        roles_json = excluded.roles_json,
-        edges_json = excluded.edges_json,
-        recommended_additions_json = excluded.recommended_additions_json,
-        keywords = excluded.keywords,
-        updated_at = excluded.updated_at
-      WHERE hx_project_blueprints.origin = 'seed'`,
-      [
+  const CHUNK = 25;
+  for (let i = 0; i < PROJECT_BLUEPRINTS.length; i += CHUNK) {
+    const slice = PROJECT_BLUEPRINTS.slice(i, i + CHUNK);
+    const placeholders = slice.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'seed', 'published', ?)").join(', ');
+    const params: unknown[] = [];
+    for (const bp of slice) {
+      params.push(
         bp.id,
         bp.slug,
         bp.name,
@@ -77,8 +69,35 @@ async function seedBlueprints(db: Db): Promise<void> {
         JSON.stringify(bp.edges),
         JSON.stringify(bp.recommendedAdditions),
         bp.keywords,
+        JSON.stringify(bp.phases ?? []),
+        bp.typicalBudgetCents ?? bp.roles.reduce((s, r) => s + r.budgetCents, 0),
+        bp.typicalWeeks ?? 6,
         now,
-      ],
+      );
+    }
+    await db.run(
+      `INSERT INTO hx_project_blueprints (
+        id, slug, name, category, summary, work_order,
+        objectives_json, outcomes_json, roles_json, edges_json, recommended_additions_json,
+        keywords, phases_json, typical_budget_cents, typical_weeks, origin, status, updated_at
+      ) VALUES ${placeholders}
+      ON CONFLICT (id) DO UPDATE SET
+        name = excluded.name,
+        category = excluded.category,
+        summary = excluded.summary,
+        work_order = excluded.work_order,
+        objectives_json = excluded.objectives_json,
+        outcomes_json = excluded.outcomes_json,
+        roles_json = excluded.roles_json,
+        edges_json = excluded.edges_json,
+        recommended_additions_json = excluded.recommended_additions_json,
+        keywords = excluded.keywords,
+        phases_json = excluded.phases_json,
+        typical_budget_cents = excluded.typical_budget_cents,
+        typical_weeks = excluded.typical_weeks,
+        updated_at = excluded.updated_at
+      WHERE hx_project_blueprints.origin = 'seed'`,
+      params,
     );
   }
 }
@@ -92,7 +111,7 @@ function parseJson<T>(raw: string | null | undefined, fallback: T): T {
   }
 }
 
-export async function listProjectBlueprints(): Promise<ProjectBlueprintSeed[]> {
+export async function listProjectBlueprints(): Promise<ExtendedProjectBlueprint[]> {
   try {
     await ensureProjectBlueprints();
     const db = await getDb();
@@ -109,28 +128,37 @@ export async function listProjectBlueprints(): Promise<ProjectBlueprintSeed[]> {
       edges_json: string;
       recommended_additions_json: string;
       keywords: string;
-    }>("SELECT * FROM hx_project_blueprints WHERE status = 'published' ORDER BY id");
+      phases_json: string | null;
+      typical_budget_cents: number | null;
+      typical_weeks: number | null;
+    }>("SELECT * FROM hx_project_blueprints WHERE status = 'published' ORDER BY category, name");
     if (!rows.length) return PROJECT_BLUEPRINTS;
-    return rows.map((r) => ({
-      id: r.id,
-      slug: r.slug,
-      name: r.name,
-      category: r.category,
-      summary: r.summary,
-      workOrder: r.work_order === 'parallel' ? 'parallel' : 'sequential',
-      objectives: parseJson<string[]>(r.objectives_json, []),
-      outcomes: parseJson<string[]>(r.outcomes_json, []),
-      roles: parseJson<BlueprintRoleDef[]>(r.roles_json, []),
-      edges: parseJson<BlueprintEdgeDef[]>(r.edges_json, []),
-      recommendedAdditions: parseJson<RecommendedAdditionDef[]>(r.recommended_additions_json, []),
-      keywords: r.keywords ?? '',
-    }));
+    return rows.map((r) => {
+      const roles = parseJson<BlueprintRoleDef[]>(r.roles_json, []);
+      return {
+        id: r.id,
+        slug: r.slug,
+        name: r.name,
+        category: r.category,
+        summary: r.summary,
+        workOrder: r.work_order === 'parallel' ? 'parallel' : 'sequential',
+        objectives: parseJson<string[]>(r.objectives_json, []),
+        outcomes: parseJson<string[]>(r.outcomes_json, []),
+        roles,
+        edges: parseJson<BlueprintEdgeDef[]>(r.edges_json, []),
+        recommendedAdditions: parseJson<RecommendedAdditionDef[]>(r.recommended_additions_json, []),
+        keywords: r.keywords ?? '',
+        phases: parseJson<ProjectPhaseDef[]>(r.phases_json, []),
+        typicalBudgetCents: Number(r.typical_budget_cents ?? 0) || roles.reduce((s, x) => s + x.budgetCents, 0),
+        typicalWeeks: Number(r.typical_weeks ?? 6) || 6,
+      };
+    });
   } catch {
     return PROJECT_BLUEPRINTS;
   }
 }
 
-// ---------- Global Live Market Overview (for Landing Page Infographic) ----------
+// ---------- Global Live Market Overview (for Landing Page & Research Platform) ----------
 
 export interface GlobalMarketOverview {
   totalRoles: number;
@@ -142,10 +170,13 @@ export interface GlobalMarketOverview {
   openProjectsCount: number;
   openSeatsCount: number;
   activeProsCount: number;
+  templatesCount: number;
+  assessmentsCount: number;
 }
 
 export async function getGlobalMarketOverview(): Promise<GlobalMarketOverview> {
-  await ensureHuman();
+  const { ensureAssessments } = await import('./assessments.ts');
+  await Promise.all([ensureHuman(), ensureProjectBlueprints(), ensureAssessments()]);
   const db = await getDb();
   const [idx, futures, roleAgg, liveAgg] = await Promise.all([
     hxIndex(),
@@ -160,6 +191,8 @@ export async function getGlobalMarketOverview(): Promise<GlobalMarketOverview> {
       db.get<{ n: number }>("SELECT COUNT(*) AS n FROM products WHERE status = 'open' AND visibility = 'public'"),
       db.get<{ n: number }>("SELECT COUNT(*) AS n FROM seats s JOIN products p ON p.id = s.product_id WHERE p.status = 'open' AND p.visibility = 'public' AND s.status = 'open'"),
       db.get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE account_type = 'pro' OR skills <> ''"),
+      db.get<{ n: number }>("SELECT COUNT(*) AS n FROM hx_project_blueprints WHERE status = 'published'"),
+      db.get<{ n: number }>('SELECT COUNT(*) AS n FROM hx_assessments WHERE published = 1').catch(() => ({ n: 0 })),
     ]),
   ]);
   const totalRoles = Number(roleAgg?.total ?? 0);
@@ -174,7 +207,86 @@ export async function getGlobalMarketOverview(): Promise<GlobalMarketOverview> {
     openProjectsCount: Number(liveAgg[0]?.n ?? 0),
     openSeatsCount: Number(liveAgg[1]?.n ?? 0),
     activeProsCount: Number(liveAgg[2]?.n ?? 0),
+    templatesCount: Number(liveAgg[3]?.n ?? 0),
+    assessmentsCount: Number(liveAgg[4]?.n ?? 0),
   };
+}
+
+export interface ProjectSearchHit {
+  kind: 'template' | 'open_project';
+  id: string;
+  label: string;
+  sub: string;
+  href: string;
+  meta?: string;
+}
+
+export async function searchProjectsAndTemplates(q: string, limit = 6): Promise<ProjectSearchHit[]> {
+  await ensureProjectBlueprints();
+  const db = await getDb();
+  const clean = q.trim().toLowerCase();
+  const like = `%${clean}%`;
+  const [templates, openProjects] = await Promise.all([
+    clean
+      ? db.all<{ slug: string; name: string; category: string; summary: string; typical_weeks: number; typical_budget_cents: number }>(
+          `SELECT slug, name, category, summary, typical_weeks, typical_budget_cents
+           FROM hx_project_blueprints
+           WHERE status = 'published'
+             AND (LOWER(name) LIKE ? OR LOWER(category) LIKE ? OR LOWER(summary) LIKE ? OR LOWER(keywords) LIKE ?)
+           ORDER BY CASE WHEN LOWER(name) LIKE ? THEN 0 ELSE 1 END, name
+           LIMIT ?`,
+          [like, like, like, like, `${clean}%`, limit],
+        )
+      : db.all<{ slug: string; name: string; category: string; summary: string; typical_weeks: number; typical_budget_cents: number }>(
+          `SELECT slug, name, category, summary, typical_weeks, typical_budget_cents
+           FROM hx_project_blueprints
+           WHERE status = 'published'
+           ORDER BY CASE WHEN id IN ('bp-saas-product','bp-ai-system','bp-website-redesign','bp-security-audit','bp-mobile-app','bp-market-strategy') THEN 0 ELSE 1 END, name
+           LIMIT ?`,
+          [limit],
+        ),
+    clean
+      ? db.all<{ slug: string; name: string; category: string; tagline: string; budget_cents: number }>(
+          `SELECT slug, name, category, tagline, budget_cents
+           FROM products
+           WHERE status = 'open' AND visibility = 'public'
+             AND (LOWER(name) LIKE ? OR LOWER(tagline) LIKE ? OR LOWER(category) LIKE ?)
+           ORDER BY created_at DESC
+           LIMIT ?`,
+          [like, like, like, Math.max(3, Math.ceil(limit / 2))],
+        )
+      : db.all<{ slug: string; name: string; category: string; tagline: string; budget_cents: number }>(
+          `SELECT slug, name, category, tagline, budget_cents
+           FROM products
+           WHERE status = 'open' AND visibility = 'public'
+           ORDER BY created_at DESC
+           LIMIT ?`,
+          [Math.max(3, Math.ceil(limit / 2))],
+        ),
+  ]);
+
+  const out: ProjectSearchHit[] = [];
+  for (const t of templates) {
+    out.push({
+      kind: 'template',
+      id: t.slug,
+      label: t.name,
+      sub: `${t.category} · ${t.typical_weeks || 6}w`,
+      href: `/project-planner?type=${encodeURIComponent(t.slug)}`,
+      meta: t.summary,
+    });
+  }
+  for (const p of openProjects) {
+    out.push({
+      kind: 'open_project',
+      id: p.slug,
+      label: p.name,
+      sub: `Open project · ${p.category || 'Multi-role'}`,
+      href: `/p/${p.slug}`,
+      meta: p.tagline,
+    });
+  }
+  return out;
 }
 
 // ---------- Role Enrichment from Global Professional Intelligence Database ----------
@@ -267,7 +379,12 @@ export interface ProjectPlanResponse {
   objectives: string[];
   outcomes: string[];
   brief: string;
+  constraints?: string;
+  targetBudgetCents?: number;
+  deadline?: string;
+  typicalWeeks?: number;
   totalBudgetCents: number;
+  phases: ProjectPhaseDef[];
   roles: ProjectPlanRole[];
   edges: ProjectPlanEdge[];
   perspectiveCoverage: { key: PerspectiveKey; name: string; color: string; count: number }[];
@@ -595,18 +712,26 @@ export async function generateProjectPlan(input: {
   objectives?: string[];
   outcomes?: string[];
   brief?: string;
+  constraints?: string;
+  targetBudgetCents?: number;
+  deadline?: string;
   workOrder?: 'sequential' | 'parallel';
 }): Promise<ProjectPlanResponse> {
   await ensureHuman();
   const blueprints = await listProjectBlueprints();
   const brief = (input.brief ?? '').trim().slice(0, 1200);
+  const constraints = (input.constraints ?? '').trim().slice(0, 600);
+  const deadline = (input.deadline ?? '').trim().slice(0, 60);
+  const targetBudgetCents = typeof input.targetBudgetCents === 'number' && input.targetBudgetCents >= 50000
+    ? Math.min(500000000, Math.round(input.targetBudgetCents))
+    : undefined;
   const objectives = (input.objectives ?? []).map((x) => x.trim()).filter(Boolean).slice(0, 6);
   const outcomes = (input.outcomes ?? []).map((x) => x.trim()).filter(Boolean).slice(0, 6);
 
   // Pick blueprint by slug, or score against projectType + objectives + brief
   let bp = blueprints.find((b) => b.slug === input.blueprintSlug);
   if (!bp) {
-    const query = `${input.projectType ?? ''} ${objectives.join(' ')} ${outcomes.join(' ')} ${brief}`.toLowerCase();
+    const query = `${input.projectType ?? ''} ${input.title ?? ''} ${objectives.join(' ')} ${outcomes.join(' ')} ${brief} ${constraints}`.toLowerCase();
     const words = query.split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
     let bestScore = -1;
     for (const candidate of blueprints) {
@@ -623,8 +748,8 @@ export async function generateProjectPlan(input: {
   const allPros = await listPros({ limit: 80 });
   const chosenDefs: BlueprintRoleDef[] = [...bp.roles];
 
-  // Dynamically augment with objective/brief-triggered specialists if clearly requested
-  const combinedText = `${objectives.join(' ')} ${outcomes.join(' ')} ${brief}`.toLowerCase();
+  // Dynamically augment with objective/brief/constraints-triggered specialists if clearly requested
+  const combinedText = `${objectives.join(' ')} ${outcomes.join(' ')} ${brief} ${constraints}`.toLowerCase();
   for (const add of bp.recommendedAdditions) {
     if (
       chosenDefs.length < 6 &&
@@ -643,6 +768,12 @@ export async function generateProjectPlan(input: {
     }
   }
 
+  // Scale role budgets proportionally when the employer specifies a target budget
+  const baseTotal = chosenDefs.reduce((s, d) => s + d.budgetCents, 0) || 1;
+  const scaledBudgets = targetBudgetCents
+    ? chosenDefs.map((d) => Math.max(10000, Math.round((d.budgetCents / baseTotal) * targetBudgetCents / 500) * 500))
+    : chosenDefs.map((d) => d.budgetCents);
+
   const roles = await Promise.all(
     chosenDefs.map((def, i) =>
       enrichRoleIntelligence(
@@ -650,7 +781,7 @@ export async function generateProjectPlan(input: {
           uid: `role_${i + 1}_${slugOf(def.title)}`,
           title: def.title,
           specialization: def.specialization,
-          budgetCents: def.budgetCents,
+          budgetCents: scaledBudgets[i],
           responsibilities: def.responsibilities,
           requirements: def.requirements,
           deliverables: def.deliverables,
@@ -671,7 +802,6 @@ export async function generateProjectPlan(input: {
       edges.push({ fromUid: from.uid, toUid: to.uid, fromTitle: from.title, toTitle: to.title, label: e.label, kind: e.kind });
     }
   }
-  // Connect any dynamically added role to the last build/design role
   for (const r of roles) {
     if (!edges.some((e) => e.fromUid === r.uid || e.toUid === r.uid) && roles.length > 1) {
       const anchor = roles.find((x) => x.uid !== r.uid && (x.stage === 'build' || x.stage === 'design')) ?? roles[0];
@@ -679,12 +809,60 @@ export async function generateProjectPlan(input: {
     }
   }
 
-  const analysis = analyzeTeamComposition(roles, bp, `${objectives.join(' ')} ${outcomes.join(' ')} ${brief}`);
+  // Build project phases (incorporating constraints and target deadline if specified)
+  const basePhases: ProjectPhaseDef[] = bp.phases?.length
+    ? bp.phases.map((p) => ({ ...p, ownerRoles: [...p.ownerRoles], tasks: [...p.tasks], deliverables: [...p.deliverables] }))
+    : [
+        {
+          id: `${bp.slug}-p1`,
+          name: '1. Discovery & Alignment',
+          window: 'Weeks 1–2',
+          ownerRoles: roles.slice(0, 2).map((r) => r.title),
+          tasks: ['Clarify objectives, constraints, and measurable acceptance criteria', 'Audit existing assets and critical risks'],
+          deliverables: [roles[0]?.deliverables ?? 'Signed project brief & milestone plan'],
+        },
+        {
+          id: `${bp.slug}-p2`,
+          name: '2. Design & Architecture',
+          window: 'Weeks 3–4',
+          ownerRoles: roles.slice(1, 3).map((r) => r.title),
+          tasks: ['Produce structural blueprint, specs, and interactive prototypes', 'Validate key trade-offs before execution'],
+          deliverables: [roles[1]?.deliverables ?? 'Approved architecture & design system'],
+          dependsOn: '1. Discovery & Alignment',
+        },
+        {
+          id: `${bp.slug}-p3`,
+          name: '3. Execution & Integration',
+          window: 'Weeks 5–7',
+          ownerRoles: roles.slice(1).map((r) => r.title),
+          tasks: ['Build and integrate core deliverables across roles', 'Document assumptions and reasoning at each milestone'],
+          deliverables: [roles[2]?.deliverables ?? 'Production-ready deliverables'],
+          dependsOn: '2. Design & Architecture',
+        },
+        {
+          id: `${bp.slug}-p4`,
+          name: '4. Verification & Handoff',
+          window: 'Week 8',
+          ownerRoles: roles.slice(-2).map((r) => r.title),
+          tasks: ['Run independent quality, usability, and risk verification', 'Deliver final assets and operational handoff notes'],
+          deliverables: [roles[roles.length - 1]?.deliverables ?? 'Verified sign-off & launch package'],
+          dependsOn: '3. Execution & Integration',
+        },
+      ];
+
+  if (constraints && basePhases[0]) {
+    basePhases[0].tasks.push(`Validate key constraint: ${constraints.slice(0, 120)}`);
+  }
+  if (deadline && basePhases.length) {
+    basePhases[basePhases.length - 1].window = `Target: ${deadline}`;
+  }
+
+  const analysis = analyzeTeamComposition(roles, bp, combinedText);
   const totalBudgetCents = roles.reduce((s, r) => s + r.budgetCents, 0);
 
   return {
     blueprintSlug: bp.slug,
-    title: input.title?.trim() || `${bp.name} Team Plan`,
+    title: input.title?.trim() || `${bp.name} Plan`,
     projectType: input.projectType?.trim() || bp.name,
     category: bp.category,
     summary: bp.summary,
@@ -692,7 +870,12 @@ export async function generateProjectPlan(input: {
     objectives: objectives.length ? objectives : bp.objectives,
     outcomes: outcomes.length ? outcomes : bp.outcomes,
     brief,
+    constraints,
+    targetBudgetCents: targetBudgetCents ?? totalBudgetCents,
+    deadline,
+    typicalWeeks: bp.typicalWeeks ?? 6,
     totalBudgetCents,
+    phases: basePhases,
     roles,
     edges,
     ...analysis,
@@ -712,7 +895,11 @@ export async function saveProjectPlan(
     objectives: string[];
     outcomes: string[];
     brief: string;
+    constraints?: string;
+    targetBudgetCents?: number;
+    deadline?: string;
     workOrder: 'sequential' | 'parallel';
+    phases?: ProjectPhaseDef[];
     roles: ProjectPlanRole[];
     edges: ProjectPlanEdge[];
   },
@@ -721,12 +908,16 @@ export async function saveProjectPlan(
   const now = nowIso();
   const id = plan.id && /^plan_[a-zA-Z0-9_-]{6,40}$/.test(plan.id) ? plan.id : `plan_${randomId(12)}`;
   const existing = await db.get<{ id: string; owner_id: string | null }>('SELECT id, owner_id FROM hx_project_plans WHERE id = ?', [id]);
+  const phasesJson = JSON.stringify((plan.phases ?? []).slice(0, 8));
+  const constraints = (plan.constraints ?? '').slice(0, 600);
+  const targetBudget = Math.max(0, Math.round(plan.targetBudgetCents ?? plan.roles.reduce((s, r) => s + (Number(r.budgetCents) || 0), 0)));
+  const deadline = (plan.deadline ?? '').slice(0, 60);
+
   if (existing && existing.owner_id && ownerId && existing.owner_id !== ownerId) {
-    // Create a copy owned by current user rather than overwriting someone else's plan
     const copyId = `plan_${randomId(12)}`;
     await db.run(
-      `INSERT INTO hx_project_plans (id, owner_id, blueprint_slug, title, project_type, category, objectives_json, outcomes_json, brief, work_order, roles_json, edges_json, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)`,
+      `INSERT INTO hx_project_plans (id, owner_id, blueprint_slug, title, project_type, category, objectives_json, outcomes_json, brief, constraints, target_budget_cents, deadline, work_order, phases_json, roles_json, edges_json, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)`,
       [
         copyId,
         ownerId,
@@ -737,7 +928,11 @@ export async function saveProjectPlan(
         JSON.stringify(plan.objectives.slice(0, 8)),
         JSON.stringify(plan.outcomes.slice(0, 8)),
         plan.brief.slice(0, 2000),
+        constraints,
+        targetBudget,
+        deadline,
         plan.workOrder === 'parallel' ? 'parallel' : 'sequential',
+        phasesJson,
         JSON.stringify(plan.roles.slice(0, 12)),
         JSON.stringify(plan.edges.slice(0, 30)),
         now,
@@ -748,8 +943,8 @@ export async function saveProjectPlan(
   }
 
   await db.run(
-    `INSERT INTO hx_project_plans (id, owner_id, blueprint_slug, title, project_type, category, objectives_json, outcomes_json, brief, work_order, roles_json, edges_json, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)
+    `INSERT INTO hx_project_plans (id, owner_id, blueprint_slug, title, project_type, category, objectives_json, outcomes_json, brief, constraints, target_budget_cents, deadline, work_order, phases_json, roles_json, edges_json, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)
      ON CONFLICT (id) DO UPDATE SET
        owner_id = COALESCE(hx_project_plans.owner_id, excluded.owner_id),
        blueprint_slug = excluded.blueprint_slug,
@@ -759,7 +954,11 @@ export async function saveProjectPlan(
        objectives_json = excluded.objectives_json,
        outcomes_json = excluded.outcomes_json,
        brief = excluded.brief,
+       constraints = excluded.constraints,
+       target_budget_cents = excluded.target_budget_cents,
+       deadline = excluded.deadline,
        work_order = excluded.work_order,
+       phases_json = excluded.phases_json,
        roles_json = excluded.roles_json,
        edges_json = excluded.edges_json,
        updated_at = excluded.updated_at`,
@@ -773,7 +972,11 @@ export async function saveProjectPlan(
       JSON.stringify(plan.objectives.slice(0, 8)),
       JSON.stringify(plan.outcomes.slice(0, 8)),
       plan.brief.slice(0, 2000),
+      constraints,
+      targetBudget,
+      deadline,
       plan.workOrder === 'parallel' ? 'parallel' : 'sequential',
+      phasesJson,
       JSON.stringify(plan.roles.slice(0, 12)),
       JSON.stringify(plan.edges.slice(0, 30)),
       now,
@@ -793,7 +996,11 @@ export async function getProjectPlan(id: string): Promise<{
   objectives: string[];
   outcomes: string[];
   brief: string;
+  constraints: string;
+  targetBudgetCents: number;
+  deadline: string;
   workOrder: 'sequential' | 'parallel';
+  phases: ProjectPhaseDef[];
   roles: ProjectPlanRole[];
   edges: ProjectPlanEdge[];
   productId: string | null;
@@ -810,7 +1017,11 @@ export async function getProjectPlan(id: string): Promise<{
     objectives_json: string;
     outcomes_json: string;
     brief: string;
+    constraints: string | null;
+    target_budget_cents: number | null;
+    deadline: string | null;
     work_order: 'sequential' | 'parallel';
+    phases_json: string | null;
     roles_json: string;
     edges_json: string;
     product_id: string | null;
@@ -820,6 +1031,7 @@ export async function getProjectPlan(id: string): Promise<{
     'SELECT role_uid, pro_user_id, status FROM hx_role_invites WHERE plan_id = ?',
     [id],
   );
+  const roles = parseJson<ProjectPlanRole[]>(row.roles_json, []);
   return {
     id: row.id,
     ownerId: row.owner_id,
@@ -830,8 +1042,12 @@ export async function getProjectPlan(id: string): Promise<{
     objectives: parseJson<string[]>(row.objectives_json, []),
     outcomes: parseJson<string[]>(row.outcomes_json, []),
     brief: row.brief,
+    constraints: row.constraints ?? '',
+    targetBudgetCents: Number(row.target_budget_cents ?? 0) || roles.reduce((s, r) => s + (Number(r.budgetCents) || 0), 0),
+    deadline: row.deadline ?? '',
     workOrder: row.work_order === 'parallel' ? 'parallel' : 'sequential',
-    roles: parseJson<ProjectPlanRole[]>(row.roles_json, []),
+    phases: parseJson<ProjectPhaseDef[]>(row.phases_json, []),
+    roles,
     edges: parseJson<ProjectPlanEdge[]>(row.edges_json, []),
     productId: row.product_id,
     invites: invRows.map((i) => ({ roleUid: i.role_uid, proUserId: i.pro_user_id, status: i.status })),

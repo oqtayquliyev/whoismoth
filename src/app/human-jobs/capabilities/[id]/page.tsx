@@ -122,6 +122,19 @@ export default async function CapabilityPage({ params }: { params: Promise<{ id:
                 </div>
               ) : null,
             )}
+            {d.indicators.length ? (
+              <div className="ha-box" style={{ marginTop: 18 }}>
+                <h3 className="ha-h3">Observable behavioral indicators</h3>
+                <ul className="ha-why" style={{ marginBottom: 0 }}>
+                  {d.indicators.map((ind, i) => (
+                    <li key={i}>
+                      <HxIcon name="check" size={13} />
+                      <span>{ind}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {d.examples.length ? (
               <>
                 <h3 className="ha-h3" style={{ margin: '18px 0 8px' }}>
@@ -141,6 +154,42 @@ export default async function CapabilityPage({ params }: { params: Promise<{ id:
             ) : null}
           </section>
           <aside style={{ display: 'grid', gap: 14 }}>
+            <div className="ha-box">
+              <h3 className="ha-h3">Research profile</h3>
+              <p className="ha-muted" style={{ marginTop: 4, fontSize: '0.84rem' }}>
+                AI exposure: <b style={{ color: 'var(--ink)' }}>{d.aiExposure}</b> · Typical importance:{' '}
+                <b style={{ color: 'var(--ink)', textTransform: 'capitalize' }}>{d.importanceTier}</b>
+              </p>
+              {d.assessmentMethods.length ? (
+                <>
+                  <p style={{ fontSize: '0.78rem', fontWeight: 600, margin: '10px 0 4px', color: 'var(--ink)' }}>How to assess</p>
+                  <ul className="ha-why" style={{ margin: 0 }}>
+                    {d.assessmentMethods.map((m, i) => (
+                      <li key={i}>
+                        <HxIcon name="check" size={12} />
+                        <span>{m}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <Link href="/assessments" className="btn btn-sm" style={{ marginTop: 10 }}>
+                    Measure in Assessments Lab →
+                  </Link>
+                </>
+              ) : null}
+              {d.developmentMethods.length ? (
+                <>
+                  <p style={{ fontSize: '0.78rem', fontWeight: 600, margin: '14px 0 4px', color: 'var(--ink)' }}>How to develop</p>
+                  <ul className="ha-why" style={{ margin: 0 }}>
+                    {d.developmentMethods.map((m, i) => (
+                      <li key={i}>
+                        <HxIcon name="sparkles" size={12} />
+                        <span>{m}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+            </div>
             {d.industries.length ? (
               <div className="ha-box">
                 <h3 className="ha-h3">Relevant industries</h3>
@@ -156,7 +205,7 @@ export default async function CapabilityPage({ params }: { params: Promise<{ id:
             {d.related.length || d.sameFamily.length ? (
               <div className="ha-box">
                 <h3 className="ha-h3">Related capabilities</h3>
-                <p className="ha-muted" style={{ marginTop: 0 }}>Most often needed in the same roles.</p>
+                <p className="ha-muted" style={{ marginTop: 0 }}>Connected in the taxonomy and co-occurring roles.</p>
                 <div className="ha-taglist">
                   {[...d.related, ...d.sameFamily].slice(0, 12).map((r) => (
                     <Link key={r.id} className="ha-tag" href={`/human-jobs/capabilities/${r.id}`}>

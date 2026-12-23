@@ -8,7 +8,7 @@
 //   action='invite' -> sends a recruitment invitation to a matched platform professional for a specific role
 import { currentUser } from '@/lib/session.ts';
 import { hitRateLimit } from '@/lib/ratelimit.ts';
-import { OBJECTIVE_OPTIONS, OUTCOME_OPTIONS } from '@/lib/human/projectBlueprints.ts';
+import { OBJECTIVE_OPTIONS, OUTCOME_OPTIONS, type ProjectPhaseDef } from '@/lib/human/projectBlueprints.ts';
 import {
   analyzeTeamComposition,
   enrichRoleIntelligence,
@@ -27,8 +27,29 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request) {
   const u = new URL(req.url);
   const planId = (u.searchParams.get('plan') ?? '').trim();
+  const q = (u.searchParams.get('q') ?? '').trim().toLowerCase();
+  const cat = (u.searchParams.get('category') ?? '').trim();
   try {
     const blueprints = await listProjectBlueprints();
+    const filtered = blueprints.filter((b) => {
+      if (cat && b.category !== cat) return false;
+      if (q) {
+        const hay = `${b.name} ${b.category} ${b.summary} ${b.keywords}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const summaries = filtered.map((b) => ({
+      slug: b.slug,
+      name: b.name,
+      category: b.category,
+      summary: b.summary,
+      roleCount: b.roles.length,
+      typicalBudgetCents: b.typicalBudgetCents,
+      typicalWeeks: b.typicalWeeks,
+      workOrder: b.workOrder,
+    }));
+
     if (planId) {
       const saved = await getProjectPlan(planId);
       if (!saved) return Response.json({ error: 'Project plan not found.' }, { status: 404 });
@@ -46,27 +67,26 @@ export async function GET(req: Request) {
           objectives: saved.objectives,
           outcomes: saved.outcomes,
           brief: saved.brief,
+          constraints: saved.constraints,
+          targetBudgetCents: saved.targetBudgetCents,
+          deadline: saved.deadline,
+          typicalWeeks: bp?.typicalWeeks ?? 6,
           totalBudgetCents: saved.roles.reduce((s, r) => s + (Number(r.budgetCents) || 0), 0),
+          phases: saved.phases.length ? saved.phases : (bp?.phases ?? []),
           roles: saved.roles,
           edges: saved.edges,
           invites: saved.invites,
           ...analysis,
         },
-        blueprints: blueprints.map((b) => ({ slug: b.slug, name: b.name, category: b.category, summary: b.summary, roleCount: b.roles.length })),
+        blueprints: summaries,
+        totalTemplates: blueprints.length,
         objectives: OBJECTIVE_OPTIONS,
         outcomes: OUTCOME_OPTIONS,
       });
     }
     return Response.json({
-      blueprints: blueprints.map((b) => ({
-        slug: b.slug,
-        name: b.name,
-        category: b.category,
-        summary: b.summary,
-        roleCount: b.roles.length,
-        objectives: b.objectives,
-        outcomes: b.outcomes,
-      })),
+      blueprints: summaries,
+      totalTemplates: blueprints.length,
       objectives: OBJECTIVE_OPTIONS,
       outcomes: OUTCOME_OPTIONS,
     });
@@ -127,7 +147,11 @@ export async function POST(req: Request) {
         objectives: Array.isArray(body.objectives) ? body.objectives.map(String) : [],
         outcomes: Array.isArray(body.outcomes) ? body.outcomes.map(String) : [],
         brief: typeof body.brief === 'string' ? body.brief : '',
+        constraints: typeof body.constraints === 'string' ? body.constraints : '',
+        targetBudgetCents: typeof body.targetBudgetCents === 'number' ? body.targetBudgetCents : undefined,
+        deadline: typeof body.deadline === 'string' ? body.deadline : '',
         workOrder: body.workOrder === 'parallel' ? 'parallel' : 'sequential',
+        phases: Array.isArray(body.phases) ? (body.phases as ProjectPhaseDef[]) : [],
         roles,
         edges: Array.isArray(body.edges) ? (body.edges as ProjectPlanEdge[]) : [],
       });
@@ -163,7 +187,7 @@ export async function POST(req: Request) {
       return Response.json({ ok: true, inviteId: res.id });
     }
 
-    // Default: generate a full Project Requirements Infographic + Interactive Project Table
+    // Default: generate a full Project Plan with phases, roles, capabilities, edges, and budget allocation
     const plan = await generateProjectPlan({
       blueprintSlug: typeof body.blueprintSlug === 'string' ? body.blueprintSlug : undefined,
       projectType: typeof body.projectType === 'string' ? body.projectType : undefined,
@@ -171,6 +195,9 @@ export async function POST(req: Request) {
       objectives: Array.isArray(body.objectives) ? body.objectives.map(String) : undefined,
       outcomes: Array.isArray(body.outcomes) ? body.outcomes.map(String) : undefined,
       brief: typeof body.brief === 'string' ? body.brief : undefined,
+      constraints: typeof body.constraints === 'string' ? body.constraints : undefined,
+      targetBudgetCents: typeof body.targetBudgetCents === 'number' ? body.targetBudgetCents : undefined,
+      deadline: typeof body.deadline === 'string' ? body.deadline : undefined,
       workOrder: body.workOrder === 'parallel' ? 'parallel' : body.workOrder === 'sequential' ? 'sequential' : undefined,
     });
     return Response.json({ plan });

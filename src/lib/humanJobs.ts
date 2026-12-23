@@ -7,6 +7,9 @@ import { DATA_2 } from './humanJobsData2.ts';
 import { DATA_3 } from './humanJobsData3.ts';
 import { DATA_4 } from './humanJobsData4.ts';
 import { DATA_5 } from './humanJobsData5.ts';
+import { DATA_6 } from './humanJobsData6.ts';
+import { DATA_7 } from './humanJobsData7.ts';
+import { DATA_8 } from './humanJobsData8.ts';
 import type { IndustrySeed } from './humanJobsTypes.ts';
 import { LENSES, capName } from './humanJobsFramework.ts';
 import {
@@ -76,7 +79,7 @@ export type Role = {
   noDegree: boolean;
 };
 
-const SEEDS: IndustrySeed[] = [...DATA_1, ...DATA_2, ...DATA_3, ...DATA_4, ...DATA_5];
+const SEEDS: IndustrySeed[] = [...DATA_1, ...DATA_2, ...DATA_3, ...DATA_4, ...DATA_5, ...DATA_6, ...DATA_7, ...DATA_8];
 const GROUP_OF = new Map(SEEDS.map((s) => [s.name, s]));
 
 const LEVEL: Record<string, Level> = { e: 'Entry', i: 'Intermediate', s: 'Senior', p: 'Specialist', m: 'Manager', x: 'Executive' };
@@ -216,6 +219,7 @@ function seeds(): Base[] {
 
 function build(): Role[] {
   const out: Role[] = [];
+  const seenTitles = new Set<string>();
   let id = 1;
   for (const b of seeds()) {
     const ov: Override = OVERRIDES.get(b.proposed) ?? {};
@@ -238,6 +242,9 @@ function build(): Role[] {
       title = ov.title ?? (hasExisting ? b.existing : b.proposed);
       if (b.proposed !== title && b.proposed !== b.existing) formerTitle = b.proposed;
     }
+    const titleKey = title.toLowerCase();
+    if (type !== 'Reclassified' && seenTitles.has(titleKey)) continue;
+    if (type !== 'Reclassified') seenTitles.add(titleKey);
     const label = type === 'Evolved' && hasExisting ? `${b.existing} → ${title}` : title;
 
     // ----- forecast -----

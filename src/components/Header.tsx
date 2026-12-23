@@ -43,48 +43,36 @@ export async function Header() {
   ];
   const groups: Group[] = !user
     ? [
+        { label: 'Capabilities', href: '/human-jobs/capabilities' },
+        { label: 'Assessments', href: '/assessments' },
+        { label: 'Role market', href: '/human-jobs/roles' },
+        { label: 'Project planner', href: '/project-planner' },
+        { label: 'Open projects', href: '/tables' },
         {
-          label: 'Hire talent',
+          label: 'More',
           items: [
-            { href: '/project-planner', label: 'Project planner', icon: <ITable />, hint: 'Map required roles, human skills & team table' },
-            { href: '/signup?as=client', label: 'Post a project', icon: <IPlus />, hint: 'Add roles and a budget for each' },
-            { href: '/pros', label: 'Find talent', icon: <IUsers /> },
-            { href: '/hire', label: 'Hire by role', icon: <IGrid />, hint: 'Ready briefs for 20+ roles, new AI roles included' },
-            { href: '/human-jobs/roles', label: 'Role market', icon: <IGrid />, hint: 'Roles and the human skills they need' },
-          ],
-        },
-        {
-          label: 'Find work',
-          items: [
-            { href: '/tables', label: 'Browse projects', icon: <ISearch />, hint: 'Open roles with their pay' },
-            { href: '/tables/promoted', label: 'Promoted vacancies', icon: <IArrowUpRight /> },
-            { href: '/signup?as=pro', label: 'Join as a professional', icon: <IUser /> },
-          ],
-        },
-        {
-          label: 'Why WhoIsMoth',
-          items: [
-            { href: '/how-it-works', label: 'How it works', icon: <ITable />, hint: 'One project, many roles' },
+            { href: '/pros', label: 'Find talent', icon: <IUsers />, hint: 'Browse verified specialists' },
+            { href: '/signup?as=client', label: 'Post a project', icon: <IPlus />, hint: 'Launch a multi-role project table' },
+            { href: '/how-it-works', label: 'How it works', icon: <ITable />, hint: 'TRACE & multi-role workflow' },
             { href: '/pricing', label: 'Pricing and fees', icon: <IWallet /> },
-            { href: '/compare', label: 'Compare platforms', icon: <ISwap />, hint: 'vs Upwork, Fiverr and Toptal' },
-            { href: '/blog', label: 'Blog and guides', icon: <IMessage />, hint: 'Hiring in the AI era' },
+            { href: '/blog', label: 'Research & guides', icon: <IMessage /> },
           ],
         },
-        { label: 'Pricing', href: '/pricing' },
       ]
     : client
       ? [
           {
             label: 'Hire',
             items: [
-              { href: '/project-planner', label: 'Project planner', icon: <ITable />, hint: 'Interactive role graph & project table' },
+              { href: '/project-planner', label: 'Project planner', icon: <ITable />, hint: '220+ templates & interactive hiring table' },
               { href: '/submit', label: 'Post a project', icon: <IPlus />, hint: 'Templates or your own team' },
               { href: '/dashboard?tab=tables', label: 'My projects', icon: <IBriefcase /> },
               { href: '/pros', label: 'Find talent', icon: <IUsers /> },
               { href: '/how-it-works', label: 'How it works', icon: <ITable /> },
             ],
           },
-          { label: 'Find talent', href: '/pros' },
+          { label: 'Capabilities', href: '/human-jobs/capabilities' },
+          { label: 'Assessments', href: '/assessments' },
           { label: 'Role market', href: '/human-jobs/roles' },
           { label: 'Payments', items: payments },
           { label: 'Messages', href: '/inbox' },
@@ -93,7 +81,7 @@ export async function Header() {
           {
             label: 'Find work',
             items: [
-              { href: '/tables', label: 'Find work', icon: <ISearch />, hint: 'All open projects' },
+              { href: '/tables', label: 'Open projects', icon: <ISearch />, hint: 'All open projects' },
               { href: '/tables?mine=1', label: 'Projects for my roles', icon: <IBolt /> },
               { href: '/tables/promoted', label: 'Promoted vacancies', icon: <IArrowUpRight />, hint: 'Roles clients want filled first' },
               { href: '/dashboard?tab=seats', label: 'My seats', icon: <IBriefcase /> },
@@ -101,7 +89,8 @@ export async function Header() {
               { href: '/how-it-works', label: 'How it works', icon: <ITable /> },
             ],
           },
-          { label: 'Find talent', href: '/pros' },
+          { label: 'Capabilities', href: '/human-jobs/capabilities' },
+          { label: 'Assessments', href: '/assessments' },
           { label: 'Role market', href: '/human-jobs/roles' },
           { label: 'Payments', items: payments },
           { label: 'Messages', href: '/inbox' },

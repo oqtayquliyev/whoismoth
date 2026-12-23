@@ -1,65 +1,108 @@
 'use client';
-// Employer Project Planner Workspace:
-// 1. Project Requirements Studio (project type, objectives, required outcomes, custom brief)
-// 2. Employer Project Requirements Infographic (visual graph + fullscreen expand)
-// 3. Team Composition Intelligence (perspective coverage, missing specializations + 1-click add, synergies)
-// 4. Interactive Project Table (add/remove/edit roles, budgets, responsibilities, deliverables, tiered capabilities,
-//    discover/invite/recruit matched WhoIsMoth professionals, save workspace, and launch into /submit?plan=<id>)
-import { useEffect, useMemo, useRef, useState } from 'react';
+// Redesigned WhoIsMoth Project Planner:
+// Clean 4-step progressive disclosure workflow:
+//   Step 1: Choose from 200+ industry templates (or start custom)
+//   Step 2: Describe your project (name, objectives/brief, constraints, target budget, deadline, collaboration mode)
+//   Step 3: Generated project plan (phases, tasks, deliverables, dependencies + interactive role/capability graph)
+//   Step 4: Actionable Hiring & Requirements Table (inspect roles, compare/invite pros, edit, save, publish, export)
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { money } from '@/lib/roles.ts';
 import type { ProjectPlanEdge, ProjectPlanResponse, ProjectPlanRole } from '@/lib/human/projectIntelligence.ts';
-import { OBJECTIVE_OPTIONS, OUTCOME_OPTIONS } from '@/lib/human/projectBlueprints.ts';
 import { ProjectRequirementsGraph } from './ProjectRequirementsGraph.tsx';
-import { HxIcon } from './HxIcon.tsx';
+import {
+  HoldConfirmButton,
+  LiquidHeartButton,
+  LiquidTabs,
+  SquashToggle,
+  pushToast,
+} from '@/components/MotionEffects.tsx';
 
-interface BlueprintSummary {
+export interface BlueprintSummary {
   slug: string;
   name: string;
   category: string;
   summary: string;
   roleCount: number;
+  typicalBudgetCents: number;
+  typicalWeeks: number;
+  workOrder: 'sequential' | 'parallel';
 }
+
+type StepKey = 'templates' | 'describe' | 'plan' | 'table';
 
 interface Props {
   initialPlan: ProjectPlanResponse;
+  initialStep?: StepKey;
   blueprints: BlueprintSummary[];
   allRoleTitles: string[];
   signedIn: boolean;
 }
 
-export function ProjectPlannerWorkspace({ initialPlan, blueprints, allRoleTitles, signedIn }: Props) {
+export function ProjectPlannerWorkspace({
+  initialPlan,
+  initialStep = 'templates',
+  blueprints,
+  allRoleTitles,
+  signedIn,
+}: Props) {
   const router = useRouter();
-  const tableRef = useRef<HTMLDivElement>(null);
-
+  const [step, setStep] = useState<StepKey>(initialStep);
   const [plan, setPlan] = useState<ProjectPlanResponse>(initialPlan);
+
+  // Step 1: Template browser state
+  const [tplQuery, setTplQuery] = useState('');
+  const [tplCat, setTplCat] = useState<string>('All');
+  const [showAllTpls, setShowAllTpls] = useState(false);
+
+  // Step 2: Minimal project description inputs
+  const [blueprintSlug, setBlueprintSlug] = useState(initialPlan.blueprintSlug);
+  const [projectTitle, setProjectTitle] = useState(initialPlan.title);
+  const [brief, setBrief] = useState(initialPlan.brief);
+  const [constraints, setConstraints] = useState(initialPlan.constraints ?? '');
+  const [budgetUsd, setBudgetUsd] = useState<string>(
+    String(Math.round((initialPlan.targetBudgetCents ?? initialPlan.totalBudgetCents) / 100)),
+  );
+  const [deadline, setDeadline] = useState(initialPlan.deadline ?? `${initialPlan.typicalWeeks ?? 6} weeks`);
+  const [workOrder, setWorkOrder] = useState<'sequential' | 'parallel'>(initialPlan.workOrder);
+
+  // Step 3 & 4: Selection, editing, invitations, status
   const [selectedUid, setSelectedUid] = useState<string>(initialPlan.roles[0]?.uid ?? '');
-  const [tableOpen, setTableOpen] = useState<boolean>(true);
   const [busyGen, setBusyGen] = useState(false);
   const [busyAdd, setBusyAdd] = useState(false);
   const [busySave, setBusySave] = useState(false);
-  const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
-
-  // Configurator form state
-  const [blueprintSlug, setBlueprintSlug] = useState(initialPlan.blueprintSlug);
-  const [projectTitle, setProjectTitle] = useState(initialPlan.title);
-  const [objectives, setObjectives] = useState<string[]>(initialPlan.objectives);
-  const [outcomes, setOutcomes] = useState<string[]>(initialPlan.outcomes);
-  const [brief, setBrief] = useState(initialPlan.brief);
-  const [workOrder, setWorkOrder] = useState<'sequential' | 'parallel'>(initialPlan.workOrder);
-
-  // Add role search input in Interactive Project Table
   const [newRoleTitle, setNewRoleTitle] = useState('');
   const [roleSuggestOpen, setRoleSuggestOpen] = useState(false);
-  const [expandedProsUid, setExpandedProsUid] = useState<string | null>(initialPlan.roles[0]?.uid ?? null);
   const [invitedMap, setInvitedMap] = useState<Record<string, boolean>>({});
   const [invitingKey, setInvitingKey] = useState<string | null>(null);
+
+  const categories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const b of blueprints) counts.set(b.category, (counts.get(b.category) ?? 0) + 1);
+    return ['All', ...Array.from(counts.keys()).sort()];
+  }, [blueprints]);
+
+  const filteredTemplates = useMemo(() => {
+    const q = tplQuery.trim().toLowerCase();
+    return blueprints.filter((b) => {
+      if (tplCat !== 'All' && b.category !== tplCat) return false;
+      if (!q) return true;
+      return `${b.name} ${b.category} ${b.summary}`.toLowerCase().includes(q);
+    });
+  }, [blueprints, tplCat, tplQuery]);
+
+  const visibleTemplates = showAllTpls ? filteredTemplates : filteredTemplates.slice(0, 18);
 
   const totalBudgetCents = useMemo(
     () => plan.roles.reduce((s, r) => s + (Number(r.budgetCents) || 0), 0),
     [plan.roles],
+  );
+
+  const selectedRole = useMemo(
+    () => plan.roles.find((r) => r.uid === selectedUid) ?? plan.roles[0] ?? null,
+    [plan.roles, selectedUid],
   );
 
   const roleSuggestions = useMemo(() => {
@@ -70,84 +113,111 @@ export function ProjectPlannerWorkspace({ initialPlan, blueprints, allRoleTitles
       .slice(0, 8);
   }, [newRoleTitle, allRoleTitles, plan.roles]);
 
-  // Keep selectedUid valid if roles list changes
   useEffect(() => {
     if (!plan.roles.some((r) => r.uid === selectedUid)) {
       setSelectedUid(plan.roles[0]?.uid ?? '');
     }
   }, [plan.roles, selectedUid]);
 
-  function toggleChip(list: string[], setList: (v: string[]) => void, item: string) {
-    setList(list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
+  function pickTemplate(bp: BlueprintSummary) {
+    setBlueprintSlug(bp.slug);
+    setProjectTitle(bp.name);
+    setBudgetUsd(String(Math.round(bp.typicalBudgetCents / 100)));
+    setDeadline(`${bp.typicalWeeks} weeks`);
+    setWorkOrder(bp.workOrder);
+    setStep('describe');
+    pushToast(`Selected template: ${bp.name}`, 'info');
   }
 
-  async function regeneratePlan(overrides?: { slug?: string; nextObjectives?: string[]; nextOutcomes?: string[]; nextBrief?: string; nextOrder?: 'sequential' | 'parallel' }) {
+  function startCustom() {
+    setBlueprintSlug('');
+    setProjectTitle('');
+    setBrief('');
+    setConstraints('');
+    setBudgetUsd('25000');
+    setDeadline('8 weeks');
+    setStep('describe');
+  }
+
+  async function generatePlan(e?: React.FormEvent) {
+    if (e) e.preventDefault();
     setBusyGen(true);
     setErrorMsg('');
-    setStatusMsg('');
-    const slug = overrides?.slug ?? blueprintSlug;
-    const bp = blueprints.find((b) => b.slug === slug);
+    const bp = blueprints.find((b) => b.slug === blueprintSlug);
+    const parsedUsd = Number(budgetUsd.replace(/[^0-9.]/g, ''));
+    const targetBudgetCents = Number.isFinite(parsedUsd) && parsedUsd >= 500 ? Math.round(parsedUsd * 100) : undefined;
     try {
       const r = await fetch('/api/human/project-plan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'generate',
-          blueprintSlug: slug,
-          projectType: bp?.name ?? plan.projectType,
-          title: bp ? `${bp.name} Team Plan` : projectTitle,
-          objectives: overrides?.nextObjectives ?? objectives,
-          outcomes: overrides?.nextOutcomes ?? outcomes,
-          brief: overrides?.nextBrief ?? brief,
-          workOrder: overrides?.nextOrder ?? workOrder,
+          blueprintSlug: blueprintSlug || undefined,
+          projectType: bp?.name || projectTitle || 'Custom project',
+          title: projectTitle.trim() || (bp ? bp.name : 'Custom Project Plan'),
+          brief: brief.trim(),
+          constraints: constraints.trim(),
+          targetBudgetCents,
+          deadline: deadline.trim(),
+          workOrder,
         }),
       });
-      if (!r.ok) throw new Error('Could not generate requirements map.');
+      if (!r.ok) throw new Error('Could not generate project plan.');
       const d = (await r.json()) as { plan: ProjectPlanResponse };
       setPlan(d.plan);
       setProjectTitle(d.plan.title);
       setWorkOrder(d.plan.workOrder);
-      setObjectives(d.plan.objectives);
-      setOutcomes(d.plan.outcomes);
       setSelectedUid(d.plan.roles[0]?.uid ?? '');
-      setExpandedProsUid(d.plan.roles[0]?.uid ?? null);
+      setStep('plan');
+      pushToast('Project plan generated with phases, roles & capabilities', 'success');
     } catch {
-      setErrorMsg('Could not generate the project requirements map. Please try again.');
+      setErrorMsg('Could not generate the project plan. Please try again.');
     } finally {
       setBusyGen(false);
     }
   }
 
-  async function refreshAnalysis(nextRoles: ProjectPlanRole[], nextEdges: ProjectPlanEdge[]) {
+  async function syncAnalysis(nextRoles: ProjectPlanRole[], nextEdges: ProjectPlanEdge[]) {
     try {
       const r = await fetch('/api/human/project-plan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'analyze',
-          blueprintSlug,
-          brief: `${objectives.join(' ')} ${outcomes.join(' ')} ${brief}`,
+          blueprintSlug: plan.blueprintSlug,
+          brief,
           roles: nextRoles,
         }),
       });
       if (r.ok) {
-        const a = (await r.json()) as Pick<ProjectPlanResponse, 'perspectiveCoverage' | 'missingSpecializations' | 'synergies'>;
+        const analysis = (await r.json()) as Pick<ProjectPlanResponse, 'perspectiveCoverage' | 'missingSpecializations' | 'synergies'>;
         setPlan((prev) => ({
           ...prev,
           roles: nextRoles,
           edges: nextEdges,
           totalBudgetCents: nextRoles.reduce((s, x) => s + x.budgetCents, 0),
-          ...a,
+          ...analysis,
         }));
+        return;
       }
     } catch {
       /* keep local update */
     }
+    setPlan((prev) => ({
+      ...prev,
+      roles: nextRoles,
+      edges: nextEdges,
+      totalBudgetCents: nextRoles.reduce((s, x) => s + x.budgetCents, 0),
+    }));
   }
 
-  async function addRole(title: string, extra?: { specialization?: string; budgetCents?: number; deliverables?: string; responsibilities?: string }) {
+  async function addRole(title: string, defaults?: { specialization?: string; budgetCents?: number; deliverables?: string; responsibilities?: string }) {
     const clean = title.trim();
-    if (!clean || busyAdd) return;
+    if (!clean) return;
+    if (plan.roles.some((r) => r.title.toLowerCase() === clean.toLowerCase())) {
+      pushToast(`${clean} is already in this plan.`, 'info');
+      return;
+    }
     setBusyAdd(true);
     setErrorMsg('');
     try {
@@ -157,84 +227,53 @@ export function ProjectPlannerWorkspace({ initialPlan, blueprints, allRoleTitles
         body: JSON.stringify({
           action: 'enrich-role',
           title: clean,
-          specialization: extra?.specialization,
-          budgetCents: extra?.budgetCents,
-          deliverables: extra?.deliverables,
-          responsibilities: extra?.responsibilities,
+          specialization: defaults?.specialization,
+          budgetCents: defaults?.budgetCents,
+          deliverables: defaults?.deliverables,
+          responsibilities: defaults?.responsibilities,
         }),
       });
-      if (!r.ok) throw new Error('Failed to add role.');
+      if (!r.ok) throw new Error();
       const d = (await r.json()) as { role: ProjectPlanRole };
-      const anchor = plan.roles[plan.roles.length - 1];
       const nextRoles = [...plan.roles, d.role];
+      const anchor = plan.roles[plan.roles.length - 1];
       const nextEdges: ProjectPlanEdge[] = anchor
-        ? [
-            ...plan.edges,
-            {
-              fromUid: anchor.uid,
-              toUid: d.role.uid,
-              fromTitle: anchor.title,
-              toTitle: d.role.title,
-              label: d.role.stage === 'verify' ? 'Review & verification' : 'Collaborates on deliverables',
-              kind: d.role.stage === 'verify' ? 'verifies' : 'collaborates',
-            },
-          ]
+        ? [...plan.edges, { fromUid: anchor.uid, toUid: d.role.uid, fromTitle: anchor.title, toTitle: d.role.title, label: 'Cross-functional handoff', kind: 'collaborates' }]
         : plan.edges;
-      setPlan((prev) => ({
-        ...prev,
-        roles: nextRoles,
-        edges: nextEdges,
-        totalBudgetCents: nextRoles.reduce((s, x) => s + x.budgetCents, 0),
-      }));
-      setSelectedUid(d.role.uid);
-      setExpandedProsUid(d.role.uid);
       setNewRoleTitle('');
       setRoleSuggestOpen(false);
-      await refreshAnalysis(nextRoles, nextEdges);
+      setSelectedUid(d.role.uid);
+      await syncAnalysis(nextRoles, nextEdges);
+      pushToast(`Added ${d.role.title} to your project table`, 'success');
     } catch {
-      setErrorMsg('Could not add that role right now.');
+      setErrorMsg('Could not enrich that role right now.');
     } finally {
       setBusyAdd(false);
     }
   }
 
-  function removeRole(uid: string) {
-    if (plan.roles.length <= 1) return;
+  async function removeRole(uid: string) {
+    if (plan.roles.length <= 1) {
+      pushToast('Keep at least one role in your project plan.', 'info');
+      return;
+    }
+    const removed = plan.roles.find((r) => r.uid === uid);
     const nextRoles = plan.roles.filter((r) => r.uid !== uid);
     const nextEdges = plan.edges.filter((e) => e.fromUid !== uid && e.toUid !== uid);
-    setPlan((prev) => ({
-      ...prev,
-      roles: nextRoles,
-      edges: nextEdges,
-      totalBudgetCents: nextRoles.reduce((s, x) => s + x.budgetCents, 0),
-    }));
-    void refreshAnalysis(nextRoles, nextEdges);
+    await syncAnalysis(nextRoles, nextEdges);
+    if (removed) pushToast(`Removed ${removed.title}`, 'info');
   }
 
-  function updateRole(uid: string, patch: Partial<ProjectPlanRole>) {
+  function updateRoleField(uid: string, patch: Partial<ProjectPlanRole>) {
     setPlan((prev) => {
-      const nextRoles = prev.roles.map((r) => (r.uid === uid ? { ...r, ...patch } : r));
-      const nextEdges =
-        patch.title !== undefined
-          ? prev.edges.map((e) => ({
-              ...e,
-              fromTitle: e.fromUid === uid ? patch.title! : e.fromTitle,
-              toTitle: e.toUid === uid ? patch.title! : e.toTitle,
-            }))
-          : prev.edges;
-      return {
-        ...prev,
-        roles: nextRoles,
-        edges: nextEdges,
-        totalBudgetCents: nextRoles.reduce((s, x) => s + x.budgetCents, 0),
-      };
+      const roles = prev.roles.map((r) => (r.uid === uid ? { ...r, ...patch } : r));
+      return { ...prev, roles, totalBudgetCents: roles.reduce((s, x) => s + x.budgetCents, 0) };
     });
   }
 
-  async function persistWorkspace(andPublish = false): Promise<string | null> {
+  async function savePlan(andPublish = false): Promise<string | null> {
     setBusySave(true);
     setErrorMsg('');
-    setStatusMsg('');
     try {
       const r = await fetch('/api/human/project-plan', {
         method: 'POST',
@@ -242,57 +281,53 @@ export function ProjectPlannerWorkspace({ initialPlan, blueprints, allRoleTitles
         body: JSON.stringify({
           action: 'save',
           planId: plan.planId,
-          blueprintSlug,
+          blueprintSlug: plan.blueprintSlug,
           title: projectTitle.trim() || plan.title,
           projectType: plan.projectType,
           category: plan.category,
-          objectives,
-          outcomes,
+          objectives: plan.objectives,
+          outcomes: plan.outcomes,
           brief,
+          constraints,
+          targetBudgetCents: totalBudgetCents,
+          deadline,
           workOrder,
+          phases: plan.phases,
           roles: plan.roles,
           edges: plan.edges,
         }),
       });
       const d = (await r.json()) as { ok?: boolean; planId?: string; publishUrl?: string; error?: string };
       if (!r.ok || !d.planId) {
-        setErrorMsg(d.error || 'Could not save workspace.');
+        setErrorMsg(d.error || 'Could not save project plan.');
         return null;
       }
       setPlan((prev) => ({ ...prev, planId: d.planId }));
-      try {
-        const u = new URL(window.location.href);
-        u.searchParams.set('plan', d.planId);
-        window.history.replaceState(window.history.state, '', u.toString());
-      } catch {
-        /* ignore */
-      }
       if (andPublish && d.publishUrl) {
-        router.push(signedIn ? d.publishUrl : `/signup?as=client&next=${encodeURIComponent(d.publishUrl)}`);
+        pushToast('Project saved — opening live project publisher', 'success');
+        router.push(d.publishUrl);
       } else {
-        setStatusMsg('Project table saved. Share this URL or publish directly into WhoIsMoth.');
+        pushToast('Project workspace saved', 'success');
       }
       return d.planId;
     } catch {
-      setErrorMsg('Could not save your project table right now.');
+      setErrorMsg('Network error while saving project plan.');
       return null;
     } finally {
       setBusySave(false);
     }
   }
 
-  async function invitePro(role: ProjectPlanRole, proUserId: string, proName: string) {
+  async function invitePro(role: ProjectPlanRole, proId: string, proName: string) {
     if (!signedIn) {
-      const pid = await persistWorkspace(false);
-      const next = pid ? `/project-planner?plan=${encodeURIComponent(pid)}` : '/project-planner';
-      router.push(`/login?next=${encodeURIComponent(next)}`);
+      pushToast('Sign in to invite professionals directly', 'info');
+      router.push('/login?next=/project-planner');
       return;
     }
-    const key = `${role.uid}:${proUserId}`;
+    const key = `${role.uid}:${proId}`;
     setInvitingKey(key);
-    setErrorMsg('');
     try {
-      const pid = plan.planId ?? (await persistWorkspace(false));
+      const pid = plan.planId ?? (await savePlan(false));
       if (!pid) return;
       const r = await fetch('/api/human/project-plan', {
         method: 'POST',
@@ -302,471 +337,675 @@ export function ProjectPlannerWorkspace({ initialPlan, blueprints, allRoleTitles
           planId: pid,
           roleUid: role.uid,
           roleTitle: role.title,
-          proUserId,
+          proUserId: proId,
           projectTitle: projectTitle.trim() || plan.title,
-          note: `Role deliverables: ${role.deliverables}`,
+          note: `Invited for ${role.specialization} (${money(role.budgetCents)}). Deliverable: ${role.deliverables}`,
         }),
       });
-      const d = (await r.json()) as { ok?: boolean; error?: string };
       if (!r.ok) {
+        const d = (await r.json().catch(() => ({}))) as { error?: string };
         setErrorMsg(d.error || 'Could not send invite.');
-      } else {
-        setInvitedMap((prev) => ({ ...prev, [key]: true }));
-        setStatusMsg(`Invited ${proName} for ${role.title}.`);
+        return;
       }
-    } catch {
-      setErrorMsg('Could not send invitation.');
+      setInvitedMap((m) => ({ ...m, [key]: true }));
+      pushToast(`Invitation sent to ${proName}`, 'success');
     } finally {
       setInvitingKey(null);
     }
   }
 
-  function handleOpenTable() {
-    setTableOpen(true);
-    setTimeout(() => {
-      tableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 40);
+  function exportRequirements(format: 'markdown' | 'csv') {
+    const safeSlug = (projectTitle || plan.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48) || 'project-plan';
+    let content = '';
+    let mime = 'text/plain;charset=utf-8';
+    let ext = 'md';
+    if (format === 'markdown') {
+      const phaseLines = plan.phases
+        .map((p) => `### ${p.name} (${p.window})\n- **Owners:** ${p.ownerRoles.join(', ')}\n- **Tasks:** ${p.tasks.join('; ')}\n- **Deliverables:** ${p.deliverables.join('; ')}`)
+        .join('\n\n');
+      const roleLines = plan.roles
+        .map(
+          (r) =>
+            `| ${r.title} | ${r.specialization} | ${r.responsibilities} | ${r.capabilities.essential.map((c) => c.name).join(', ')} | ${money(r.budgetCents)} |`,
+        )
+        .join('\n');
+      content = `# ${projectTitle || plan.title}\n\n- **Category:** ${plan.category}\n- **Total Budget:** ${money(totalBudgetCents)}\n- **Timeline:** ${deadline || `${plan.typicalWeeks ?? 6} weeks`}\n- **Collaboration:** ${workOrder}\n${brief ? `\n## Brief\n${brief}\n` : ''}${constraints ? `\n## Constraints\n${constraints}\n` : ''}\n## Execution Phases\n\n${phaseLines}\n\n## Required Roles & Human Capabilities\n\n| Role | Specialization | Responsibilities | Essential Human Capabilities | Budget |\n|---|---|---|---|---|\n${roleLines}\n`;
+    } else {
+      mime = 'text/csv;charset=utf-8';
+      ext = 'csv';
+      const esc = (v: string) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const header = ['Role', 'Specialization', 'Stage', 'Budget USD', 'Responsibilities', 'Deliverables', 'Essential Capabilities', 'Valuable Capabilities'].join(',');
+      const rows = plan.roles.map((r) =>
+        [
+          esc(r.title),
+          esc(r.specialization),
+          esc(r.stage),
+          String(Math.round(r.budgetCents / 100)),
+          esc(r.responsibilities),
+          esc(r.deliverables),
+          esc(r.capabilities.essential.map((c) => c.name).join('; ')),
+          esc(r.capabilities.valuable.map((c) => c.name).join('; ')),
+        ].join(','),
+      );
+      content = [header, ...rows].join('\n');
+    }
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeSlug}.${ext}`;
+    a.click();
+    URL.revokeObjectURL(url);
+    pushToast(`Exported ${safeSlug}.${ext}`, 'success');
   }
 
   return (
-    <div className="pp-shell wrap">
-      {/* Compact Employer Project Definition Studio */}
-      <section className="pp-studio" aria-label="Define your project">
-        <div className="pp-studio-head">
-          <div>
-            <span className="pp-eyebrow">Employer project intelligence</span>
-            <h1 className="pp-h1">What kind of project do you need done?</h1>
-            <p className="pp-lead">
-              Define your project type, objectives, and outcomes to map every required role, tiered human capability, and team connection—then turn it into an actionable hiring table.
-            </p>
-          </div>
-          <div className="pp-studio-cta">
-            <Link href="/human-jobs/roles" className="btn btn-sm">
-              Explore Role Market
-            </Link>
-            <button type="button" className="btn btn-ink btn-sm" onClick={() => void persistWorkspace(true)} disabled={busySave}>
-              {busySave ? 'Preparing…' : 'Publish project table'}
+    <div className="pp-shell">
+      {/* Compact Header & Step Navigation */}
+      <header className="pp-head">
+        <div>
+          <p className="hx-eyebrow">Project Intelligence · {blueprints.length.toLocaleString()} Templates</p>
+          <h1>Project Planner</h1>
+          <p className="pp-sub">
+            Turn an initiative into phases, roles, human capabilities, and an actionable hiring table—step by step.
+          </p>
+        </div>
+        <div className="pp-head-actions">
+          <LiquidTabs<StepKey>
+            ariaLabel="Project planner steps"
+            value={step}
+            onChange={setStep}
+            options={[
+              { id: 'templates', label: '1. Template' },
+              { id: 'describe', label: '2. Describe' },
+              { id: 'plan', label: '3. Plan & Map' },
+              { id: 'table', label: '4. Hiring Table', count: plan.roles.length },
+            ]}
+          />
+        </div>
+      </header>
+
+      {errorMsg && <div className="pp-alert pp-alert-err">{errorMsg}</div>}
+
+      {/* STEP 1: CHOOSE FROM 200+ TEMPLATES */}
+      {step === 'templates' && (
+        <section className="pp-panel">
+          <div className="pp-panel-head">
+            <div>
+              <h2>Choose a starting template</h2>
+              <p className="pp-muted">
+                Browse {blueprints.length.toLocaleString()} structured templates across {categories.length - 1} domains, or start from scratch.
+              </p>
+            </div>
+            <button type="button" className="btn" onClick={startCustom}>
+              Start custom project →
             </button>
           </div>
-        </div>
 
-        <div className="pp-blueprints" role="group" aria-label="Project types">
-          {blueprints.map((bp) => (
-            <button
-              key={bp.slug}
-              type="button"
-              className={`pp-bp-btn${blueprintSlug === bp.slug ? ' on' : ''}`}
-              onClick={() => {
-                setBlueprintSlug(bp.slug);
-                void regeneratePlan({ slug: bp.slug });
+          <div className="pp-filter-row">
+            <input
+              type="search"
+              className="pp-search m-elastic"
+              value={tplQuery}
+              onChange={(e) => {
+                setTplQuery(e.target.value);
+                setShowAllTpls(false);
               }}
-              aria-pressed={blueprintSlug === bp.slug}
-            >
-              <b>{bp.name}</b>
-              <span>
-                {bp.category} · {bp.roleCount} roles
-              </span>
-            </button>
-          ))}
-        </div>
-
-        <div className="pp-config-grid">
-          <div className="pp-field">
-            <label htmlFor="pp-title">Project name</label>
-            <input
-              id="pp-title"
-              type="text"
-              className="input"
-              value={projectTitle}
-              onChange={(e) => setProjectTitle(e.target.value)}
-              placeholder="e.g. B2B Analytics Platform MVP"
+              placeholder="Search templates (e.g. SaaS, AI audit, healthcare, brand, supply chain, security)..."
+              aria-label="Search project templates"
             />
+            <span className="pp-count-note tnum">
+              {filteredTemplates.length} template{filteredTemplates.length === 1 ? '' : 's'}
+            </span>
           </div>
-          <div className="pp-field">
-            <label htmlFor="pp-brief">Objectives, context & constraints (optional)</label>
-            <input
-              id="pp-brief"
-              type="text"
-              className="input"
-              value={brief}
-              onChange={(e) => setBrief(e.target.value)}
-              placeholder="e.g. Need enterprise security audit, Stripe billing, and accessible onboarding"
-            />
-          </div>
-          <div className="pp-field pp-field-order">
-            <label>Collaboration mode</label>
-            <div className="pp-seg" role="group" aria-label="Workflow order">
-              <button type="button" className={workOrder === 'sequential' ? 'on' : ''} onClick={() => setWorkOrder('sequential')}>
-                Sequential
+
+          <div className="pp-cat-bar" role="tablist" aria-label="Template categories">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                role="tab"
+                aria-selected={tplCat === cat}
+                className={`pp-cat-btn${tplCat === cat ? ' is-on' : ''}`}
+                onClick={() => {
+                  setTplCat(cat);
+                  setShowAllTpls(false);
+                }}
+              >
+                {cat}
               </button>
-              <button type="button" className={workOrder === 'parallel' ? 'on' : ''} onClick={() => setWorkOrder('parallel')}>
-                Parallel
-              </button>
-            </div>
-          </div>
-          <div className="pp-field pp-field-go">
-            <button type="button" className="btn btn-ink" onClick={() => void regeneratePlan()} disabled={busyGen}>
-              {busyGen ? 'Mapping…' : 'Update map'}
-            </button>
-          </div>
-        </div>
-
-        <div className="pp-chips-row">
-          <div>
-            <span className="pp-chip-k">Objectives</span>
-            <div className="pp-chips">
-              {OBJECTIVE_OPTIONS.map((o) => (
-                <button key={o} type="button" className={objectives.includes(o) ? 'on' : ''} onClick={() => toggleChip(objectives, setObjectives, o)}>
-                  {o}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <span className="pp-chip-k">Required outcomes</span>
-            <div className="pp-chips">
-              {OUTCOME_OPTIONS.map((o) => (
-                <button key={o} type="button" className={outcomes.includes(o) ? 'on' : ''} onClick={() => toggleChip(outcomes, setOutcomes, o)}>
-                  {o}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Employer Project Requirements Infographic */}
-      <ProjectRequirementsGraph
-        title={projectTitle || plan.title}
-        projectType={plan.projectType}
-        category={plan.category}
-        workOrder={workOrder}
-        totalBudgetCents={totalBudgetCents}
-        roles={plan.roles}
-        edges={plan.edges}
-        selectedUid={selectedUid}
-        onSelectRole={(uid) => {
-          setSelectedUid(uid);
-          setExpandedProsUid(uid);
-        }}
-        onOpenTable={handleOpenTable}
-        tableOpen={tableOpen}
-      />
-
-      {/* Team Composition Intelligence: Perspective Balance, Missing Specializations & Synergies */}
-      <section className="pp-intel-grid" aria-label="Team composition recommendations">
-        <div className="pp-intel-card">
-          <h3>Team judgment coverage</h3>
-          <p className="pp-muted">Balanced teams pair product strategy, clarity, design craft, engineering rigor, and real human verification.</p>
-          <ul className="pp-pers-list">
-            {plan.perspectiveCoverage.map((p) => (
-              <li key={p.key}>
-                <span className="pp-pers-name">
-                  <i style={{ background: p.color }} />
-                  {p.name}
-                </span>
-                <span className="pp-pers-bar">
-                  <b style={{ width: `${Math.min(100, p.count * 38)}%`, background: p.color }} />
-                </span>
-                <strong className="pp-pers-n">{p.count}</strong>
-              </li>
             ))}
-          </ul>
-          {plan.synergies.length > 0 ? (
-            <div className="pp-synergies">
-              <h4>Strong professional combinations</h4>
-              <ul>
-                {plan.synergies.map((s) => (
-                  <li key={s.pair}>
-                    <b>{s.pair}:</b> {s.why}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </div>
-
-        <div className="pp-intel-card">
-          <h3>Recommended additions & missing specializations</h3>
-          <p className="pp-muted">Detected from your project objectives and the Global Professional Intelligence Database.</p>
-          {plan.missingSpecializations.length ? (
-            <ul className="pp-missing-list">
-              {plan.missingSpecializations.map((m) => (
-                <li key={m.title}>
-                  <div className="pp-missing-t">
-                    <b>
-                      {m.title}
-                      {m.priority === 'high' ? <em>High impact</em> : null}
-                    </b>
-                    <span>{m.specialization} · Est. {money(m.budgetCents)}</span>
-                    <p>{m.reason}</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={busyAdd}
-                    onClick={() =>
-                      void addRole(m.title, {
-                        specialization: m.specialization,
-                        budgetCents: m.budgetCents,
-                        deliverables: m.deliverables,
-                        responsibilities: m.reason,
-                      })
-                    }
-                  >
-                    + Add role
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="pp-muted">Your current team covers every major perspective for this project type.</p>
-          )}
-        </div>
-      </section>
-
-      {/* Interactive Project Table Workspace */}
-      <section ref={tableRef} className="pp-table-section" aria-label="Interactive project table">
-        <div className="pp-table-head">
-          <div>
-            <span className="pp-eyebrow">Actionable workspace</span>
-            <h2>Interactive project table</h2>
-            <p className="pp-muted">
-              Add, edit, or remove roles, define budgets and deliverables, invite matched professionals, and publish directly into WhoIsMoth.
-            </p>
           </div>
-          <div className="pp-table-add">
-            <div className="pp-add-wrap">
-              <input
-                type="text"
-                className="input"
-                placeholder="Add any profession (e.g. UX Researcher, DevOps Engineer)…"
-                value={newRoleTitle}
-                onFocus={() => setRoleSuggestOpen(true)}
-                onBlur={() => setTimeout(() => setRoleSuggestOpen(false), 180)}
-                onChange={(e) => {
-                  setNewRoleTitle(e.target.value);
-                  setRoleSuggestOpen(true);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && newRoleTitle.trim()) {
-                    e.preventDefault();
-                    void addRole(newRoleTitle);
-                  }
-                }}
-                aria-label="Add professional role to table"
-              />
-              {roleSuggestOpen && roleSuggestions.length > 0 ? (
-                <div className="pp-add-menu">
-                  {roleSuggestions.map((t) => (
-                    <button key={t} type="button" onMouseDown={() => void addRole(t)}>
-                      {t}
-                    </button>
-                  ))}
+
+          <div className="pp-tpl-grid">
+            {visibleTemplates.map((bp) => (
+              <article
+                key={bp.slug}
+                className={`pp-tpl-card m-spot${blueprintSlug === bp.slug ? ' is-picked' : ''}`}
+              >
+                <div className="pp-tpl-top">
+                  <span className="pp-tpl-cat">{bp.category}</span>
+                  <LiquidHeartButton storageKey={`tpl:${bp.slug}`} itemLabel={bp.name} />
                 </div>
-              ) : null}
+                <h3>{bp.name}</h3>
+                <p>{bp.summary}</p>
+                <div className="pp-tpl-meta tnum">
+                  <span>{bp.roleCount} roles</span>
+                  <span>·</span>
+                  <span>~{bp.typicalWeeks}w</span>
+                  <span>·</span>
+                  <span>{money(bp.typicalBudgetCents)}</span>
+                </div>
+                <div className="pp-tpl-foot">
+                  <button type="button" className="btn btn-sm btn-ink" onClick={() => pickTemplate(bp)}>
+                    Use template
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          {filteredTemplates.length > 18 && !showAllTpls && (
+            <div className="pp-more-wrap">
+              <button type="button" className="btn" onClick={() => setShowAllTpls(true)}>
+                Show all {filteredTemplates.length} templates
+              </button>
             </div>
-            <button type="button" className="btn btn-ink btn-sm" onClick={() => void addRole(newRoleTitle)} disabled={!newRoleTitle.trim() || busyAdd}>
-              {busyAdd ? 'Adding…' : '+ Add role'}
+          )}
+        </section>
+      )}
+
+      {/* STEP 2: DESCRIBE YOUR PROJECT (MINIMAL, FOCUSED) */}
+      {step === 'describe' && (
+        <section className="pp-panel pp-panel-narrow">
+          <div className="pp-panel-head">
+            <div>
+              <h2>Describe your project</h2>
+              <p className="pp-muted">
+                Keep it simple. We&apos;ll structure the phases, deliverables, roles, human capabilities, and budget split.
+              </p>
+            </div>
+            <button type="button" className="btn btn-sm" onClick={() => setStep('templates')}>
+              ← Change template
             </button>
           </div>
-        </div>
 
-        {statusMsg ? <p className="notice notice-ok small">{statusMsg}</p> : null}
-        {errorMsg ? <p className="ha-error">{errorMsg}</p> : null}
+          <form className="pp-form" onSubmit={generatePlan}>
+            <div className="pp-field">
+              <label htmlFor="pp-title">Project name</label>
+              <input
+                id="pp-title"
+                className="m-elastic"
+                type="text"
+                required
+                value={projectTitle}
+                onChange={(e) => setProjectTitle(e.target.value)}
+                placeholder="e.g. B2B Billing Portal Redesign"
+              />
+            </div>
 
-        <div className="pp-rows">
-          {plan.roles.map((r, idx) => {
-            const isSel = r.uid === selectedUid;
-            const prosExpanded = expandedProsUid === r.uid;
-            return (
-              <article key={r.uid} className={`pp-row${isSel ? ' on' : ''}`}>
-                <div className="pp-row-top">
-                  <div className="pp-row-id">
-                    <span className="pp-row-num" style={{ background: r.color }}>
-                      {idx + 1}
-                    </span>
-                    <div className="pp-row-inputs">
-                      <input
-                        type="text"
-                        className="pp-inline-title"
-                        value={r.title}
-                        onFocus={() => setSelectedUid(r.uid)}
-                        onChange={(e) => updateRole(r.uid, { title: e.target.value })}
-                        aria-label="Role title"
-                      />
-                      <input
-                        type="text"
-                        className="pp-inline-sub"
-                        value={r.specialization}
-                        onFocus={() => setSelectedUid(r.uid)}
-                        onChange={(e) => updateRole(r.uid, { specialization: e.target.value })}
-                        aria-label="Specialization"
-                      />
-                    </div>
+            <div className="pp-field">
+              <label htmlFor="pp-brief">Project description &amp; core objectives</label>
+              <textarea
+                id="pp-brief"
+                className="m-elastic"
+                rows={4}
+                value={brief}
+                onChange={(e) => setBrief(e.target.value)}
+                placeholder="What are you building, changing, or investigating? Who is it for, and what does success look like?"
+              />
+            </div>
+
+            <div className="pp-field">
+              <label htmlFor="pp-constraints">Key constraints <span className="pp-opt">(optional)</span></label>
+              <input
+                id="pp-constraints"
+                className="m-elastic"
+                type="text"
+                value={constraints}
+                onChange={(e) => setConstraints(e.target.value)}
+                placeholder="e.g. HIPAA compliance, must integrate with Stripe & Postgres, EU timezone overlap"
+              />
+            </div>
+
+            <div className="pp-grid-2">
+              <div className="pp-field">
+                <label htmlFor="pp-budget">Target budget (USD)</label>
+                <input
+                  id="pp-budget"
+                  className="m-elastic tnum"
+                  type="number"
+                  min={500}
+                  step={500}
+                  value={budgetUsd}
+                  onChange={(e) => setBudgetUsd(e.target.value)}
+                />
+              </div>
+              <div className="pp-field">
+                <label htmlFor="pp-deadline">Expected deadline</label>
+                <input
+                  id="pp-deadline"
+                  className="m-elastic"
+                  type="text"
+                  value={deadline}
+                  onChange={(e) => setDeadline(e.target.value)}
+                  placeholder="e.g. 8 weeks or June 30"
+                />
+              </div>
+            </div>
+
+            <div className="pp-mode-row">
+              <div>
+                <strong>Parallel collaboration mode</strong>
+                <p className="pp-muted">
+                  {workOrder === 'parallel'
+                    ? 'Roles execute concurrently with synced check-ins for faster delivery.'
+                    : 'Sequential phases with explicit sign-off handoffs between specialists.'}
+                </p>
+              </div>
+              <SquashToggle
+                checked={workOrder === 'parallel'}
+                onChange={(on) => setWorkOrder(on ? 'parallel' : 'sequential')}
+                label={workOrder === 'parallel' ? 'Parallel' : 'Sequential'}
+              />
+            </div>
+
+            <div className="pp-form-actions">
+              <button
+                type="submit"
+                className={`btn btn-orange m-btn-prog${busyGen ? ' is-busy' : ''}`}
+                disabled={busyGen}
+              >
+                <span className="m-btn-prog-label">
+                  {busyGen ? 'Building plan…' : 'Generate project plan →'}
+                </span>
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {/* STEP 3: GENERATED PROJECT PLAN & CAPABILITY MAP */}
+      {step === 'plan' && (
+        <div className="pp-stack">
+          <section className="pp-summary-bar">
+            <div>
+              <span className="hx-eyebrow">{plan.category} · {workOrder === 'parallel' ? 'Parallel tracks' : 'Sequential phases'}</span>
+              <h2>{projectTitle || plan.title}</h2>
+              <p className="pp-muted">{brief || plan.summary}</p>
+            </div>
+            <div className="pp-summary-stats tnum">
+              <div>
+                <span className="pp-stat-k">Total budget</span>
+                <strong className="pp-stat-v">{money(totalBudgetCents)}</strong>
+              </div>
+              <div>
+                <span className="pp-stat-k">Timeline</span>
+                <strong className="pp-stat-v">{deadline || `${plan.typicalWeeks ?? 6} weeks`}</strong>
+              </div>
+              <div>
+                <span className="pp-stat-k">Roles</span>
+                <strong className="pp-stat-v">{plan.roles.length}</strong>
+              </div>
+            </div>
+            <div className="pp-summary-cta">
+              <button type="button" className="btn btn-sm" onClick={() => setStep('describe')}>
+                Edit brief
+              </button>
+              <button type="button" className="btn btn-orange" onClick={() => setStep('table')}>
+                Open hiring table →
+              </button>
+            </div>
+          </section>
+
+          {/* Execution Phases */}
+          <section className="pp-panel">
+            <div className="pp-panel-head">
+              <div>
+                <h3>Execution phases &amp; deliverables</h3>
+                <p className="pp-muted">Structured sequence of tasks, owners, handoffs, and concrete deliverables.</p>
+              </div>
+            </div>
+            <div className="pp-phases-grid">
+              {plan.phases.map((phase) => (
+                <article key={phase.id} className="pp-phase-card m-spot">
+                  <div className="pp-phase-top">
+                    <h4>{phase.name}</h4>
+                    <span className="pp-phase-win tnum">{phase.window}</span>
                   </div>
+                  <div className="pp-phase-owners">
+                    {phase.ownerRoles.join(' · ')}
+                  </div>
+                  <ul className="pp-phase-list">
+                    {phase.tasks.map((t, idx) => (
+                      <li key={idx}>{t}</li>
+                    ))}
+                  </ul>
+                  <div className="pp-phase-deliv">
+                    <strong>Deliverable:</strong> {phase.deliverables.join(' · ')}
+                  </div>
+                  {phase.dependsOn && (
+                    <div className="pp-phase-dep">Depends on {phase.dependsOn}</div>
+                  )}
+                </article>
+              ))}
+            </div>
+          </section>
 
-                  <div className="pp-row-budget">
-                    <label className="pp-bud-lbl">
-                      <span>Budget (USD)</span>
-                      <input
-                        type="number"
-                        min={25}
-                        step={25}
-                        value={Math.round(r.budgetCents / 100)}
-                        onChange={(e) => updateRole(r.uid, { budgetCents: Math.max(25, Number(e.target.value) || 25) * 100 })}
-                      />
-                    </label>
-                    <select
-                      value={r.pricing}
-                      onChange={(e) => updateRole(r.uid, { pricing: e.target.value === 'hourly' ? 'hourly' : 'fixed' })}
-                      aria-label="Pricing model"
-                    >
-                      <option value="fixed">Fixed</option>
-                      <option value="hourly">Hourly</option>
-                    </select>
+          {/* Visual Role & Capability Graph */}
+          <section className="pp-panel">
+            <div className="pp-panel-head">
+              <div>
+                <h3>Roles &amp; human capabilities map</h3>
+                <p className="pp-muted">Click any role node to inspect its required human capabilities and handoff links.</p>
+              </div>
+            </div>
+            <ProjectRequirementsGraph
+              title={projectTitle || plan.title}
+              projectType={plan.projectType}
+              category={plan.category}
+              workOrder={workOrder}
+              totalBudgetCents={totalBudgetCents}
+              roles={plan.roles}
+              edges={plan.edges}
+              selectedUid={selectedUid}
+              onSelectRole={(uid) => setSelectedUid(uid)}
+              onOpenTable={() => setStep('table')}
+              tableOpen={false}
+            />
+          </section>
+
+          {/* Concise Recommended Additions */}
+          {plan.missingSpecializations.length > 0 && (
+            <section className="pp-panel">
+              <div className="pp-panel-head">
+                <div>
+                  <h3>Suggested specialist additions</h3>
+                  <p className="pp-muted">Optional roles that close blind spots for this scope.</p>
+                </div>
+              </div>
+              <div className="pp-rec-grid">
+                {plan.missingSpecializations.slice(0, 3).map((rec) => (
+                  <div key={rec.title} className="pp-rec-card">
+                    <div>
+                      <strong>{rec.title}</strong>
+                      <span className="pp-rec-meta"> · {rec.specialization} · {money(rec.budgetCents)}</span>
+                      <p>{rec.reason}</p>
+                    </div>
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={() => {
-                        setSelectedUid(r.uid);
-                        setExpandedProsUid(prosExpanded ? null : r.uid);
-                      }}
+                      disabled={busyAdd}
+                      onClick={() =>
+                        addRole(rec.title, {
+                          specialization: rec.specialization,
+                          budgetCents: rec.budgetCents,
+                          deliverables: rec.deliverables,
+                          responsibilities: rec.reason,
+                        })
+                      }
                     >
-                      <HxIcon name="user" size={14} /> Talent ({r.matchedPros.length})
+                      + Add role
                     </button>
-                    {plan.roles.length > 1 ? (
-                      <button type="button" className="pp-remove" onClick={() => removeRole(r.uid)} aria-label={`Remove ${r.title}`}>
-                        Remove
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* STEP 4: CLEAN VISUAL HIRING & REQUIREMENTS TABLE */}
+      {step === 'table' && (
+        <div className="pp-stack">
+          <section className="pp-panel">
+            <div className="pp-panel-head">
+              <div>
+                <h2>Hiring &amp; requirements table</h2>
+                <p className="pp-muted">
+                  {projectTitle || plan.title} · {plan.roles.length} roles · Total {money(totalBudgetCents)} · {deadline || `${plan.typicalWeeks ?? 6} weeks`}
+                </p>
+              </div>
+              <div className="pp-table-actions">
+                <button type="button" className="btn btn-sm" onClick={() => exportRequirements('markdown')}>
+                  Export Markdown
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => exportRequirements('csv')}>
+                  Export CSV
+                </button>
+                <button type="button" className="btn btn-sm" disabled={busySave} onClick={() => savePlan(false)}>
+                  {busySave ? 'Saving…' : 'Save draft'}
+                </button>
+                <button type="button" className="btn btn-orange" disabled={busySave} onClick={() => savePlan(true)}>
+                  Publish project table →
+                </button>
+              </div>
+            </div>
+
+            {/* Add Role Bar */}
+            <div className="pp-add-bar">
+              <div className="pp-add-input-wrap">
+                <input
+                  type="text"
+                  className="m-elastic"
+                  value={newRoleTitle}
+                  onFocus={() => setRoleSuggestOpen(true)}
+                  onBlur={() => setTimeout(() => setRoleSuggestOpen(false), 180)}
+                  onChange={(e) => {
+                    setNewRoleTitle(e.target.value);
+                    setRoleSuggestOpen(true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && newRoleTitle.trim()) {
+                      e.preventDefault();
+                      addRole(newRoleTitle);
+                    }
+                  }}
+                  placeholder="Add any profession from our 1,000+ role database (e.g. AI Governance Officer, UX Researcher)..."
+                />
+                {roleSuggestOpen && roleSuggestions.length > 0 && (
+                  <div className="pp-suggest-menu m-menu" role="listbox">
+                    {roleSuggestions.map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          addRole(t);
+                        }}
+                      >
+                        {t}
                       </button>
-                    ) : null}
+                    ))}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                className="btn btn-ink btn-sm"
+                disabled={busyAdd || !newRoleTitle.trim()}
+                onClick={() => addRole(newRoleTitle)}
+              >
+                {busyAdd ? 'Adding…' : '+ Add role'}
+              </button>
+            </div>
+
+            {/* Clean Visual Requirements Table */}
+            <div className="pp-table-wrap">
+              <table className="pp-table">
+                <thead>
+                  <tr>
+                    <th>Role</th>
+                    <th>Responsibilities</th>
+                    <th>Required human capabilities</th>
+                    <th className="tnum">Budget</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {plan.roles.map((role) => {
+                    const active = selectedRole?.uid === role.uid;
+                    return (
+                      <tr
+                        key={role.uid}
+                        className={active ? 'is-selected' : undefined}
+                        onClick={() => setSelectedUid(role.uid)}
+                      >
+                        <td>
+                          <div className="pp-role-cell">
+                            <span className="pp-role-dot" style={{ background: role.color }} />
+                            <div>
+                              <strong>{role.title}</strong>
+                              <div className="pp-role-spec">{role.specialization}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="pp-resp-cell">
+                          <p>{role.responsibilities}</p>
+                          <div className="pp-deliv-line">
+                            <span>Deliverable:</span> {role.deliverables}
+                          </div>
+                        </td>
+                        <td>
+                          <div className="pp-caps-cell">
+                            {role.capabilities.essential.slice(0, 3).map((c) => (
+                              <Link
+                                key={c.id}
+                                href={`/human-jobs/capabilities/${c.id}`}
+                                className="pp-cap-link is-ess"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {c.name}
+                              </Link>
+                            ))}
+                            {role.capabilities.valuable.slice(0, 2).map((c) => (
+                              <Link
+                                key={c.id}
+                                href={`/human-jobs/capabilities/${c.id}`}
+                                className="pp-cap-link"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {c.name}
+                              </Link>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="tnum" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="number"
+                            className="pp-budget-input tnum"
+                            min={100}
+                            step={100}
+                            value={Math.round(role.budgetCents / 100)}
+                            aria-label={`Budget in USD for ${role.title}`}
+                            onChange={(e) => {
+                              const usd = Math.max(100, Number(e.target.value) || 0);
+                              updateRoleField(role.uid, { budgetCents: Math.round(usd * 100) });
+                            }}
+                          />
+                        </td>
+                        <td onClick={(e) => e.stopPropagation()}>
+                          <div className="pp-row-btns">
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => setSelectedUid(role.uid)}
+                            >
+                              {role.matchedPros.length} pros
+                            </button>
+                            <HoldConfirmButton
+                              label="Remove"
+                              holdingLabel="Hold…"
+                              className="btn btn-sm"
+                              onConfirm={() => {
+                                void removeRole(role.uid);
+                              }}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {/* Focused Role Inspector & Matched Professionals */}
+          {selectedRole && (
+            <section className="pp-panel pp-inspector">
+              <div className="pp-panel-head">
+                <div>
+                  <span className="hx-eyebrow">
+                    Role Inspector · {selectedRole.industry} · 2030 outlook: {selectedRole.outlookLabel} ({selectedRole.growth2030 >= 0 ? '+' : ''}{selectedRole.growth2030}%)
+                  </span>
+                  <h3>{selectedRole.title} — {selectedRole.specialization}</h3>
+                </div>
+                {selectedRole.roleId && (
+                  <Link href={`/human-jobs?role=${selectedRole.roleId}`} className="btn btn-sm">
+                    Full profession outlook →
+                  </Link>
+                )}
+              </div>
+
+              <div className="pp-insp-grid">
+                <div>
+                  <label className="pp-insp-label" htmlFor="pp-insp-deliv">Deliverable &amp; acceptance standard</label>
+                  <textarea
+                    id="pp-insp-deliv"
+                    className="pp-insp-ta m-elastic"
+                    rows={2}
+                    value={selectedRole.deliverables}
+                    onChange={(e) => updateRoleField(selectedRole.uid, { deliverables: e.target.value })}
+                  />
+                  <div className="pp-tier-block">
+                    <strong>Essential human capabilities</strong>
+                    <p>{selectedRole.capabilities.essential.map((c) => c.name).join(' · ') || 'Structured judgment & domain ownership'}</p>
+                    <strong>Highly valuable</strong>
+                    <p>{selectedRole.capabilities.valuable.map((c) => c.name).join(' · ') || 'Cross-functional communication'}</p>
                   </div>
                 </div>
 
-                <div className="pp-row-fields">
-                  <label>
-                    <span>Responsibilities</span>
-                    <textarea
-                      rows={2}
-                      value={r.responsibilities}
-                      onChange={(e) => updateRole(r.uid, { responsibilities: e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    <span>Requirements</span>
-                    <textarea
-                      rows={2}
-                      value={r.requirements}
-                      onChange={(e) => updateRole(r.uid, { requirements: e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    <span>Deliverables</span>
-                    <textarea
-                      rows={2}
-                      value={r.deliverables}
-                      onChange={(e) => updateRole(r.uid, { deliverables: e.target.value })}
-                    />
-                  </label>
-                </div>
-
-                <div className="pp-row-caps">
-                  <div className="pp-tier-group">
-                    <span className="pp-tier-lbl essential">Essential</span>
-                    <span>{r.capabilities.essential.map((c) => c.name).join(' · ') || 'Domain judgment'}</span>
-                  </div>
-                  <div className="pp-tier-group">
-                    <span className="pp-tier-lbl valuable">Highly valuable</span>
-                    <span>{r.capabilities.valuable.map((c) => c.name).join(' · ') || 'Collaboration & synthesis'}</span>
-                  </div>
-                  <div className="pp-tier-group">
-                    <span className="pp-tier-lbl complementary">Complementary</span>
-                    <span>{r.capabilities.complementary.map((c) => c.name).join(' · ') || 'Adaptability'}</span>
-                  </div>
-                </div>
-
-                {prosExpanded ? (
-                  <div className="pp-pros-drawer">
-                    <div className="pp-pros-head">
-                      <b>Matched professionals for {r.title}</b>
-                      <Link href={`/pros?q=${encodeURIComponent(r.title)}`} className="ha-link">
-                        Browse full talent directory →
-                      </Link>
-                    </div>
-                    {r.matchedPros.length ? (
-                      <div className="pp-pros-grid">
-                        {r.matchedPros.map((pro) => {
-                          const key = `${r.uid}:${pro.id}`;
-                          const invited = Boolean(invitedMap[key]);
-                          return (
-                            <div key={pro.id} className="pp-pro-card">
-                              <div className="pp-pro-info">
-                                <Link href={`/u/${pro.handle}`}>
-                                  <b>{pro.name}</b>
-                                </Link>
-                                <span className="pp-pro-meta">
-                                  {pro.headline}
-                                  {pro.country ? ` · ${pro.country}` : ''}
-                                  {pro.approved > 0 ? ` · ${pro.approved} approved` : ''}
-                                </span>
-                                <span className="pp-pro-why">{pro.matchReasons.join(' · ')}</span>
-                              </div>
-                              <div className="pp-pro-act">
-                                {pro.rateCents ? <span className="pp-pro-rate">{money(pro.rateCents)}</span> : null}
-                                <button
-                                  type="button"
-                                  className={`btn btn-sm${invited ? '' : ' btn-ink'}`}
-                                  disabled={invited || invitingKey === key}
-                                  onClick={() => void invitePro(r, pro.id, pro.name)}
-                                >
-                                  {invited ? 'Invited' : invitingKey === key ? 'Sending…' : 'Invite'}
-                                </button>
+                <div>
+                  <strong className="pp-insp-label">Matched WhoIsMoth professionals</strong>
+                  {selectedRole.matchedPros.length === 0 ? (
+                    <p className="pp-muted">
+                      No direct profile matches yet—publish your project table to invite applications from specialists.
+                    </p>
+                  ) : (
+                    <div className="pp-pros-list">
+                      {selectedRole.matchedPros.map((pro) => {
+                        const key = `${selectedRole.uid}:${pro.id}`;
+                        const invited = invitedMap[key];
+                        return (
+                          <div key={pro.id} className="pp-pro-row">
+                            <div>
+                              <Link href={`/u/${pro.handle}`} className="pp-pro-name">
+                                {pro.name}
+                              </Link>
+                              <div className="pp-pro-sub">
+                                {pro.headline} · {pro.matchScore}% match
                               </div>
                             </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <p className="pp-muted">
-                        No direct profiles matched yet — publish this table to receive HIQ-verified proposals from specialists on WhoIsMoth, or{' '}
-                        <Link href={`/pros?q=${encodeURIComponent(r.title)}`} className="ha-link">
-                          search professionals
-                        </Link>
-                        .
-                      </p>
-                    )}
-                  </div>
-                ) : null}
-              </article>
-            );
-          })}
+                            <button
+                              type="button"
+                              className={`btn btn-sm${invited ? '' : ' btn-ink'}`}
+                              disabled={invited || invitingKey === key}
+                              onClick={() => invitePro(selectedRole, pro.id, pro.name)}
+                            >
+                              {invited ? 'Invited' : invitingKey === key ? 'Sending…' : 'Invite'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
         </div>
-
-        <footer className="pp-table-foot">
-          <div className="pp-foot-totals">
-            <div>
-              <span>Total roles</span>
-              <strong>{plan.roles.length}</strong>
-            </div>
-            <div>
-              <span>Estimated team budget</span>
-              <strong>{money(totalBudgetCents)}</strong>
-            </div>
-            <div>
-              <span>Workflow</span>
-              <strong>{workOrder === 'sequential' ? 'Sequential handoffs' : 'Parallel execution'}</strong>
-            </div>
-          </div>
-          <div className="pp-foot-actions">
-            <button type="button" className="btn" onClick={() => void persistWorkspace(false)} disabled={busySave}>
-              {busySave ? 'Saving…' : 'Save table'}
-            </button>
-            <button type="button" className="btn btn-ink btn-lg" onClick={() => void persistWorkspace(true)} disabled={busySave}>
-              {busySave ? 'Opening publish flow…' : 'Publish project table on WhoIsMoth'}
-            </button>
-          </div>
-        </footer>
-      </section>
+      )}
     </div>
   );
 }

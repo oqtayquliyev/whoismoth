@@ -8,6 +8,7 @@
 // Section lines: "@ Section > Role-market industry; …"   (* = cross-industry)
 // A name that already appeared earlier is merged into the first record (no duplicates); the definition may be left out.
 import { BASIS_CODE, FAMILY_BY_CODE, type Basis, type FamilyCode } from './families.ts';
+import { buildCapabilityRelations, deriveCapabilityEnrichment, EXPANDED_CAPABILITY_DATA } from './capabilityExpansion.ts';
 
 const DATA = `
 @ Core: Empathy and emotional intelligence > *
@@ -657,6 +658,12 @@ export interface CapabilitySeed {
   definition: string;
   sections: string[];
   industries: string[]; // role-market industries the capability is specific to ([] = cross-industry)
+  indicators: string[];
+  relatedCaps: string[];
+  aiExposure: 'Low' | 'Moderate' | 'High';
+  importanceTier: 'essential' | 'valuable' | 'complementary';
+  assessmentMethods: string[];
+  developmentMethods: string[];
 }
 
 export const slugify = (s: string) =>
@@ -682,7 +689,8 @@ function parse(): CapabilitySeed[] {
   const byKey = new Map<string, CapabilitySeed>();
   let section = '';
   let inds: string[] = [];
-  for (const raw of DATA.split('\n')) {
+  const combined = `${DATA}\n${EXPANDED_CAPABILITY_DATA}`;
+  for (const raw of combined.split('\n')) {
     const line = raw.trim();
     if (!line) continue;
     if (line.startsWith('@')) {
@@ -703,20 +711,34 @@ function parse(): CapabilitySeed[] {
     if (!def) throw new Error(`Capability ${n} "${name}" needs a definition (first occurrence).`);
     const f = FAMILY_BY_CODE.get(fam as FamilyCode);
     if (!f) throw new Error(`Capability ${n}: unknown family ${fam}`);
+    const basis = BASIS_CODE[b] ?? 'assist';
+    const num = Number(n);
+    const id = slugify(name);
+    const enriched = deriveCapabilityEnrichment({ id, name, family: f.code, basis, definition: def, num });
     const rec: CapabilitySeed = {
-      id: slugify(name),
-      num: Number(n),
+      id,
+      num,
       aliases: [],
       name,
       family: f.code,
       familyId: f.id,
-      basis: BASIS_CODE[b] ?? 'assist',
+      basis,
       definition: def,
       sections: [section],
       industries: [...inds],
+      indicators: enriched.indicators,
+      relatedCaps: [],
+      aiExposure: enriched.aiExposure,
+      importanceTier: enriched.importanceTier,
+      assessmentMethods: enriched.assessmentMethods,
+      developmentMethods: enriched.developmentMethods,
     };
     byKey.set(key, rec);
     out.push(rec);
+  }
+  const relMap = buildCapabilityRelations(out);
+  for (const c of out) {
+    c.relatedCaps = relMap.get(c.id) ?? [];
   }
   return out;
 }
