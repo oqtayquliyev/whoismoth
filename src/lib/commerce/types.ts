@@ -15,6 +15,8 @@ export interface PlanDefinition {
   key: PlanKey;
   name: string;
   priceEurMonthly: number | null;
+  introPriceUsdMonthly?: number;
+  introMonths?: number;
   tagline: string;
   storeLimit: number;
   productLimit: number;
@@ -28,77 +30,100 @@ export interface PlanDefinition {
 export const PLANS: PlanDefinition[] = [
   {
     key: 'free',
-    name: 'Free Preview',
+    name: 'Free Trial',
     priceEurMonthly: 0,
-    tagline: 'Test ideas with zero risk.',
+    tagline: '3-day free trial included automatically.',
     storeLimit: 1,
     productLimit: 10,
     aiBudgetMonthly: 25,
     canPublish: false,
     customDomain: false,
-    estCostPerStoreEur: 'Est. €0.40–€1.20 / preview',
+    estCostPerStoreEur: 'Free for 3 days',
     features: [
-      'Generate full store preview',
-      '3 brand directions included',
-      'DE & EN localized draft',
-      'Unit economics calculator',
+      'Full store builder & preview',
+      '3 distinct brand directions',
+      'One-click section editing',
+      'Profit & margin calculator',
     ],
   },
   {
     key: 'starter',
     name: 'Starter',
     priceEurMonthly: 29,
-    tagline: 'Launch your first store.',
+    introPriceUsdMonthly: 1,
+    introMonths: 3,
+    tagline: '$1/month for your first 3 months.',
     storeLimit: 1,
     productLimit: 10,
     aiBudgetMonthly: 150,
     canPublish: true,
     customDomain: true,
-    estCostPerStoreEur: 'Est. €4–€7 infra + AI / mo',
+    estCostPerStoreEur: '$1/mo for 3 months, then $29/mo',
     features: [
-      'Publish 1 live storefront',
-      'Custom domain support',
-      'Orders & manual fulfilment',
-      'DE/EU launch checklist & drafts',
+      'Publish 1 live online store',
+      'Custom domain included',
+      'Orders, customers & tracking',
+      'Global market & currency setup',
     ],
   },
   {
     key: 'growth',
     name: 'Growth',
     priceEurMonthly: 69,
-    tagline: 'Optimize margins and content.',
+    introPriceUsdMonthly: 1,
+    introMonths: 3,
+    tagline: '$1/month for your first 3 months.',
     storeLimit: 3,
     productLimit: 10,
     aiBudgetMonthly: 500,
     canPublish: true,
     customDomain: true,
-    estCostPerStoreEur: 'Est. €10–€18 infra + AI / mo',
+    estCostPerStoreEur: '$1/mo for 3 months, then $69/mo',
     features: [
       'Publish up to 3 stores',
-      'Marketing studio & email drafts',
-      'Funnel & SEO diagnostics',
-      'Priority AI edit commands',
+      'Marketing & discount tools',
+      'Funnel & SEO analytics',
+      'Priority AI editing',
     ],
   },
   {
     key: 'agency',
     name: 'Agency',
     priceEurMonthly: 179,
-    tagline: 'Planned for multi-brand teams.',
+    tagline: 'For multi-brand teams & studios.',
     storeLimit: 10,
     productLimit: 10,
     aiBudgetMonthly: 2000,
     canPublish: true,
     customDomain: true,
-    estCostPerStoreEur: 'Custom — validate after v1',
+    estCostPerStoreEur: '$179/mo after trial',
     features: [
       'Up to 10 client workspaces',
-      'CSV & JSON business exports',
-      'Shared brand templates',
-      'Coming in Phase 4',
+      'CSV & JSON store exports',
+      'Shared design presets',
+      'Multi-region management',
     ],
   },
 ];
+
+export function formatTrialRemaining(periodEnd: string | null): {
+  active: boolean;
+  daysLeft: number;
+  hoursLeft: number;
+  label: string;
+} {
+  if (!periodEnd) {
+    return { active: false, daysLeft: 0, hoursLeft: 0, label: 'Trial ended' };
+  }
+  const diffMs = new Date(periodEnd).getTime() - Date.now();
+  if (diffMs <= 0) {
+    return { active: false, daysLeft: 0, hoursLeft: 0, label: 'Trial ended' };
+  }
+  const hoursLeft = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60)));
+  const daysLeft = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+  const label = daysLeft === 1 && hoursLeft < 24 ? `Trial ends in ${hoursLeft}h` : `Trial ends in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`;
+  return { active: true, daysLeft, hoursLeft, label };
+}
 
 export interface BrandDirection {
   key: BrandDirectionKey;

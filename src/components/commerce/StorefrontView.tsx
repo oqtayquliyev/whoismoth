@@ -10,17 +10,45 @@ interface CartLine {
   qty: number;
 }
 
+export type StoreSectionId = 'announcement' | 'header' | 'hero' | 'collection' | 'story' | 'footer';
+
 export function StorefrontView({
   business,
   products,
   embedded = false,
+  editorMode = false,
+  activeSection,
+  onSelectSection,
   onApproveProductPhoto,
 }: {
   business: CommerceBusiness;
   products: CommerceProduct[];
   embedded?: boolean;
+  editorMode?: boolean;
+  activeSection?: StoreSectionId;
+  onSelectSection?: (section: StoreSectionId) => void;
   onApproveProductPhoto?: (productId: string) => void;
 }) {
+  function sectionWrap(id: StoreSectionId, label: string, node: React.ReactNode) {
+    if (!editorMode || !onSelectSection) return node;
+    const selected = activeSection === id;
+    return (
+      <div
+        className="wm-editor-section-wrap"
+        data-selected={selected}
+        onClick={(e) => {
+          const target = e.target as HTMLElement;
+          if (target.closest('button, a, input, select, textarea')) return;
+          onSelectSection(id);
+        }}
+        style={{ cursor: 'pointer' }}
+      >
+        <span className="wm-editor-section-tag">{label}</span>
+        {node}
+      </div>
+    );
+  }
+
   const locale = business.active_locale || 'en';
   const isDe = locale === 'de';
   const dir = business.directions_json[business.active_direction] || business.directions_json.minimal;
@@ -152,23 +180,29 @@ export function StorefrontView({
       }}
     >
       {/* Announcement Bar */}
-      {business.config_json.showAnnouncement && (
-        <div
-          style={{
-            background: palette.accent,
-            color: palette.accentInk,
-            fontSize: '0.78rem',
-            fontWeight: 600,
-            textAlign: 'center',
-            padding: '8px 16px',
-          }}
-        >
-          {isDe ? business.config_json.announcementDe : business.config_json.announcementEn}
-        </div>
-      )}
+      {business.config_json.showAnnouncement &&
+        sectionWrap(
+          'announcement',
+          'Announcement bar',
+          <div
+            style={{
+              background: palette.accent,
+              color: palette.accentInk,
+              fontSize: '0.78rem',
+              fontWeight: 500,
+              textAlign: 'center',
+              padding: '8px 16px',
+            }}
+          >
+            {isDe ? business.config_json.announcementDe : business.config_json.announcementEn}
+          </div>,
+        )}
 
       {/* Store Header */}
-      <header
+      {sectionWrap(
+        'header',
+        'Header',
+        <header
         style={{
           borderBottom: `1px solid ${palette.border}`,
           background: palette.surface,
@@ -252,10 +286,14 @@ export function StorefrontView({
             </button>
           </nav>
         </div>
-      </header>
+      </header>,
+      )}
 
       {/* Store Hero */}
-      <section style={{ maxWidth: 1120, margin: '0 auto', padding: 'clamp(44px, 6vw, 72px) 24px 36px' }}>
+      {sectionWrap(
+        'hero',
+        'Hero',
+        <section style={{ maxWidth: 1120, margin: '0 auto', padding: 'clamp(44px, 6vw, 72px) 24px 36px' }}>
         <div
           style={{
             display: 'grid',
@@ -339,10 +377,14 @@ export function StorefrontView({
             </div>
           )}
         </div>
-      </section>
+      </section>,
+      )}
 
       {/* Catalog */}
-      <section id="catalog" style={{ maxWidth: 1120, margin: '0 auto', padding: '16px 24px 64px' }}>
+      {sectionWrap(
+        'collection',
+        'Featured collection',
+        <section id="catalog" style={{ maxWidth: 1120, margin: '0 auto', padding: '16px 24px 64px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 22 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {categories.map((cat) => (
@@ -503,20 +545,51 @@ export function StorefrontView({
             );
           })}
         </div>
-      </section>
+      </section>,
+      )}
 
-      {/* Store Footer with DE/EU legal drafts */}
-      <footer style={{ borderTop: `1px solid ${palette.border}`, background: palette.surface, padding: '28px 24px' }}>
-        <div style={{ maxWidth: 1120, margin: '0 auto', display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', fontSize: '0.82rem', color: palette.muted }}>
-          <span>{dir.name} · {business.market_city}, Germany · {business.identity_json.deliveryWindow}</span>
-          <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-            <button type="button" onClick={() => setInfoModal('impressum')} style={linkBtn(palette.muted)}>Impressum (Draft)</button>
-            <button type="button" onClick={() => setInfoModal('privacy')} style={linkBtn(palette.muted)}>Datenschutz (Draft)</button>
-            <button type="button" onClick={() => setInfoModal('terms')} style={linkBtn(palette.muted)}>AGB (Draft)</button>
-            <button type="button" onClick={() => setInfoModal('withdrawal')} style={linkBtn(palette.muted)}>Widerruf (Draft)</button>
+      {/* Story / About Band */}
+      {sectionWrap(
+        'story',
+        'Story & FAQ',
+        <section style={{ borderTop: `1px solid ${palette.border}`, maxWidth: 1120, margin: '0 auto', padding: '36px 24px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 28, alignItems: 'start' }}>
+            <div>
+              <h2 style={{ fontFamily: dir.typography.displayFont, fontSize: '1.35rem', fontWeight: 400, margin: '0 0 8px' }}>
+                {isDe ? 'Über uns' : 'About our store'}
+              </h2>
+              <p style={{ fontSize: '0.88rem', color: palette.muted, lineHeight: 1.55, margin: 0 }}>
+                {isDe ? business.config_json.aboutDe : business.config_json.aboutEn}
+              </p>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {business.config_json.faqs.slice(0, 2).map((f) => (
+                <div key={f.q} style={{ borderBottom: `1px solid ${palette.border}`, paddingBottom: 10 }}>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 500, color: palette.ink }}>{isDe ? f.qDe : f.q}</div>
+                  <div style={{ fontSize: '0.8rem', color: palette.muted, marginTop: 2 }}>{isDe ? f.aDe : f.a}</div>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      </footer>
+        </section>,
+      )}
+
+      {/* Store Footer */}
+      {sectionWrap(
+        'footer',
+        'Footer',
+        <footer style={{ borderTop: `1px solid ${palette.border}`, background: palette.surface, padding: '28px 24px' }}>
+          <div style={{ maxWidth: 1120, margin: '0 auto', display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', fontSize: '0.82rem', color: palette.muted }}>
+            <span>{dir.name} · {business.market_city}, {business.market_country} · {business.identity_json.deliveryWindow}</span>
+            <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+              <button type="button" onClick={() => setInfoModal('impressum')} style={linkBtn(palette.muted)}>Legal notice</button>
+              <button type="button" onClick={() => setInfoModal('privacy')} style={linkBtn(palette.muted)}>Privacy</button>
+              <button type="button" onClick={() => setInfoModal('terms')} style={linkBtn(palette.muted)}>Terms</button>
+              <button type="button" onClick={() => setInfoModal('withdrawal')} style={linkBtn(palette.muted)}>Returns</button>
+            </div>
+          </div>
+        </footer>,
+      )}
 
       {/* Cookie Consent Banner */}
       {!embedded && consent === 'unknown' && business.legal_drafts_json.cookieBannerEnabled && (

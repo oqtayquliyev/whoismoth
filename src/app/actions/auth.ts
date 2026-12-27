@@ -10,6 +10,7 @@ import { afterAuthPath } from '@/lib/onboarding.ts';
 import { getDb } from '@/lib/db.ts';
 import { headers } from 'next/headers';
 import { verifyTurnstile, recordSignupSignals, networkId } from '@/lib/antiabuse.ts';
+import { ensureUserTrial } from '@/lib/commerce/store.ts';
 
 async function ip(): Promise<string | null> {
   const h = await headers();
@@ -32,6 +33,7 @@ export async function signupAction(_: FormState, fd: FormData): Promise<FormStat
     // Flags for a human to look at, never a silent block.
     const addr = await ip();
     await recordSignupSignals(r.userId, email, addr ? networkId(addr) : null).catch(() => undefined);
+    await ensureUserTrial(r.userId).catch(() => undefined);
   }
   const msg = r.kind === 'created' ? emails.verify(e, r.verifyToken, safeNext(fd.get('next'))) : emails.exists(e);
   const sent = await sendEmail(e, email, msg.subject, msg.text);
@@ -93,6 +95,7 @@ export async function verifyAction(_: FormState, fd: FormData): Promise<FormStat
   if (!(await hitRateLimit(await clientKey('verify'), 20, 3600)).allowed) return { error: SLOW };
   const userId = await verifyEmail(fd.get('token'));
   if (!userId) return { error: 'This link has expired or was already used. Sign in and we will send a new one.' };
+  await ensureUserTrial(userId).catch(() => undefined);
   await startSession(userId);
   redirect(await afterAuthPath(userId, safeNext(fd.get('next'))));
 }

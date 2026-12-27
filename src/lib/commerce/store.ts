@@ -958,6 +958,25 @@ export async function generateMarketingAsset(
   return { id, kind, title, locale, content, status: 'draft', created_at: now };
 }
 
+export const TRIAL_DAYS = 3;
+
+export async function ensureUserTrial(userId: string): Promise<void> {
+  if (!userId) return;
+  const db = await getDb();
+  const existing = await db.get<{ id: string }>('SELECT id FROM wm_subscriptions WHERE user_id = ?', [userId]);
+  if (existing) return;
+  const now = new Date();
+  const trialEnd = new Date(now.getTime() + TRIAL_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const id = `sub_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+  await db
+    .run(
+      `INSERT INTO wm_subscriptions (id, user_id, plan, status, whop_membership_id, whop_product_id, store_limit, ai_budget_monthly, ai_used_monthly, period_end, updated_at)
+       VALUES (?, ?, 'starter', 'trialing', '', '', 1, 150, 0, ?, ?)`,
+      [id, userId, trialEnd, now.toISOString()],
+    )
+    .catch(() => undefined);
+}
+
 export async function getSubscriptionForUser(userId: string | null): Promise<{
   plan: PlanKey;
   status: string;
@@ -966,6 +985,10 @@ export async function getSubscriptionForUser(userId: string | null): Promise<{
   aiUsedMonthly: number;
   canPublish: boolean;
   whopConfigured: boolean;
+  isTrialing: boolean;
+  trialEndsAt: string | null;
+  trialDaysLeft: number;
+  introOfferLabel: string;
   checkoutUrls: Record<'starter' | 'growth' | 'agency', string>;
 }> {
   const checkoutUrls = {
@@ -976,22 +999,51 @@ export async function getSubscriptionForUser(userId: string | null): Promise<{
   const whopConfigured = Boolean(
     process.env.WHOP_API_KEY || process.env.WHOP_WEBHOOK_SECRET || checkoutUrls.starter || checkoutUrls.growth,
   );
+  const introOfferLabel = '$1/mo for 3 months';
 
   if (!userId) {
-    return { plan: 'free', status: 'active', storeLimit: 1, aiBudgetMonthly: 25, aiUsedMonthly: 0, canPublish: false, whopConfigured, checkoutUrls };
+    return {
+      plan: 'free',
+      status: 'trialing',
+      storeLimit: 1,
+      aiBudgetMonthly: 25,
+      aiUsedMonthly: 0,
+      canPublish: false,
+      whopConfigured,
+      isTrialing: true,
+      trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+      trialDaysLeft: TRIAL_DAYS,
+      introOfferLabel,
+      checkoutUrls,
+    };
   }
+
+  // Automatically start a 3-day free trial for newly registered accounts with no subscription row yet.
+  await ensureUserTrial(userId);
+
   const db = await getDb();
   const row = await db.get<Record<string, unknown>>('SELECT * FROM wm_subscriptions WHERE user_id = ?', [userId]);
-  const plan = (row?.plan as PlanKey) || 'free';
+  const plan = (row?.plan as PlanKey) || 'starter';
+  const status = String(row?.status || 'trialing');
+  const periodEnd = row?.period_end ? String(row.period_end) : null;
+  const trialMs = periodEnd ? new Date(periodEnd).getTime() - Date.now() : 0;
+  const isTrialing = status === 'trialing';
+  const trialActive = isTrialing && trialMs > 0;
+  const trialDaysLeft = trialActive ? Math.max(1, Math.ceil(trialMs / (1000 * 60 * 60 * 24))) : 0;
   const def = PLANS.find((p) => p.key === plan) || PLANS[0];
+
   return {
     plan,
-    status: String(row?.status || 'active'),
+    status,
     storeLimit: Number(row?.store_limit ?? def.storeLimit),
     aiBudgetMonthly: Number(row?.ai_budget_monthly ?? def.aiBudgetMonthly),
     aiUsedMonthly: Number(row?.ai_used_monthly ?? 0),
-    canPublish: def.canPublish && String(row?.status || 'active') === 'active',
+    canPublish: def.canPublish && (status === 'active' || trialActive),
     whopConfigured,
+    isTrialing,
+    trialEndsAt: periodEnd,
+    trialDaysLeft,
+    introOfferLabel,
     checkoutUrls,
   };
 }
