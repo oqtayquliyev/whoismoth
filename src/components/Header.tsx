@@ -2,14 +2,6 @@ import Link from 'next/link';
 import { currentUser, isAdmin } from '@/lib/session.ts';
 import { MothMark, Wordmark } from './Brand.tsx';
 
-function ArrowIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M3.5 8h9m0 0-3.5-3.5M12.5 8 9 11.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 export async function Header() {
   const user = await currentUser().catch(() => null);
   const admin = await isAdmin(user).catch(() => false);
@@ -22,7 +14,7 @@ export async function Header() {
         </Link>
 
         <nav className="wm-nav" aria-label="Primary">
-          <Link href="/#product">Product</Link>
+          <Link href="/#why-whoismoth">Why Whoismoth</Link>
           <Link href="/discover">Discover</Link>
           <Link href="/pricing">Pricing</Link>
           <Link href="/resources">Resources</Link>
@@ -36,11 +28,8 @@ export async function Header() {
                   Admin
                 </Link>
               )}
-              <Link href="/dashboard" className="wm-btn wm-btn-primary wm-btn-sm">
-                <span>Dashboard</span>
-                <span className="wm-btn-arrow">
-                  <ArrowIcon />
-                </span>
+              <Link href="/dashboard" className="wm-btn wm-btn-white-pill">
+                Dashboard
               </Link>
             </>
           ) : (
@@ -48,11 +37,8 @@ export async function Header() {
               <Link href="/login" className="wm-login-link">
                 Log in
               </Link>
-              <Link href="/signup" className="wm-btn wm-btn-primary wm-btn-sm">
-                <span>Get started</span>
-                <span className="wm-btn-arrow">
-                  <ArrowIcon />
-                </span>
+              <Link href="/signup" className="wm-btn wm-btn-white-pill">
+                Start for free
               </Link>
             </>
           )}

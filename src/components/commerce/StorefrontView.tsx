@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { CommerceBusiness, CommerceOrder, CommerceProduct } from '@/lib/commerce/types.ts';
 import { formatMoney } from '@/lib/commerce/types.ts';
+import { InteractivePlaceholder } from '@/components/motion/MotionPrimitives.tsx';
 
 interface CartLine {
   product: CommerceProduct;
@@ -13,10 +14,12 @@ export function StorefrontView({
   business,
   products,
   embedded = false,
+  onApproveProductPhoto,
 }: {
   business: CommerceBusiness;
   products: CommerceProduct[];
   embedded?: boolean;
+  onApproveProductPhoto?: (productId: string) => void;
 }) {
   const locale = business.active_locale || 'en';
   const isDe = locale === 'de';
@@ -185,17 +188,41 @@ export function StorefrontView({
             gap: 16,
           }}
         >
-          <span
-            style={{
-              fontFamily: dir.typography.displayFont,
-              fontSize: '1.35rem',
-              fontWeight: dir.layoutStyle === 'bold-cards' ? 700 : 400,
-              letterSpacing: '-0.025em',
-              color: palette.ink,
-            }}
-          >
-            {dir.name}
-          </span>
+          {embedded ? (
+            <InteractivePlaceholder
+              title="Brand mark slot"
+              reason="A custom SVG wordmark and monogram built by a brand designer improves trust and memorability."
+              role="Brand designer"
+              effort="1–2 days"
+              deliverable="SVG + dark/light logo pack"
+            >
+              <span
+                style={{
+                  fontFamily: dir.typography.displayFont,
+                  fontSize: '1.35rem',
+                  fontWeight: dir.layoutStyle === 'bold-cards' ? 700 : 600,
+                  letterSpacing: '-0.03em',
+                  color: palette.ink,
+                  display: 'inline-block',
+                  padding: '2px 6px',
+                }}
+              >
+                {dir.name}
+              </span>
+            </InteractivePlaceholder>
+          ) : (
+            <span
+              style={{
+                fontFamily: dir.typography.displayFont,
+                fontSize: '1.35rem',
+                fontWeight: dir.layoutStyle === 'bold-cards' ? 700 : 600,
+                letterSpacing: '-0.03em',
+                color: palette.ink,
+              }}
+            >
+              {dir.name}
+            </span>
+          )}
 
           <nav style={{ display: 'flex', gap: 18, fontSize: '0.88rem', alignItems: 'center' }}>
             <button type="button" onClick={() => setInfoModal('about')} style={linkBtn(palette.muted)}>
@@ -371,37 +398,63 @@ export function StorefrontView({
                   flexDirection: 'column',
                 }}
               >
-                <div
-                  onClick={() => {
-                    setSelectedProduct(p);
-                    track('product_view', p.id);
-                  }}
-                  style={{ cursor: 'pointer', position: 'relative' }}
-                >
-                  <img
-                    src={p.image_url || '/images/travel_weekender_bag.jpg'}
-                    alt={title}
-                    referrerPolicy="no-referrer"
-                    style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', display: 'block' }}
-                  />
-                  {p.image_is_ai === 1 && p.image_approved === 0 && (
-                    <span
-                      style={{
-                        position: 'absolute',
-                        bottom: 8,
-                        left: 8,
-                        fontSize: '0.66rem',
-                        fontWeight: 600,
-                        padding: '2px 7px',
-                        borderRadius: 4,
-                        background: 'rgba(15,23,42,0.72)',
-                        color: '#fff',
+                {embedded && p.image_is_ai === 1 && p.image_approved === 0 ? (
+                  <InteractivePlaceholder
+                    title="AI preview photo"
+                    reason="Replace preview imagery with real product photography or confirm this matches your physical sample."
+                    role="Product photographer"
+                    effort="1 day"
+                    deliverable="High-res studio pack"
+                    onApprove={onApproveProductPhoto ? () => onApproveProductPhoto(p.id) : undefined}
+                  >
+                    <div
+                      onClick={() => {
+                        setSelectedProduct(p);
+                        track('product_view', p.id);
                       }}
+                      style={{ cursor: 'pointer', position: 'relative' }}
                     >
-                      AI preview photo
-                    </span>
-                  )}
-                </div>
+                      <img
+                        src={p.image_url || '/images/travel_weekender_bag.jpg'}
+                        alt={title}
+                        referrerPolicy="no-referrer"
+                        style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', display: 'block' }}
+                      />
+                    </div>
+                  </InteractivePlaceholder>
+                ) : (
+                  <div
+                    onClick={() => {
+                      setSelectedProduct(p);
+                      track('product_view', p.id);
+                    }}
+                    style={{ cursor: 'pointer', position: 'relative' }}
+                  >
+                    <img
+                      src={p.image_url || '/images/travel_weekender_bag.jpg'}
+                      alt={title}
+                      referrerPolicy="no-referrer"
+                      style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', display: 'block' }}
+                    />
+                    {p.image_is_ai === 1 && p.image_approved === 0 && (
+                      <span
+                        style={{
+                          position: 'absolute',
+                          bottom: 8,
+                          left: 8,
+                          fontSize: '0.66rem',
+                          fontWeight: 600,
+                          padding: '2px 7px',
+                          borderRadius: 4,
+                          background: 'rgba(15,23,42,0.72)',
+                          color: '#fff',
+                        }}
+                      >
+                        AI preview photo
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 <div style={{ padding: 16, flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <h3

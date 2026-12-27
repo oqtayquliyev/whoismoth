@@ -1,8 +1,8 @@
-// WHOISMOTH mark: an ember badge with a moth drawn toward the light.
+// WHOISMOTH mark: a primary blue badge with a moth drawn toward the light.
 export function MothMark({ size = 32, title }: { size?: number; title?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" role={title ? 'img' : undefined} aria-hidden={title ? undefined : true} aria-label={title}>
-      <circle cx="16" cy="16" r="16" fill="#FF5A1F" />
+      <circle cx="16" cy="16" r="16" fill="#2563EB" />
       <g fill="#fff">
         <path d="M15.4 15.2C13.6 11 10.2 8.2 6.9 8.6c-1.5.2-1.9 1.9-1 3.6 1.4 2.6 4.6 4.6 9.5 4.4z" />
         <path d="M16.6 15.2C18.4 11 21.8 8.2 25.1 8.6c1.5.2 1.9 1.9 1 3.6-1.4 2.6-4.6 4.6-9.5 4.4z" />

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { EntryMode } from '@/lib/commerce/types.ts';
+import { MagneticButton } from '@/components/motion/MotionPrimitives.tsx';
 
 function ArrowIcon() {
   return (
@@ -20,9 +21,9 @@ const MODE_PLACEHOLDERS: Record<EntryMode, string> = {
 
 export function HeroGenerator() {
   const router = useRouter();
-  const [toggleOn, setToggleOn] = useState(true);
   const [mode, setMode] = useState<EntryMode>('build');
   const [prompt, setPrompt] = useState('');
+  const [focused, setFocused] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -62,15 +63,10 @@ export function HeroGenerator() {
   return (
     <section className="wm-hero">
       <div className="wm-container">
-        <button
-          type="button"
-          className="wm-hero-toggle"
-          data-on={toggleOn}
-          onClick={() => setToggleOn((v) => !v)}
-          aria-label="Toggle brand direction preview"
-        >
-          <span />
-        </button>
+        <div className="wm-hero-eyebrow">
+          <span className="wm-hero-eyebrow-dot" />
+          <span>Germany v1 · Travel Accessories · Free preview</span>
+        </div>
 
         <h1>
           One idea.
@@ -79,28 +75,36 @@ export function HeroGenerator() {
         </h1>
 
         <p className="wm-hero-sub">
-          Turn a product or market idea into a launch-ready store in minutes.
+          Turn a single product or market sentence into a researched, localized, launch-ready online store.
         </p>
 
-        <form onSubmit={handleGenerate} className="wm-prompt-box" aria-label="Generate a business">
+        <form
+          onSubmit={handleGenerate}
+          className="wm-prompt-box wm-elastic-wrap"
+          data-focused={focused}
+          data-typing={prompt.length > 0}
+          aria-label="Generate a business"
+        >
           <input
             className="wm-prompt-input"
             type="text"
             value={prompt}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder={MODE_PLACEHOLDERS[mode]}
             aria-label="Describe your business or product idea"
           />
-          <button type="submit" className="wm-btn wm-btn-primary" disabled={loading}>
+          <MagneticButton type="submit" className="wm-btn wm-btn-primary" disabled={loading}>
             <span>{loading ? 'Building store…' : mode === 'discover' && !prompt.trim() ? 'Explore markets' : 'Build my store'}</span>
             <span className="wm-btn-arrow">
               <ArrowIcon />
             </span>
-          </button>
+          </MagneticButton>
         </form>
 
         {error && (
-          <p role="alert" style={{ color: 'var(--wm-bad)', fontSize: '0.86rem', marginTop: 12 }}>
+          <p role="alert" style={{ color: '#fda4af', fontSize: '0.86rem', marginTop: 14 }}>
             {error}
           </p>
         )}
@@ -145,7 +149,7 @@ export function HeroGenerator() {
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="m3 8.5 3.2 3.2L13 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            Free preview
+            No card needed
           </span>
         </div>
       </div>

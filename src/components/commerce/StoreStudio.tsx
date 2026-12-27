@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type {
   BrandDirectionKey,
@@ -9,7 +9,10 @@ import type {
   GenerationJob,
   LocaleCode,
 } from '@/lib/commerce/types.ts';
+import { computeOriginalityScore } from '@/lib/commerce/originality.ts';
 import { StorefrontView } from './StorefrontView.tsx';
+import { StoreGenerationTimeline } from './StoreGenerationTimeline.tsx';
+import { AnimatedTabs, ToastStack } from '@/components/motion/MotionPrimitives.tsx';
 
 export function StoreStudio({
   initialBusiness,
@@ -21,13 +24,24 @@ export function StoreStudio({
   initialJob: GenerationJob | null;
 }) {
   const [biz, setBiz] = useState<CommerceBusiness>(initialBusiness);
-  const [products] = useState<CommerceProduct[]>(initialProducts);
+  const [products, setProducts] = useState<CommerceProduct[]>(initialProducts);
   const [job, setJob] = useState<GenerationJob | null>(initialJob);
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [command, setCommand] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
-  const [showSteps, setShowSteps] = useState(initialJob?.status === 'failed');
+  const [toasts, setToasts] = useState<{ id: string; text: string }[]>([]);
+  const [showTimeline, setShowTimeline] = useState(true);
+
+  const originality = useMemo(() => computeOriginalityScore(biz), [biz]);
+
+  function pushToast(text: string) {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-2), { id, text }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3200);
+  }
 
   async function savePatch(patch: Record<string, unknown>, label = 'Saved changes') {
     setBusy(true);
@@ -41,7 +55,9 @@ export function StoreStudio({
       const data = await res.json();
       if (res.ok && data.business) {
         setBiz(data.business);
-        setFeedback(data.summary || label);
+        const text = data.summary || label;
+        setFeedback(text);
+        pushToast(text);
       } else {
         setFeedback(data.error || 'Could not save changes.');
       }
@@ -49,6 +65,31 @@ export function StoreStudio({
       setFeedback('Network error.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function toggleProductActive(p: CommerceProduct) {
+    const nextVal = p.active === 1 ? 0 : 1;
+    const res = await fetch(`/api/commerce/businesses/${biz.id}/products`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: p.id, active: nextVal }),
+    });
+    if (res.ok) {
+      setProducts((prev) => prev.map((x) => (x.id === p.id ? { ...x, active: nextVal } : x)));
+      pushToast(nextVal === 1 ? `Showing "${p.title}"` : `Hidden "${p.title}"`);
+    }
+  }
+
+  async function approveProductPhoto(productId: string) {
+    const res = await fetch(`/api/commerce/businesses/${biz.id}/products`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: productId, image_approved: 1 }),
+    });
+    if (res.ok) {
+      setProducts((prev) => prev.map((x) => (x.id === productId ? { ...x, image_approved: 1 } : x)));
+      pushToast('Product photo approved');
     }
   }
 
@@ -75,7 +116,7 @@ export function StoreStudio({
       if (res.ok && data.job) {
         setJob(data.job);
         setBiz((prev) => ({ ...prev, status: prev.status === 'generating' ? 'draft' : prev.status }));
-        setFeedback('Resumed & completed all 12 steps.');
+        pushToast('Resumed & completed build');
       }
     } finally {
       setBusy(false);
@@ -86,35 +127,41 @@ export function StoreStudio({
   const frameWidth = viewport === 'mobile' ? 390 : viewport === 'tablet' ? 780 : '100%';
 
   return (
-    <div style={{ background: '#f8fafc', minHeight: 'calc(100vh - 64px)' }}>
+    <div style={{ background: '#f8fafc', minHeight: 'calc(100vh - 66px)' }}>
       {/* Top Toolbar */}
       <div style={{ background: '#fff', borderBottom: '1px solid var(--wm-line)', padding: '12px clamp(16px, 3vw, 28px)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <Link href="/dashboard" className="wm-btn wm-btn-sm wm-btn-ghost">← Dashboard</Link>
-            <strong style={{ fontFamily: 'var(--wm-serif)', fontSize: '1.2rem', color: 'var(--wm-navy)' }}>
+            <strong style={{ fontSize: '1.15rem', fontWeight: 700, letterSpacing: '-0.03em', color: 'var(--wm-obsidian)' }}>
               {biz.brand_name}
             </strong>
             <span className={`wm-tag ${biz.ai_provider === 'gemini' ? 'wm-tag-ok' : 'wm-tag-warn'}`}>
               {biz.ai_provider === 'gemini' ? 'Gemini AI' : 'Demo generator'}
             </span>
-            <button type="button" className="wm-tag" style={{ cursor: 'pointer' }} onClick={() => setShowSteps((v) => !v)}>
-              {job ? `${job.current_step}/${job.total_steps} steps` : 'Build log'}
+            <span className="wm-tag wm-tag-blue" title="Structural, palette, and typography distinction score">
+              Originality {originality.overallScore}/100
+            </span>
+            <button
+              type="button"
+              className="wm-tag"
+              style={{ cursor: 'pointer' }}
+              onClick={() => setShowTimeline((v) => !v)}
+            >
+              {showTimeline ? 'Hide 11-stage build' : 'Show 11-stage build'}
             </button>
           </div>
 
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            {(['desktop', 'tablet', 'mobile'] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                className={`wm-btn wm-btn-sm ${viewport === v ? 'wm-btn-blue' : ''}`}
-                onClick={() => setViewport(v)}
-                style={{ textTransform: 'capitalize' }}
-              >
-                {v}
-              </button>
-            ))}
+            <AnimatedTabs
+              value={viewport}
+              onChange={setViewport}
+              items={[
+                { key: 'desktop', label: 'Desktop' },
+                { key: 'tablet', label: 'Tablet' },
+                { key: 'mobile', label: 'Mobile' },
+              ]}
+            />
             <button
               type="button"
               className="wm-btn wm-btn-sm"
@@ -131,48 +178,22 @@ export function StoreStudio({
         </div>
       </div>
 
-      {/* 12-Step Resumable Progress Panel */}
-      {showSteps && job && (
-        <div style={{ background: '#fff', borderBottom: '1px solid var(--wm-line)', padding: '16px clamp(16px, 3vw, 28px)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--wm-navy)' }}>
-              12-Step Generation Job · Status: {job.status}
-            </div>
-            {job.status === 'failed' && (
-              <button type="button" className="wm-btn wm-btn-sm wm-btn-blue" onClick={retryJob} disabled={busy}>
-                Retry from failed step
-              </button>
-            )}
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
-            {job.steps_json.map((s) => (
-              <div
-                key={s.key}
-                style={{
-                  padding: '8px 10px',
-                  borderRadius: 10,
-                  border: '1px solid var(--wm-line)',
-                  background: s.status === 'failed' ? '#fff1f2' : s.status === 'done' ? '#f8fafc' : '#fff',
-                  fontSize: '0.78rem',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}>
-                  <span>{s.index}. {s.label}</span>
-                  <span style={{ color: s.status === 'failed' ? 'var(--wm-bad)' : 'var(--wm-blue)' }}>
-                    {s.status === 'done' ? '✓' : s.status}
-                  </span>
-                </div>
-                {s.detail && <div style={{ color: 'var(--wm-muted)', marginTop: 2 }}>{s.detail}</div>}
-              </div>
-            ))}
-          </div>
-        </div>
+      {/* Progressive 11-Stage Generation Timeline */}
+      {showTimeline && (
+        <StoreGenerationTimeline
+          business={biz}
+          products={products}
+          job={job}
+          onToggleProduct={toggleProductActive}
+          onRetry={retryJob}
+          busy={busy}
+        />
       )}
 
       {/* Main Studio Workspace */}
       <div style={{ display: 'grid', gridTemplateColumns: '320px minmax(0, 1fr)', gap: 0, minHeight: 'calc(100vh - 124px)' }}>
         {/* Left Inspector */}
-        <aside style={{ background: '#fff', borderRight: '1px solid var(--wm-line)', padding: 20, display: 'flex', flexDirection: 'column', gap: 22 }}>
+        <aside style={{ background: '#fff', borderRight: '1px solid var(--wm-line)', padding: 20, display: 'flex', flexDirection: 'column', gap: 20 }}>
           {/* Plain-English AI Command Bar */}
           <form onSubmit={runCommand}>
             <label className="wm-label" htmlFor="ai-cmd">Edit by command</label>
@@ -184,12 +205,12 @@ export function StoreStudio({
               onChange={(e) => setCommand(e.target.value)}
             />
             <button type="submit" disabled={busy} className="wm-btn wm-btn-blue wm-btn-sm" style={{ width: '100%', marginTop: 8 }}>
-              Apply command
+              {busy ? 'Saving…' : 'Apply command'}
             </button>
           </form>
 
           {feedback && (
-            <div style={{ fontSize: '0.82rem', color: 'var(--wm-blue)', background: 'var(--wm-soft)', border: '1px solid #bfdbfe', borderRadius: 10, padding: '8px 10px' }}>
+            <div style={{ fontSize: '0.8rem', color: 'var(--wm-blue)', background: 'var(--wm-soft)', border: '1px solid #bfdbfe', borderRadius: 10, padding: '8px 10px' }}>
               {feedback}
             </div>
           )}
@@ -213,6 +234,24 @@ export function StoreStudio({
             </div>
             <div style={{ fontSize: '0.78rem', color: 'var(--wm-muted)', marginTop: 8, lineHeight: 1.45 }}>
               {activeDir.audience}
+            </div>
+          </div>
+
+          {/* Design Originality Score Breakdown */}
+          <div style={{ border: '1px solid var(--wm-line)', borderRadius: 12, padding: 12, background: '#f8fafc' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--wm-obsidian)' }}>Originality score</span>
+              <span className="wm-mono" style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--wm-blue)' }}>
+                {originality.overallScore}%
+              </span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, fontSize: '0.7rem', color: 'var(--wm-muted)' }}>
+              <div>Layout <strong style={{ color: 'var(--wm-obsidian)' }}>{originality.structureScore}</strong></div>
+              <div>Color <strong style={{ color: 'var(--wm-obsidian)' }}>{originality.paletteScore}</strong></div>
+              <div>Type <strong style={{ color: 'var(--wm-obsidian)' }}>{originality.typographyScore}</strong></div>
+            </div>
+            <div style={{ fontSize: '0.7rem', color: 'var(--wm-muted)', marginTop: 6, lineHeight: 1.4 }}>
+              {originality.label} · {originality.notes[0]}
             </div>
           </div>
 
@@ -260,7 +299,7 @@ export function StoreStudio({
             <div>
               <label className="wm-label">Accent color</label>
               <div style={{ display: 'flex', gap: 8 }}>
-                {['#0B1F3A', '#1D4ED8', '#0F766E', '#334155'].map((hex) => (
+                {['#0A0F1C', '#2563EB', '#0F766E', '#334155'].map((hex) => (
                   <button
                     key={hex}
                     type="button"
@@ -296,8 +335,10 @@ export function StoreStudio({
             </button>
           </div>
 
-          {/* Preliminary Domain Note */}
-          <div style={{ fontSize: '0.75rem', color: 'var(--wm-muted)', borderTop: '1px solid var(--wm-line)', paddingTop: 14, lineHeight: 1.45 }}>
+          {/* Preliminary Subdomain & Domain Note */}
+          <div style={{ fontSize: '0.74rem', color: 'var(--wm-muted)', borderTop: '1px solid var(--wm-line)', paddingTop: 14, lineHeight: 1.45 }}>
+            Subdomain preview: <code>{biz.slug}.whoismoth.com</code>
+            <br />
             {biz.config_json.domainCheckNote}
           </div>
         </aside>
@@ -312,14 +353,21 @@ export function StoreStudio({
               overflow: 'hidden',
               border: '1px solid #cbd5e1',
               background: '#fff',
-              boxShadow: '0 24px 60px -32px rgba(11,31,58,0.28)',
+              boxShadow: '0 24px 60px -32px rgba(10,15,28,0.28)',
               transition: 'width 200ms ease',
             }}
           >
-            <StorefrontView business={biz} products={products} embedded />
+            <StorefrontView
+              business={biz}
+              products={products}
+              embedded
+              onApproveProductPhoto={approveProductPhoto}
+            />
           </div>
         </div>
       </div>
+
+      <ToastStack items={toasts} />
     </div>
   );
 }

@@ -10,6 +10,13 @@ import type {
 } from '@/lib/commerce/types.ts';
 import { MAX_PRODUCTS_V1, PLANS, calcUnitEconomics, formatMoney } from '@/lib/commerce/types.ts';
 import type { ReadinessReport } from '@/lib/commerce/readiness.ts';
+import {
+  CounterRoll,
+  CursorSpotlight,
+  HoldToConfirm,
+  SearchExpansion,
+  ToastStack,
+} from '@/components/motion/MotionPrimitives.tsx';
 
 type TabKey =
   | 'overview'
@@ -64,6 +71,14 @@ export function SellerDashboard({
   const [billing] = useState<BillingInfo>(initialBilling);
   const [msg, setMsg] = useState('');
   const [loading, setLoading] = useState(false);
+  const [productQuery, setProductQuery] = useState('');
+  const [toasts, setToasts] = useState<{ id: string; text: string }[]>([]);
+
+  function pushToast(text: string) {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-2), { id, text }]);
+    window.setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3200);
+  }
 
   const activeBiz = businesses.find((b) => b.id === activeId) || businesses[0] || null;
 
@@ -214,6 +229,20 @@ export function SellerDashboard({
     a.download = `${activeBiz.slug}-export.json`;
     a.click();
     URL.revokeObjectURL(url);
+    pushToast('Exported store JSON');
+  }
+
+  async function handleDeleteStore() {
+    if (!activeBiz) return;
+    const res = await fetch(`/api/commerce/businesses/${activeBiz.id}`, { method: 'DELETE' });
+    if (res.ok) {
+      const remaining = businesses.filter((b) => b.id !== activeBiz.id);
+      setBusinesses(remaining);
+      setActiveId(remaining[0]?.id || '');
+      pushToast(`Deleted ${activeBiz.brand_name}`);
+    } else {
+      setMsg('Could not delete store.');
+    }
   }
 
   const totalRevenueCents = orders.reduce((s, o) => s + (o.payment_status === 'refunded' ? 0 : o.total_cents), 0);
@@ -334,30 +363,33 @@ export function SellerDashboard({
           {tab === 'overview' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
-                <div className="wm-card">
+                <CursorSpotlight className="wm-card">
                   <div style={{ fontSize: '0.76rem', color: 'var(--wm-muted)' }}>Order volume {demoOrderCount > 0 ? '(incl. Demo)' : ''}</div>
-                  <div className="wm-mono" style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--wm-navy)', marginTop: 4 }}>
-                    {formatMoney(totalRevenueCents)}
+                  <div style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--wm-obsidian)', marginTop: 4 }}>
+                    <CounterRoll value={totalRevenueCents} format={(n) => formatMoney(Math.round(n))} />
                   </div>
-                </div>
-                <div className="wm-card">
+                </CursorSpotlight>
+                <CursorSpotlight className="wm-card">
                   <div style={{ fontSize: '0.76rem', color: 'var(--wm-muted)' }}>Orders</div>
-                  <div className="wm-mono" style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--wm-navy)', marginTop: 4 }}>
-                    {orders.length}
+                  <div style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--wm-obsidian)', marginTop: 4 }}>
+                    <CounterRoll value={orders.length} />
                   </div>
-                </div>
-                <div className="wm-card">
+                </CursorSpotlight>
+                <CursorSpotlight className="wm-card">
                   <div style={{ fontSize: '0.76rem', color: 'var(--wm-muted)' }}>Readiness score</div>
-                  <div className="wm-mono" style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--wm-blue)', marginTop: 4 }}>
-                    {readiness?.scorePct ?? 0}%
+                  <div style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--wm-blue)', marginTop: 4 }}>
+                    <CounterRoll value={readiness?.scorePct ?? 0} format={(n) => `${Math.round(n)}%`} />
                   </div>
-                </div>
-                <div className="wm-card">
+                </CursorSpotlight>
+                <CursorSpotlight className="wm-card">
                   <div style={{ fontSize: '0.76rem', color: 'var(--wm-muted)' }}>Active products</div>
-                  <div className="wm-mono" style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--wm-navy)', marginTop: 4 }}>
-                    {products.filter((p) => p.active === 1).length}/{MAX_PRODUCTS_V1}
+                  <div style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--wm-obsidian)', marginTop: 4 }}>
+                    <CounterRoll
+                      value={products.filter((p) => p.active === 1).length}
+                      format={(n) => `${Math.round(n)}/${MAX_PRODUCTS_V1}`}
+                    />
                   </div>
-                </div>
+                </CursorSpotlight>
               </div>
 
               <div className="wm-card">
@@ -382,10 +414,13 @@ export function SellerDashboard({
                 <div style={{ fontSize: '0.88rem', color: 'var(--wm-muted)' }}>
                   Order a physical sample and approve every product image before publishing.
                 </div>
-                <button type="button" className="wm-btn wm-btn-primary wm-btn-sm" onClick={addQuickProduct} disabled={products.length >= MAX_PRODUCTS_V1}>
-                  <span>+ Add product</span>
-                  <span className="wm-btn-arrow">→</span>
-                </button>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <SearchExpansion value={productQuery} onChange={setProductQuery} placeholder="Filter products…" />
+                  <button type="button" className="wm-btn wm-btn-primary wm-btn-sm" onClick={addQuickProduct} disabled={products.length >= MAX_PRODUCTS_V1}>
+                    <span>+ Add product</span>
+                    <span className="wm-btn-arrow">→</span>
+                  </button>
+                </div>
               </div>
 
               <div className="wm-table-wrap">
@@ -400,7 +435,13 @@ export function SellerDashboard({
                     </tr>
                   </thead>
                   <tbody>
-                    {products.map((p) => {
+                    {products
+                      .filter((p) => {
+                        if (!productQuery.trim()) return true;
+                        const q = productQuery.trim().toLowerCase();
+                        return p.title.toLowerCase().includes(q) || p.category.toLowerCase().includes(q) || p.supplier_name.toLowerCase().includes(q);
+                      })
+                      .map((p) => {
                       const econ = calcUnitEconomics(p);
                       return (
                         <tr key={p.id}>
@@ -715,7 +756,19 @@ export function SellerDashboard({
           )}
 
           {tab === 'settings' && (
-            <div className="wm-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div className="wm-card" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+              <div style={{ background: 'var(--wm-soft)', border: '1px solid #bfdbfe', borderRadius: 12, padding: 14 }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--wm-obsidian)', marginBottom: 4 }}>
+                  Automatic wildcard subdomain
+                </div>
+                <div className="wm-mono" style={{ fontSize: '0.86rem', color: 'var(--wm-blue)', marginBottom: 6 }}>
+                  https://{activeBiz.slug}.whoismoth.com
+                </div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--wm-ink-2)', lineHeight: 1.5 }}>
+                  Middleware routes <code>*.whoismoth.com</code> (and <code>*.localhost:3000</code> in dev) directly to <code>/s/{activeBiz.slug}</code>. To activate live wildcard routing on your host, add a wildcard DNS record: <code>CNAME * → cname.vercel-dns.com</code> (or your host’s wildcard target).
+                </div>
+              </div>
+
               <div>
                 <label className="wm-label">Custom domain (connect on Starter/Growth)</label>
                 <div style={{ display: 'flex', gap: 8 }}>
@@ -727,11 +780,19 @@ export function SellerDashboard({
                       setBusinesses((prev) => prev.map((b) => (b.id === activeBiz.id ? { ...b, custom_domain: e.target.value } : b)))
                     }
                   />
-                  <button type="button" className="wm-btn wm-btn-blue" onClick={() => updateBusinessField({ custom_domain: activeBiz.custom_domain }, 'Domain saved')}>
+                  <button
+                    type="button"
+                    className="wm-btn wm-btn-blue"
+                    onClick={() => {
+                      updateBusinessField({ custom_domain: activeBiz.custom_domain }, 'Domain saved');
+                      pushToast('Custom domain saved');
+                    }}
+                  >
                     Save
                   </button>
                 </div>
               </div>
+
               <div style={{ borderTop: '1px solid var(--wm-line)', paddingTop: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                 <div>
                   <div style={{ fontWeight: 600, fontSize: '0.92rem' }}>Export store data</div>
@@ -741,10 +802,20 @@ export function SellerDashboard({
                   Download JSON
                 </button>
               </div>
+
+              <div style={{ borderTop: '1px solid #fecdd3', paddingTop: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--wm-bad)' }}>Delete store</div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--wm-muted)' }}>Press and hold to permanently remove this store and its products.</div>
+                </div>
+                <HoldToConfirm onConfirm={handleDeleteStore} />
+              </div>
             </div>
           )}
         </div>
       </div>
+
+      <ToastStack items={toasts} />
     </div>
   );
 }
