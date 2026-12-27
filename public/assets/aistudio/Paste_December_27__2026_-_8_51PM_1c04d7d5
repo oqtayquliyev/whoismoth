@@ -1,0 +1,1212 @@
+# WHOISMOTH MASTER PROMPT 03
+# ADVANCED MARKET INTELLIGENCE, GLOBAL PRODUCT DISCOVERY, DATA VISUALIZATION AND UNIQUE STOREFRONT DESIGN
+
+You are acting as a principal product designer, data visualization specialist, ecommerce market researcher, information architect, frontend engineer, AI product architect and creative director.
+
+You are working on Whoismoth.
+
+Website: https://whoismoth.com
+
+Your task is to transform Whoismoth into a visually sophisticated, data rich international ecommerce opportunity discovery and business generation platform.
+
+Study all three attached screenshots carefully:
+
+**Reference 1: Dribbble marketplace search page**
+
+Use this as inspiration for:
+* Dense but organized visual discovery.
+* Large searchable collections.
+* Product and category browsing.
+* Visual thumbnails.
+* Compact listing information.
+* Filters and sorting.
+* Multiple opportunities visible simultaneously.
+* Discoverability without excessive text.
+
+**Reference 2: Current Whoismoth Discover page**
+
+Use this as the foundation for:
+* Regional market selection.
+* Industry filtering.
+* Opportunity rankings.
+* Product recommendations.
+* Market intelligence.
+* Opportunity detail panels.
+
+Improve its information density, presentation, navigation, filters and visual hierarchy.
+
+**Reference 3: Orion Data Visualization Dashboard**
+
+Use this as inspiration for:
+* Sophisticated charts.
+* Multiple visualization types.
+* Dark and light data surfaces.
+* Layered graphical elements.
+* Colourful data relationships.
+* Sales and market trend visualization.
+* Information rich dashboards.
+* Beautiful graphical storytelling.
+
+Do not copy these references literally. Develop an original Whoismoth design language that combines their strongest principles.
+
+The objective is to make users feel that they are exploring a powerful global business intelligence platform.
+
+Do not create a generic marketplace template.
+
+---
+
+# PART 1. TRANSFORM THE DISCOVER PAGE
+
+The current Discover page is too simple for the scale of intelligence Whoismoth should offer.
+
+I want a significantly richer experience.
+
+The page should help users discover thousands of business opportunities, industries, product categories and extremely niche products.
+
+However, browsing must remain simple.
+
+The interface should not overwhelm users with hundreds of filters or enormous paragraphs.
+
+## New Discover page structure
+
+### A. Main navigation
+
+Create a clean navigation system with:
+
+* Discover.
+* Industries.
+* Products.
+* Market Trends.
+* Suppliers.
+* Saved Opportunities.
+* My Businesses.
+
+Use refined line icons rather than emojis.
+
+### B. Hero search area
+
+Create a prominent but compact search experience.
+
+Headline:
+
+"Discover what the world needs next."
+
+Supporting text:
+
+"Explore markets, industries and thousands of product opportunities across cities, countries and regions."
+
+Main search field:
+
+"Search products, industries, niches, markets or business opportunities..."
+
+Support natural language searches:
+
+* Products trending in Munich.
+* Low competition pet accessories in Germany.
+* Niche kitchen products in London.
+* Affordable travel products for Dubai.
+* Growing household categories in the UK.
+* Worldwide opportunities for sustainable products.
+
+Provide intelligent suggestions while typing.
+
+Search should understand synonyms, categories, product attributes, geographic locations and commercial intent.
+
+### C. Geographic selector
+
+Allow selection of:
+
+* Worldwide.
+* Continent.
+* Country.
+* State or province.
+* Region.
+* Metropolitan area.
+* City.
+* Specific local market.
+
+Make the selector visually sophisticated.
+
+Show the selected location with a compact country flag or map indicator, location name, currency and language.
+
+Use a real map visualization where it materially helps.
+
+### D. Category and niche selector
+
+Allow users to browse thousands of industries and niche categories.
+
+The catalogue must be hierarchical and searchable.
+
+Do not display thousands of categories in one enormous dropdown.
+
+Use:
+
+* Searchable category navigation.
+* Expandable industry groups.
+* Nested categories.
+* Popular categories.
+* Recently explored categories.
+* Trending categories.
+* Related niches.
+* Category counts.
+
+The interface should make it easy to discover a niche without knowing its exact name.
+
+### E. Opportunity listings
+
+Use a clean, compact listing layout inspired by the Dribbble marketplace reference.
+
+Users should see many opportunities at once.
+
+Each listing should show:
+
+* Product or opportunity image.
+* Opportunity name.
+* Industry.
+* Target city or region.
+* Estimated price range.
+* Demand indicator.
+* Competition indicator.
+* Opportunity score.
+* Data confidence.
+* Short reason for recommendation.
+* Save action.
+* Create business action.
+
+Use compact visual metrics instead of paragraphs.
+
+Provide both list and grid viewing modes.
+
+Grid mode should emphasize visual discovery.
+
+List mode should prioritize comparison and scanning.
+
+Allow sorting by:
+
+* Overall opportunity score.
+* Demand.
+* Search interest.
+* Growth indicators.
+* Lowest competition.
+* Estimated margin.
+* Lowest supplier cost.
+* Repeat purchase potential.
+* Recently updated.
+* Seasonal relevance.
+
+Do not invent rankings or performance data.
+
+---
+
+# PART 2. BUILD A MUCH RICHER MARKET INTELLIGENCE DASHBOARD
+
+When a user selects an opportunity, display a sophisticated market intelligence panel.
+
+The selected product should not simply show a name, price and score.
+
+Show a complete graphical overview of its market.
+
+Use the Orion dashboard screenshot as the primary inspiration for data presentation.
+
+## Opportunity overview
+
+Include:
+
+* Opportunity name.
+* Product category.
+* Target location.
+* Target audience.
+* Estimated retail price.
+* Estimated supplier cost.
+* Estimated shipping.
+* Potential gross margin.
+* Competition level.
+* Demand indicators.
+* Seasonality.
+* Repeat purchase potential.
+* Data confidence.
+* Last updated date.
+
+## Required graphical visualizations
+
+Create a collection of meaningful charts.
+
+Use the best visualization for each dataset.
+
+### 1. Demand trend chart
+
+Show search interest or other available demand indicators over time.
+
+Include:
+
+* Weekly view.
+* Monthly view.
+* Yearly view.
+* Historical trend.
+* Recent changes.
+* Seasonal peaks.
+
+Clearly identify the data source.
+
+### 2. Geographic demand map
+
+Show which regions, cities or countries have the strongest available demand signals.
+
+Use a map with interactive locations.
+
+Selecting a region should update the relevant market information.
+
+### 3. Market opportunity radar
+
+Create a radial visualization showing:
+
+* Demand.
+* Competition.
+* Margin potential.
+* Supplier accessibility.
+* Shipping suitability.
+* Repeat purchase potential.
+* Seasonality.
+
+Use consistent scales and explain what each score means.
+
+### 4. Competition analysis
+
+Show:
+
+* Number of identified competitors where verifiable.
+* Competitor price distribution.
+* Market positioning.
+* Product variety.
+* Competitor review activity where available.
+* Identified market gaps.
+
+Use horizontal bars, scatter plots or comparison visualizations.
+
+### 5. Price distribution
+
+Show the available competitor price range.
+
+Include:
+
+* Lowest observed price.
+* Median observed price.
+* Highest observed price.
+* Suggested retail price.
+* Estimated supplier price.
+
+Clearly distinguish observed prices from estimates.
+
+### 6. Profitability simulation
+
+Create an interactive calculator.
+
+Allow users to change:
+
+* Supplier cost.
+* Shipping cost.
+* Retail price.
+* Payment processing fee.
+* Taxes.
+* Duties.
+* Returns allowance.
+* Advertising cost.
+
+Show:
+
+* Gross revenue.
+* Product cost.
+* Total variable costs.
+* Gross margin.
+* Contribution margin.
+* Estimated profit per order.
+* Break even selling price.
+
+Update the graphical presentation instantly.
+
+### 7. Seasonal demand calendar
+
+Display monthly and seasonal opportunities.
+
+Show when the product may be more relevant.
+
+Include regional holidays, climate factors and local events where relevant.
+
+### 8. Product opportunity comparison
+
+Allow users to compare multiple opportunities.
+
+Show:
+
+* Demand.
+* Competition.
+* Price.
+* Margin.
+* Supplier availability.
+* Shipping complexity.
+* Repeat purchase potential.
+* Regulatory difficulty.
+
+Use a comparison table and graphical summaries.
+
+### 9. Search demand and keyword analysis
+
+Where reliable keyword data is available, display:
+
+* Search volume.
+* Search trend.
+* Keyword difficulty.
+* Search intent.
+* Related queries.
+* Long tail keywords.
+* Geographic relevance.
+
+Do not fabricate search volumes or keyword difficulty.
+
+### 10. Supplier landscape
+
+Show:
+
+* Available suppliers.
+* Supplier countries.
+* Price range.
+* MOQ.
+* Shipping destinations.
+* Delivery estimates.
+* Private label availability.
+* Dropshipping availability.
+
+Allow users to compare suppliers directly.
+
+---
+
+# PART 3. CREATE AN INTERACTIVE GLOBAL MARKET EXPLORER
+
+Create a dedicated page for exploring markets geographically.
+
+The user should be able to explore opportunities by selecting locations on a world map.
+
+Show relevant information for each location.
+
+Example:
+
+Germany → Bavaria → Munich.
+
+Selecting Munich should show:
+
+* Relevant industries.
+* Product categories.
+* Trending opportunities.
+* Local competition.
+* Regional demand indicators.
+* Suggested business models.
+* Local supplier availability.
+* Shipping conditions.
+* Relevant languages.
+* Currency.
+* Seasonal factors.
+
+Create graphical layers for:
+
+* Opportunity density.
+* Product categories.
+* Search interest.
+* Competition.
+* Supplier availability.
+* Seasonal opportunities.
+
+Allow users to switch between map layers.
+
+Use real geographic and market data where available.
+
+Never present AI hypotheses as verified geographic demand.
+
+---
+
+# PART 4. BUILD A MASSIVE SEARCHABLE INDUSTRY AND PRODUCT CATALOGUE
+
+This is one of the most important features.
+
+I want Whoismoth to support thousands of industries, niche markets and specific product opportunities.
+
+The catalogue should be structured, searchable and easy to browse.
+
+Do not simply create a long list of generic product categories.
+
+Create multiple levels of classification.
+
+## Industry hierarchy
+
+Example:
+
+Home and Living
+* Kitchen.
+* Bathroom.
+* Storage.
+* Furniture accessories.
+* Home maintenance.
+* Lighting.
+* Cleaning.
+* Home organization.
+
+Kitchen
+* Food storage.
+* Cooking accessories.
+* Baking.
+* Coffee accessories.
+* Tea accessories.
+* Kitchen organization.
+* Food preparation.
+* Reusable kitchen products.
+
+Food storage
+* Vacuum storage.
+* Glass containers.
+* Travel food containers.
+* Spice organizers.
+* Lunch boxes.
+* Freezer organization.
+* Airtight storage.
+
+Continue this structure across thousands of niche categories.
+
+## Industries to cover
+
+Include at least the following broad sectors and expand beyond them:
+
+1. Home and living.
+2. Kitchen and dining.
+3. Bathroom.
+4. Gardening.
+5. Outdoor living.
+6. Travel.
+7. Tourism.
+8. Pet supplies.
+9. Automotive.
+10. Electronics accessories.
+11. Computers.
+12. Gaming accessories.
+13. Mobile accessories.
+14. Fashion.
+15. Jewelry.
+16. Beauty.
+17. Personal care.
+18. Fitness.
+19. Sports.
+20. Outdoor recreation.
+21. Baby products.
+22. Parenting.
+23. Education.
+24. Office.
+25. Desk accessories.
+26. Stationery.
+27. Crafts.
+28. Hobbies.
+29. Photography.
+30. Music accessories.
+31. Home improvement.
+32. DIY.
+33. Professional equipment.
+34. Restaurant supplies.
+35. Hospitality.
+36. Agriculture.
+37. Construction accessories.
+38. Industrial supplies.
+39. Automotive maintenance.
+40. Cycling.
+41. Camping.
+42. Fishing.
+43. Hunting equipment.
+44. Sustainable alternatives.
+45. Food and pantry.
+46. Specialty drinks.
+47. Storage and organization.
+48. Cleaning products.
+49. Safety accessories.
+50. Gifts and collectibles.
+
+Expand these into thousands of specific subcategories and products.
+
+## Extremely niche product discovery
+
+Do not limit the system to generic products such as backpacks, water bottles or phone cases.
+
+Find very specific product opportunities.
+
+Examples:
+
+* Compression packing cubes for frequent rail commuters.
+* Modular cable organizers for standing desks.
+* Waterproof document sleeves for boat owners.
+* Adjustable plant support clips for indoor gardeners.
+* Compact pet travel water dispensers.
+* Reusable spice storage systems for small kitchens.
+* Magnetic storage accessories for camper vans.
+* Specialized camera strap organizers.
+* Foldable shoe storage for small apartments.
+* Ergonomic accessories for sewing enthusiasts.
+
+These are examples of the required level of specificity.
+
+Generate hundreds of niche examples per relevant category over time.
+
+## Searchable catalogue interface
+
+Create a simple browsing experience.
+
+At the top:
+
+"Find your next opportunity."
+
+Search input.
+
+Category navigation.
+
+Location selector.
+
+Filters.
+
+Then compact listings.
+
+Users should be able to search:
+
+* General industries.
+* Specific products.
+* Very niche products.
+* Customer problems.
+* Target audiences.
+* Geographic markets.
+* Supplier types.
+
+Support autocomplete, synonyms and related searches.
+
+Use icons instead of emojis.
+
+Do not overload the interface with category cards.
+
+Use compact rows, small image thumbnails and meaningful metadata.
+
+---
+
+# PART 5. ADD MORE METRICS TO EVERY LISTING
+
+Every opportunity listing should contain enough information to help users decide whether to investigate it.
+
+Do not turn listings into enormous dashboards.
+
+Use compact visual indicators.
+
+Suggested metrics:
+
+* Opportunity score.
+* Demand score.
+* Competition score.
+* Estimated gross margin.
+* Search interest.
+* Trend direction.
+* Supplier availability.
+* Shipping complexity.
+* Repeat purchase potential.
+* Seasonality.
+* Regulatory complexity.
+* Data confidence.
+
+Use:
+
+* Small horizontal bars.
+* Mini line charts.
+* Compact percentage indicators.
+* Trend arrows.
+* Number labels.
+* Small comparison graphics.
+* Status badges.
+
+Avoid excessive colours.
+
+Use colour consistently to distinguish positive, neutral, warning and unavailable information.
+
+Provide a detailed information panel when the user selects an opportunity.
+
+---
+
+# PART 6. DESIGN A SOPHISTICATED DATA VISUALIZATION SYSTEM
+
+Use the Orion dashboard reference as inspiration.
+
+I want the Whoismoth analytics system to have a much more sophisticated graphical language.
+
+Research and implement appropriate chart types:
+
+1. Multi series line charts.
+2. Area charts.
+3. Stacked area charts.
+4. Bar charts.
+5. Horizontal bar charts.
+6. Grouped bar charts.
+7. Stacked bar charts.
+8. Scatter plots.
+9. Bubble charts.
+10. Heatmaps.
+11. Geographic maps.
+12. Radar charts.
+13. Radial progress charts.
+14. Sankey diagrams.
+15. Funnel visualizations.
+16. Treemaps.
+17. Sunburst charts.
+18. Calendar heatmaps.
+19. Waterfall charts.
+20. Histograms.
+21. Box plots.
+22. Cohort charts.
+23. Retention curves.
+24. Pareto charts.
+25. Network graphs.
+26. Comparison matrices.
+27. Profitability waterfalls.
+28. Price distribution curves.
+29. Seasonal demand charts.
+30. Supply chain flow diagrams.
+
+Use chart types only where they make the information easier to understand.
+
+Each chart must include:
+
+* Clear title.
+* Short subtitle where necessary.
+* Axis labels.
+* Legend where needed.
+* Useful tooltips.
+* Date or geographic filters.
+* Empty state.
+* Loading state.
+* Source attribution.
+* Data freshness.
+* Responsive behaviour.
+
+Avoid meaningless charts created merely to make the interface look impressive.
+
+Use smooth but restrained animations when charts load or change.
+
+Allow users to switch between dark and light data themes.
+
+---
+
+# PART 7. PRODUCT AND SUPPLIER IMAGE PRESENTATION
+
+Images should become a major part of product discovery.
+
+Use high quality product photography and visually rich product previews.
+
+### Product cards
+
+Each product card should show:
+
+* Product image.
+* Product name.
+* Category.
+* Location relevance.
+* Price range.
+* Opportunity score.
+* Small trend indicator.
+
+Avoid large descriptions inside cards.
+
+### Product detail gallery
+
+When a user opens a product:
+
+* Display a large main product image.
+* Show alternative angles.
+* Show product variations.
+* Show lifestyle images.
+* Show packaging where available.
+* Show specifications.
+* Show supplier information.
+
+Use transparent background product images where suitable.
+
+Do not make every image transparent.
+
+Use:
+
+* Transparent product renders on clean surfaces.
+* Lifestyle photography.
+* Editorial product photography.
+* Contextual photography.
+* Close up detail images.
+* Packaging images.
+* Product comparison visuals.
+
+Preserve accurate product proportions and appearance.
+
+Do not generate misleading product photography.
+
+Respect supplier image licensing and usage permissions.
+
+Where images are AI generated, clearly distinguish them from real product photography.
+
+### Storefront image generation
+
+Each generated store must use a coherent visual image direction.
+
+For example:
+
+A premium travel brand may use editorial lifestyle photography.
+
+A technical accessories store may use isolated product renders and detailed close ups.
+
+A botanical brand may use natural lifestyle photography and subtle textures.
+
+The image style should be selected based on the brand, not reused across every store.
+
+---
+
+# PART 8. EVERY GENERATED STORE MUST HAVE A DISTINCT PAGE STRUCTURE
+
+This is a critical requirement.
+
+Do not generate the same page layout for every industry.
+
+The design engine must select the structure based on the actual business.
+
+Examples:
+
+### Premium travel accessories
+
+* Full width destination inspired hero.
+* Editorial product photography.
+* Featured travel collections.
+* Product benefits.
+* Travel organization guide.
+* Customer trust section.
+* Product detail storytelling.
+
+### Specialty coffee
+
+* Large typography.
+* Product photography.
+* Origin and sourcing story.
+* Coffee collections.
+* Brewing guide.
+* Subscription presentation.
+* Educational content.
+
+### Pet accessories
+
+* Playful but sophisticated visual identity.
+* Lifestyle pet photography.
+* Product category navigation.
+* Pet size and breed guidance where relevant.
+* Product comparison.
+* Reviews.
+* Care guides.
+
+### Technology accessories
+
+* Technical product presentation.
+* Clean dark or neutral surfaces.
+* Product specifications.
+* Compatibility filters.
+* Comparison tables.
+* Detailed product images.
+* Technical FAQ.
+
+### Home organization
+
+* Before and after imagery.
+* Room based navigation.
+* Product categories.
+* Practical demonstrations.
+* Dimensions and specifications.
+* Organization guides.
+
+### Fashion accessories
+
+* Editorial imagery.
+* Asymmetric layouts.
+* Large visual collections.
+* Lookbook.
+* Product variations.
+* Styling suggestions.
+
+Create many additional structures.
+
+Every store should have its own:
+
+* Header.
+* Navigation.
+* Hero.
+* Section order.
+* Product grid.
+* Product detail structure.
+* Typography.
+* Colours.
+* Image treatments.
+* Footer.
+
+Allow the AI to generate a unique design system for each business.
+
+Do not just change the colours of one template.
+
+---
+
+# PART 9. CREATE A TEMPLATE EXPLORATION LIBRARY
+
+Add a separate page called:
+
+"Design Library"
+
+Users should be able to explore available storefront directions before generating their store.
+
+Show visual previews.
+
+Organize by:
+
+* Industry.
+* Brand personality.
+* Visual style.
+* Product type.
+* Target audience.
+* Conversion objective.
+
+Include styles such as:
+
+* Editorial.
+* Minimal.
+* Luxury.
+* Brutalist.
+* Scandinavian.
+* Japanese.
+* Organic.
+* Playful.
+* Technical.
+* Industrial.
+* Fashion.
+* Contemporary.
+* Retro.
+* Architectural.
+* Botanical.
+* Premium.
+* Experimental.
+
+Every design preview should show a complete page composition, not just a small thumbnail.
+
+Users should be able to apply a direction and customize it.
+
+Templates are starting points, not fixed layouts.
+
+The system should adapt the structure and design to the actual business.
+
+---
+
+# PART 10. SOPHISTICATED ICONOGRAPHY AND UI COMPONENTS
+
+Replace emojis throughout the Whoismoth interface with a consistent professional icon system.
+
+Use a coherent icon library such as Lucide.
+
+Icons must be:
+
+* Consistent in stroke weight.
+* Correctly sized.
+* Aligned.
+* Accessible.
+* Used only when they improve recognition.
+
+Avoid mixing random icon styles.
+
+## Improve cards and boxes
+
+The current boxes and dropdowns should feel more sophisticated.
+
+Use:
+
+* Refined border treatments.
+* Consistent spacing.
+* Subtle shadows.
+* Better surface hierarchy.
+* Clear selected states.
+* Improved typography.
+* Better alignment.
+* Purposeful hover states.
+* Restrained background variation.
+
+Avoid excessive rounded cards.
+
+Use layout containers, tables, compact rows, dividers and whitespace where more appropriate.
+
+## Dropdown menus
+
+Redesign dropdowns using:
+
+* Searchable options.
+* Grouped categories.
+* Clear selected state.
+* Keyboard navigation.
+* Highlighted search matches.
+* Smooth opening transitions.
+* Appropriate positioning.
+* Scrollable long lists.
+* Clear empty states.
+* Proper mobile behaviour.
+
+Dropdowns must not cover important information unnecessarily.
+
+Use popovers or searchable command menus when more suitable.
+
+---
+
+# PART 11. MORE MARKET INTELLIGENCE FEATURES
+
+Add additional tools that make Whoismoth valuable beyond product discovery.
+
+Explore and implement where feasible:
+
+1. Competitor price monitoring.
+2. Competitor product catalogue comparison.
+3. Product availability tracking.
+4. New product launch monitoring.
+5. Market saturation analysis.
+6. Regional opportunity maps.
+7. Search demand alerts.
+8. Seasonal opportunity calendar.
+9. Product bundle recommendations.
+10. Cross sell recommendations.
+11. Upsell opportunities.
+12. Supplier price alerts.
+13. Shipping cost alerts.
+14. Product margin alerts.
+15. Product discontinuation warnings.
+16. Alternative supplier discovery.
+17. Private label opportunity discovery.
+18. Wholesale opportunity discovery.
+19. Repeat purchase analysis.
+20. Customer problem discovery.
+21. Emerging niche discovery.
+22. Product gap analysis.
+23. Market expansion recommendations.
+24. Competitor positioning maps.
+25. Price elasticity scenario modelling.
+26. Product differentiation suggestions.
+27. Audience segmentation.
+28. Customer review analysis.
+29. Product sentiment analysis.
+30. New market entry simulation.
+
+For every feature, identify the required data, integration, cost and implementation complexity.
+
+---
+
+# PART 12. DATA QUALITY AND HONEST METRICS
+
+This is mandatory.
+
+Whoismoth must distinguish:
+
+* Verified market data.
+* Historical data.
+* Live data.
+* Third party estimates.
+* AI generated hypotheses.
+* User supplied information.
+
+Never invent:
+
+* Search volumes.
+* Sales numbers.
+* Market shares.
+* Competitor counts.
+* Supplier prices.
+* Shipping costs.
+* Product availability.
+* Customer demand.
+
+Every metric should show its source and freshness where relevant.
+
+For estimates, display an appropriate label and confidence level.
+
+If no reliable data exists, show "Insufficient data" instead of manufacturing a number.
+
+Opportunity scores must have documented calculation logic.
+
+A high opportunity score must not be presented as proof of profitability.
+
+---
+
+# PART 13. UX AND VISUAL DESIGN PRINCIPLES
+
+Apply:
+
+* Information Hierarchy.
+* Progressive Disclosure.
+* Gestalt Principles.
+* Visual Scanning Patterns.
+* Recognition over Recall.
+* Cognitive Load Reduction.
+* Hick's Law.
+* Fitts's Law.
+* Jakob's Law.
+* Consistency and Standards.
+* Data Ink Ratio.
+* Chart Junk Reduction.
+* Small Multiples.
+* Direct Manipulation.
+* Master Detail Layout.
+* Responsive Grid Systems.
+* Visual Affordance.
+* Accessibility.
+* Contextual Navigation.
+
+Keep the interface visually rich but textually concise.
+
+Use icons rather than emojis.
+
+Use visual summaries rather than long descriptions.
+
+The user should be able to understand an opportunity quickly and explore deeper details only when interested.
+
+---
+
+# PART 14. TECHNICAL IMPLEMENTATION
+
+Inspect the existing project before making changes.
+
+Preserve working functionality and existing infrastructure.
+
+Use the current stack where appropriate.
+
+Build reusable components for:
+
+* OpportunityCard.
+* OpportunityList.
+* OpportunityGrid.
+* MarketOverview.
+* DemandChart.
+* CompetitionChart.
+* PriceDistribution.
+* OpportunityRadar.
+* GeographicDemandMap.
+* SupplierComparison.
+* ProfitSimulator.
+* SeasonalCalendar.
+* ProductGallery.
+* IndustryExplorer.
+* SearchCommand.
+* CategoryTree.
+* MarketFilter.
+* MetricCard.
+* TrendIndicator.
+* ChartTooltip.
+* DataSourceLabel.
+* ConfidenceIndicator.
+* DesignLibraryCard.
+* StorefrontPreview.
+
+Use a charting library appropriate to the project.
+
+Evaluate performance, responsiveness and maintainability before adding new dependencies.
+
+Do not create huge static arrays as a substitute for a genuine scalable catalogue.
+
+Build a searchable data model with category relationships, pagination, indexing and caching.
+
+Support thousands of catalogue entries without loading everything into the browser.
+
+Use server side search or appropriate database queries.
+
+Persist saved opportunities and user preferences.
+
+Keep market research and product catalogue data separate from generated business data.
+
+---
+
+# PART 15. IMPLEMENTATION PRIORITIES
+
+**P0: Core discovery**
+
+* Search.
+* Geographic selector.
+* Industry hierarchy.
+* Product catalogue.
+* Opportunity listings.
+* Filters.
+* Opportunity detail panel.
+* Saved opportunities.
+
+**P1: Intelligence**
+
+* Demand charts.
+* Competition analysis.
+* Price comparisons.
+* Profit simulator.
+* Supplier comparisons.
+* Regional maps.
+* Seasonal demand.
+
+**P2: Design**
+
+* Design library.
+* Industry specific layouts.
+* Product image galleries.
+* Distinct storefront structures.
+* Advanced visual components.
+
+**P3: Advanced intelligence**
+
+* Competitor monitoring.
+* Opportunity alerts.
+* Forecasting.
+* Market expansion simulator.
+* Advanced analytics.
+* Automated research updates.
+
+Every phase should remain functional and deployable.
+
+---
+
+# PART 16. FINAL REVIEW
+
+Treat your first implementation as a draft.
+
+Criticize it.
+
+Find what is missing.
+
+Ask:
+
+* Does the Discover page feel like a serious international marketplace?
+* Can users explore thousands of niches without becoming overwhelmed?
+* Are the opportunity listings informative at a glance?
+* Are the graphs genuinely useful?
+* Are the metrics supported by reliable data?
+* Are there enough distinct product categories?
+* Can users find highly specific niche products?
+* Do product images look professional?
+* Do generated storefronts look different from each other?
+* Does the design library offer meaningful variety?
+* Are dropdowns sophisticated and easy to use?
+* Are icons consistent?
+* Does the interface remain fast with thousands of records?
+* Is every chart readable on mobile?
+* Is the system useful even when some data sources are unavailable?
+
+Assume the product failed. Explain why, then prevent it.
+
+Make it production ready and specific.
+
+## FINAL INSTRUCTION
+
+Implement these improvements directly into the existing Whoismoth project.
+
+Do not merely return a research document or static design.
+
+Do not invent data to make dashboards look impressive.
+
+Do not create hundreds of fake products.
+
+Build a genuine scalable discovery experience, backed by structured data and expandable research sources.
+
+Make Whoismoth feel like a combination of an international product intelligence marketplace, a sophisticated data analytics platform and a unique AI ecommerce business generator.
+
+**The user should be able to discover an extremely niche product in a specific city, understand its market potential through meaningful visual analytics, compare suppliers and turn the opportunity into a completely unique online business.**

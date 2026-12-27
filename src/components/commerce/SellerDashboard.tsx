@@ -456,7 +456,7 @@ export function SellerDashboard({
               <NavIcon name="store" />
               <span>Online Store</span>
             </span>
-            <span style={{ fontSize: '0.68rem', color: '#60a5fa' }}>Edit</span>
+            <span style={{ fontSize: '0.68rem', color: '#b8ff00' }}>Edit</span>
           </Link>
           <button
             type="button"
@@ -540,7 +540,7 @@ export function SellerDashboard({
         </div>
 
         {!isSignedIn && (
-          <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '10px 14px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontSize: '0.82rem', color: '#1e3a8a' }}>
+          <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '10px 14px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontSize: '0.82rem', color: '#14532d' }}>
             <span>Sign up to automatically start your 3-day free trial and save this store.</span>
             <Link href="/signup" className="wm-btn wm-btn-blue wm-btn-sm">Start 3-day trial</Link>
           </div>
@@ -562,8 +562,8 @@ export function SellerDashboard({
                     <svg viewBox="0 0 600 100" preserveAspectRatio="none" style={{ width: '100%', height: '100%', display: 'block' }} aria-hidden="true">
                       <defs>
                         <linearGradient id="wmSpark" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#2563eb" stopOpacity="0.22" />
-                          <stop offset="100%" stopColor="#2563eb" stopOpacity="0.01" />
+                          <stop offset="0%" stopColor="#22c55e" stopOpacity="0.24" />
+                          <stop offset="100%" stopColor="#22c55e" stopOpacity="0.01" />
                         </linearGradient>
                       </defs>
                       <path
@@ -573,7 +573,7 @@ export function SellerDashboard({
                       <path
                         d="M0 78 L80 68 L160 72 L240 52 L320 56 L400 38 L480 42 L600 22"
                         fill="none"
-                        stroke="#2563eb"
+                        stroke="#16a34a"
                         strokeWidth="1.8"
                       />
                     </svg>
@@ -634,8 +634,8 @@ export function SellerDashboard({
                   </div>
                 </CursorSpotlight>
 
-                <div className="wm-card" style={{ background: '#0b0d10', color: '#fff', borderColor: '#1e293b' }}>
-                  <div style={{ fontSize: '0.78rem', color: '#60a5fa', marginBottom: 4 }}>Starter Offer</div>
+                <div className="wm-card" style={{ background: '#070d08', color: '#fff', borderColor: 'rgba(184,255,0,0.18)' }}>
+                  <div style={{ fontSize: '0.78rem', color: '#b8ff00', marginBottom: 4 }}>Starter Offer</div>
                   <div style={{ fontSize: '1.15rem', fontWeight: 300, letterSpacing: '-0.02em' }}>
                     $1/mo for 3 months
                   </div>
@@ -1034,7 +1034,7 @@ export function SellerDashboard({
           {/* SETTINGS */}
           {tab === 'settings' && (
             <div className="wm-card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-              <div style={{ background: 'var(--wm-soft)', border: '1px solid #bfdbfe', borderRadius: 10, padding: 12 }}>
+              <div style={{ background: 'var(--wm-soft)', border: '1px solid #bbf7d0', borderRadius: 10, padding: 12 }}>
                 <div className="wm-meta">Store address</div>
                 <div className="wm-mono" style={{ fontSize: '0.86rem', color: 'var(--wm-blue)', marginTop: 2 }}>
                   https://{activeBiz.slug}.whoismoth.com

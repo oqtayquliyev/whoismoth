@@ -1,43 +1,12 @@
-import Link from 'next/link';
+import { ArrowRight, Check } from 'lucide-react';
 import { HeroGenerator } from '@/components/commerce/HeroGenerator.tsx';
+import { LandingDataShowcase } from '@/components/charts/LandingDataShowcase.tsx';
+import { Mascot } from '@/components/Mascot.tsx';
 import {
   ButtonRippleMorph,
-  CursorSpotlight,
   MotionSection,
   VelocityTilt,
 } from '@/components/motion/MotionPrimitives.tsx';
-
-function ArrowIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M3.5 8h9m0 0-3.5-3.5M12.5 8 9 11.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-const SHOWCASE_STORES = [
-  {
-    name: 'Northline Carry',
-    sub: 'Travel goods · Worldwide',
-    img: '/images/travel_weekender_bag.jpg',
-    alt: 'Minimal navy weekender bag on clean studio backdrop',
-    href: '/discover',
-  },
-  {
-    name: 'Fold & Pack',
-    sub: 'Everyday organizers · Europe',
-    img: '/images/travel_packing_cubes.jpg',
-    alt: 'Compact compression packing cubes set',
-    href: '/discover',
-  },
-  {
-    name: 'Desk & Transit',
-    sub: 'Portable essentials · North America',
-    img: '/images/travel_tech_organizer.jpg',
-    alt: 'Structured organizer pouch for daily essentials',
-    href: '/discover',
-  },
-];
 
 const FAQS = [
   {
@@ -50,7 +19,7 @@ const FAQS = [
   },
   {
     q: 'Can I try it before paying?',
-    a: 'Yes. Create and edit your full store preview for free before choosing a plan to publish.',
+    a: 'Yes. Every new account starts with a 3-day free trial automatically, then $1/month for your first 3 months.',
   },
   {
     q: 'Can I change everything later?',
@@ -63,112 +32,7 @@ export default function HomePage() {
     <>
       <HeroGenerator />
 
-      {/* Store Showcase Gallery */}
-      <section className="wm-showcase-strip" aria-label="Example stores">
-        <div className="wm-container">
-          <div className="wm-showcase-head">
-            <h2>Every idea deserves its own look.</h2>
-            <p>Each store is built around your product, audience, and market—not a cookie-cutter shell.</p>
-          </div>
-
-          <div className="wm-gallery-grid">
-            {SHOWCASE_STORES.map((store) => (
-              <Link key={store.name} href={store.href} className="wm-gallery-card">
-                <div className="wm-gallery-img-wrap">
-                  <img src={store.img} alt={store.alt} referrerPolicy="no-referrer" />
-                </div>
-                <div className="wm-gallery-meta">
-                  <div>
-                    <div className="wm-gallery-title">{store.name}</div>
-                    <div className="wm-gallery-sub">{store.sub}</div>
-                  </div>
-                  <span style={{ color: 'rgba(255,255,255,0.6)' }}>
-                    <ArrowIcon />
-                  </span>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Dark 3-Column Feature Trio */}
-      <section className="wm-shopify-band" id="how">
-        <div className="wm-container">
-          <div className="wm-shopify-band-head">
-            <h2>Launch everywhere. Manage in one place.</h2>
-            <p>From first idea to live customer orders without switching between disconnected tools.</p>
-          </div>
-
-          <div className="wm-shopify-trio">
-            <CursorSpotlight className="wm-shopify-card">
-              <div className="wm-shopify-card-visual" style={{ padding: 0 }}>
-                <img
-                  src="/images/travel_rfid_wallet.jpg"
-                  alt="Minimal leather wallet product preview"
-                  referrerPolicy="no-referrer"
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                />
-              </div>
-              <div className="wm-shopify-card-body">
-                <h3>Built for your brand</h3>
-                <p>Compare three distinct store directions and customize every section live.</p>
-              </div>
-            </CursorSpotlight>
-
-            <CursorSpotlight className="wm-shopify-card">
-              <div className="wm-shopify-card-visual">
-                <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {[
-                    { step: '01', label: 'Describe your business', state: 'Done' },
-                    { step: '02', label: 'Preview & refine live', state: 'Live' },
-                    { step: '03', label: 'Publish & manage orders', state: 'Ready' },
-                  ].map((row) => (
-                    <div
-                      key={row.step}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        padding: '10px 14px',
-                        borderRadius: 10,
-                        background: 'rgba(255,255,255,0.05)',
-                        border: '1px solid rgba(255,255,255,0.09)',
-                        fontSize: '0.82rem',
-                      }}
-                    >
-                      <span style={{ color: 'rgba(255,255,255,0.82)', fontWeight: 400 }}>
-                        <span className="wm-mono" style={{ color: '#60a5fa', marginRight: 10 }}>{row.step}</span>
-                        {row.label}
-                      </span>
-                      <span style={{ color: 'rgba(255,255,255,0.48)', fontSize: '0.74rem' }}>{row.state}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="wm-shopify-card-body">
-                <h3>Simple from day one</h3>
-                <p>Edit products, pricing, orders, and store pages in one calm workspace.</p>
-              </div>
-            </CursorSpotlight>
-
-            <CursorSpotlight className="wm-shopify-card">
-              <div className="wm-shopify-card-visual" style={{ padding: 0 }}>
-                <img
-                  src="/images/travel_insulated_bottle.jpg"
-                  alt="Matte insulated bottle product preview"
-                  referrerPolicy="no-referrer"
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                />
-              </div>
-              <div className="wm-shopify-card-body">
-                <h3>Ready for any market</h3>
-                <p>Adapt language, currency, and local storefront details for customers anywhere.</p>
-              </div>
-            </CursorSpotlight>
-          </div>
-        </div>
-      </section>
+      <LandingDataShowcase />
 
       {/* Clean White 3-Step Flow */}
       <section className="wm-section">
@@ -190,7 +54,7 @@ export default function HomePage() {
                           padding: '9px 12px',
                           borderRadius: 9,
                           background: '#fff',
-                          border: '1px solid #eceef2',
+                          border: '1px solid #e4e8e4',
                           fontSize: '0.82rem',
                           color: 'var(--wm-obsidian)',
                         }}
@@ -200,17 +64,17 @@ export default function HomePage() {
                     ))}
                   </div>
                 </div>
-                <h3>1. Pick a market & idea</h3>
-                <p>Start with your own product or explore opportunities across regions.</p>
+                <h3>1. Pick a market &amp; idea</h3>
+                <p>Start with your own product or explore opportunities across 50 industries worldwide.</p>
               </div>
 
               <div className="wm-trio-card">
                 <div className="wm-trio-visual">
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
                     {[
-                      { label: 'Editorial', bg: '#0a0f1c', fg: '#fff' },
-                      { label: 'Playful', bg: '#2563eb', fg: '#fff' },
-                      { label: 'Minimal', bg: '#fff', fg: '#0a0f1c' },
+                      { label: 'Editorial', bg: '#070d08', fg: '#b8ff00' },
+                      { label: 'Organic', bg: '#15803d', fg: '#fff' },
+                      { label: 'Minimal', bg: '#fff', fg: '#070d08' },
                     ].map((d) => (
                       <VelocityTilt
                         key={d.label}
@@ -219,12 +83,13 @@ export default function HomePage() {
                           borderRadius: 11,
                           background: d.bg,
                           color: d.fg,
-                          border: '1px solid #e5e7eb',
+                          border: '1px solid #dce3dc',
                           display: 'flex',
                           alignItems: 'flex-end',
                           padding: 10,
                           fontSize: '0.74rem',
-                          boxShadow: '0 6px 18px -10px rgba(15, 23, 42, 0.2)',
+                          fontWeight: 500,
+                          boxShadow: '0 6px 18px -10px rgba(7, 13, 8, 0.22)',
                         }}
                       >
                         {d.label}
@@ -233,7 +98,7 @@ export default function HomePage() {
                   </div>
                 </div>
                 <h3>2. Shape your store</h3>
-                <p>See your full store live while adjusting layout, copy, and products.</p>
+                <p>Pick a layout direction and click any section on your live store to edit instantly.</p>
               </div>
 
               <div className="wm-trio-card">
@@ -248,18 +113,18 @@ export default function HomePage() {
                         padding: '9px 12px',
                         borderRadius: 9,
                         background: '#fff',
-                        border: '1px solid #eceef2',
+                        border: '1px solid #e4e8e4',
                         fontSize: '0.82rem',
                         color: 'var(--wm-obsidian)',
                       }}
                     >
                       <span>{label}</span>
-                      <span style={{ color: 'var(--wm-blue)' }}>✓</span>
+                      <Check size={14} strokeWidth={2.2} color="#15803d" />
                     </div>
                   ))}
                 </div>
-                <h3>3. Review & publish</h3>
-                <p>Complete a short checklist and share your store with the world.</p>
+                <h3>3. Review &amp; publish</h3>
+                <p>Complete a short checklist and share your store with customers everywhere.</p>
               </div>
             </div>
           </MotionSection>
@@ -288,19 +153,35 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Clean Dark CTA Banner */}
+      {/* Clean Dark Green-Glow CTA Banner with Mascot */}
       <section style={{ padding: '8px 0 36px' }}>
         <div className="wm-container">
           <div className="wm-cta-banner">
-            <h2>Start your next store in minutes.</h2>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
+              <Mascot pose={8} size={86} float />
+              <h2>Start your next store in minutes.</h2>
+            </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <ButtonRippleMorph href="/discover" tone="light" className="wm-btn" style={{ background: '#fff', borderColor: '#fff', color: 'var(--wm-obsidian)' }}>
-                Explore ideas
+              <ButtonRippleMorph
+                href="/discover"
+                tone="light"
+                className="wm-btn"
+                style={{ background: '#fff', borderColor: '#fff', color: 'var(--wm-obsidian)' }}
+              >
+                Explore markets
               </ButtonRippleMorph>
-              <ButtonRippleMorph href="/signup" tone="dark" className="wm-btn wm-btn-primary">
-                <span>Get started free</span>
-                <span className="wm-btn-arrow">
-                  <ArrowIcon />
+              <ButtonRippleMorph
+                href="/signup"
+                tone="dark"
+                className="wm-btn wm-btn-primary"
+                style={{ background: '#b8ff00', borderColor: '#b8ff00', color: '#050805' }}
+              >
+                <span>Start 3-day trial</span>
+                <span
+                  className="wm-btn-arrow"
+                  style={{ background: 'rgba(5, 8, 5, 0.14)', color: '#050805' }}
+                >
+                  <ArrowRight size={13} strokeWidth={2} />
                 </span>
               </ButtonRippleMorph>
             </div>

@@ -41,7 +41,7 @@ export function HowItWorksAccordion() {
             background: '#fff',
             borderRadius: 18,
             padding: 24,
-            border: '1px solid #dbeafe',
+            border: '1px solid #bbf7d0',
             boxShadow: '0 20px 44px -26px rgba(11, 31, 58, 0.25)',
           }}
         >

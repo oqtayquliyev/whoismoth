@@ -6,10 +6,15 @@ export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'Explore Markets',
-  description: 'Explore product and market ideas worldwide or launch a custom store for any country.',
+  description: 'Explore product and market ideas across 50 industries worldwide or launch a custom store for any country.',
 };
 
-export default async function DiscoverPage() {
+export default async function DiscoverPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
+  const { q } = await searchParams;
   const opportunities = await listOpportunities();
-  return <DiscoverWorkspace initialOpportunities={opportunities} regions={REGIONS_LIST} />;
+  return <DiscoverWorkspace initialOpportunities={opportunities} regions={REGIONS_LIST} initialQuery={q || ''} />;
 }

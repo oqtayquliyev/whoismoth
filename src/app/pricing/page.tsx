@@ -39,16 +39,12 @@ export default async function PricingPage() {
             gap: 10,
             padding: '8px 16px',
             borderRadius: 999,
-            background: '#eff6ff',
-            border: '1px solid #bfdbfe',
+            background: '#f0fdf4',
+            border: '1px solid #bbf7d0',
             fontSize: '0.82rem',
-            color: '#1e3a8a',
+            color: '#14532d',
           }}
         >
-          <span
-            aria-hidden="true"
-            style={{ width: 7, height: 7, borderRadius: 999, background: '#2563eb' }}
-          />
           <span>
             {owner.userId && billing.isTrialing
               ? `${trial.label} · Then $1/month for 3 months`
@@ -72,8 +68,8 @@ export default async function PricingPage() {
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                borderColor: highlight ? 'var(--wm-blue)' : 'var(--wm-line)',
-                background: highlight ? '#f8fbff' : '#fff',
+                borderColor: highlight ? 'var(--wm-green-mid)' : 'var(--wm-line)',
+                background: highlight ? '#f4fcf6' : '#fff',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>

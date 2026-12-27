@@ -1,25 +1,32 @@
 /* WHOISMOTH Design System
-   Refined regular/light Inter typography, calm spacing, blue (#2563EB) accents,
-   deep obsidian showcase bands alternating with crisp neutral white workspaces. */
+   Refined regular/light Inter typography, calm spacing, emerald & electric-lime accents,
+   deep obsidian-forest showcase bands alternating with crisp neutral white workspaces. */
 
 :root {
   --wm-bg: #ffffff;
-  --wm-surface: #f8fafc;
-  --wm-soft: #eff6ff;
-  --wm-sky: #dbeafe;
-  --wm-line: #e5e7eb;
-  --wm-line-strong: #cbd5e1;
-  --wm-navy: #0a0f1c;
-  --wm-obsidian: #050505;
-  --wm-dark: #0a0f1c;
-  --wm-dark-2: #141c2e;
-  --wm-blue: #2563eb;
-  --wm-blue-hover: #1d4ed8;
-  --wm-blue-bright: #3b82f6;
-  --wm-ink: #0f172a;
-  --wm-ink-2: #334155;
-  --wm-muted: #64748b;
-  --wm-ok: #0f766e;
+  --wm-surface: #f7f9f7;
+  --wm-soft: #f0fdf4;
+  --wm-sky: #dcfce7;
+  --wm-line: #e4e8e4;
+  --wm-line-strong: #c8d2c8;
+  --wm-navy: #070d08;
+  --wm-obsidian: #050805;
+  --wm-dark: #070d08;
+  --wm-dark-2: #0d170f;
+  --wm-lime: #b8ff00;
+  --wm-lime-bright: #d4ff1a;
+  --wm-emerald: #22c55e;
+  --wm-green: #15803d;
+  --wm-green-hover: #166534;
+  --wm-green-bright: #22c55e;
+  /* Legacy alias mapped cleanly to green so every existing selector re-themes automatically */
+  --wm-blue: #15803d;
+  --wm-blue-hover: #166534;
+  --wm-blue-bright: #22c55e;
+  --wm-ink: #0a120b;
+  --wm-ink-2: #2f3b31;
+  --wm-muted: #5b695e;
+  --wm-ok: #15803d;
   --wm-ok-bg: #ecfdf5;
   --wm-warn: #b45309;
   --wm-warn-bg: #fffbeb;
@@ -259,9 +266,9 @@ h1, h2, h3, h4 {
   position: sticky;
   top: 0;
   z-index: 60;
-  background: rgba(5, 5, 5, 0.88);
+  background: rgba(5, 8, 5, 0.88);
   backdrop-filter: saturate(1.4) blur(14px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(184, 255, 0, 0.08);
 }
 
 .wm-header-in {
@@ -448,9 +455,12 @@ h1, h2, h3, h4 {
 
 .wm-hero {
   position: relative;
-  padding: clamp(56px, 8vw, 108px) 0 clamp(48px, 6vw, 76px);
+  padding: clamp(56px, 8vw, 102px) 0 clamp(48px, 6vw, 76px);
   background:
-    radial-gradient(ellipse 68% 54% at 50% 0%, rgba(37, 99, 235, 0.28) 0%, rgba(10, 15, 28, 0.72) 52%, #050505 100%);
+    radial-gradient(ellipse 72% 58% at 50% -6%, rgba(184, 255, 0, 0.20) 0%, rgba(22, 163, 74, 0.14) 38%, rgba(7, 13, 8, 0.92) 72%, #050805 100%),
+    radial-gradient(ellipse 46% 36% at 86% 24%, rgba(34, 197, 94, 0.15) 0%, transparent 66%),
+    radial-gradient(ellipse 42% 34% at 14% 28%, rgba(163, 230, 53, 0.11) 0%, transparent 68%),
+    #050805;
   color: #fff;
   text-align: center;
   overflow: hidden;
@@ -461,7 +471,7 @@ h1, h2, h3, h4 {
   position: absolute;
   inset: auto 0 0;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+  background: linear-gradient(90deg, transparent, rgba(184, 255, 0, 0.2), transparent);
 }
 
 .wm-hero h1 {
@@ -479,7 +489,7 @@ h1, h2, h3, h4 {
 .wm-hero-sub {
   font-size: clamp(0.95rem, 1.35vw, 1.08rem);
   font-weight: 300;
-  color: rgba(255, 255, 255, 0.68);
+  color: rgba(255, 255, 255, 0.72);
   max-width: 470px;
   margin: 0 auto 30px;
   line-height: 1.55;
@@ -489,19 +499,19 @@ h1, h2, h3, h4 {
   max-width: 700px;
   margin: 0 auto;
   background: rgba(255, 255, 255, 0.98);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(184, 255, 0, 0.28);
   border-radius: 999px;
   padding: 6px 6px 6px 18px;
   display: flex;
   align-items: center;
   gap: 8px;
-  box-shadow: 0 24px 54px -26px rgba(37, 99, 235, 0.45), 0 4px 16px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 24px 60px -24px rgba(163, 230, 53, 0.34), 0 4px 18px rgba(0, 0, 0, 0.38);
   transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 180ms ease;
 }
 
 .wm-prompt-box:focus-within {
-  border-color: var(--wm-blue-bright);
-  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.24), 0 24px 54px -26px rgba(37, 99, 235, 0.58);
+  border-color: var(--wm-lime);
+  box-shadow: 0 0 0 4px rgba(184, 255, 0, 0.22), 0 24px 60px -24px rgba(34, 197, 94, 0.5);
 }
 
 .wm-prompt-input {
@@ -518,21 +528,21 @@ h1, h2, h3, h4 {
 }
 
 .wm-prompt-input::placeholder {
-  color: #64748b;
+  color: #5b695e;
 }
 
 .wm-prompt-country {
   border: 0;
-  border-left: 1px solid #e5e7eb;
+  border-left: 1px solid #e4e8e4;
   background: transparent;
-  color: #334155;
+  color: #2f3b31;
   font-family: var(--wm-sans);
   font-size: 0.82rem;
   font-weight: 400;
   padding: 6px 10px 6px 12px;
   outline: none;
   cursor: pointer;
-  max-width: 140px;
+  max-width: 150px;
   flex-shrink: 0;
 }
 
@@ -566,15 +576,15 @@ h1, h2, h3, h4 {
 }
 
 .wm-mode-link[aria-pressed='true'] svg {
-  color: #60a5fa;
+  color: var(--wm-lime);
 }
 
 /* ---------- Showcase Gallery ---------- */
 
 .wm-showcase-strip {
-  background: #050505;
+  background: linear-gradient(180deg, #050805 0%, #070d08 100%);
   color: #fff;
-  padding: clamp(24px, 4vw, 40px) 0 clamp(60px, 7vw, 92px);
+  padding: clamp(28px, 4vw, 48px) 0 clamp(60px, 7vw, 92px);
 }
 
 .wm-showcase-head {
@@ -592,14 +602,14 @@ h1, h2, h3, h4 {
   letter-spacing: -0.03em;
   line-height: 1.1;
   color: #fff;
-  max-width: 520px;
+  max-width: 560px;
 }
 
 .wm-showcase-head p {
   font-size: 0.9rem;
   font-weight: 300;
   color: rgba(255, 255, 255, 0.62);
-  max-width: 300px;
+  max-width: 320px;
   margin: 0;
 }
 
@@ -612,8 +622,8 @@ h1, h2, h3, h4 {
 .wm-gallery-card {
   border-radius: 16px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: #0d1220;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: #0a110b;
   display: flex;
   flex-direction: column;
   text-decoration: none;
@@ -624,13 +634,13 @@ h1, h2, h3, h4 {
 
 .wm-gallery-card:hover {
   transform: translateY(-3px);
-  border-color: rgba(37, 99, 235, 0.6);
+  border-color: rgba(184, 255, 0, 0.45);
 }
 
 .wm-gallery-img-wrap {
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  background: #0a0f1c;
+  background: #070c08;
 }
 
 .wm-gallery-img-wrap img {
@@ -669,14 +679,16 @@ h1, h2, h3, h4 {
 /* ---------- Dark 3-Column Feature Trio ---------- */
 
 .wm-shopify-band {
-  background: linear-gradient(180deg, #050505 0%, #0a0f1c 100%);
+  background:
+    radial-gradient(ellipse 65% 45% at 50% 0%, rgba(34, 197, 94, 0.14), transparent 70%),
+    linear-gradient(180deg, #070d08 0%, #050906 100%);
   color: #fff;
   padding: clamp(56px, 7vw, 92px) 0;
 }
 
 .wm-shopify-band-head {
   text-align: center;
-  max-width: 580px;
+  max-width: 600px;
   margin: 0 auto 42px;
 }
 
@@ -705,7 +717,7 @@ h1, h2, h3, h4 {
 .wm-shopify-card {
   border-radius: 18px;
   border: 1px solid rgba(255, 255, 255, 0.09);
-  background: #0e1424;
+  background: #0b120c;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -716,7 +728,7 @@ h1, h2, h3, h4 {
   aspect-ratio: 16 / 10;
   position: relative;
   overflow: hidden;
-  background: #070b14;
+  background: #070b08;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -811,7 +823,9 @@ h1, h2, h3, h4 {
 
 /* Final Dark Banner */
 .wm-cta-banner {
-  background: radial-gradient(ellipse 90% 90% at 80% 0%, rgba(37, 99, 235, 0.36), #050505 72%);
+  background:
+    radial-gradient(ellipse 80% 90% at 86% 12%, rgba(184, 255, 0, 0.25), rgba(22, 163, 74, 0.16) 44%, #050805 78%);
+  border: 1px solid rgba(184, 255, 0, 0.14);
   color: #fff;
   border-radius: 20px;
   padding: clamp(36px, 5vw, 56px) clamp(22px, 4vw, 44px);
@@ -927,8 +941,8 @@ h1, h2, h3, h4 {
 .wm-select:focus,
 .wm-textarea:focus {
   outline: none;
-  border-color: var(--wm-blue);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: var(--wm-green-mid);
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.14);
 }
 
 .wm-tag {
@@ -947,8 +961,8 @@ h1, h2, h3, h4 {
 
 .wm-tag-blue {
   background: var(--wm-soft);
-  color: var(--wm-blue);
-  border-color: #bfdbfe;
+  color: var(--wm-green);
+  border-color: #bbf7d0;
 }
 
 .wm-tag-ok {
@@ -1207,9 +1221,9 @@ h1, h2, h3, h4 {
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  border: 1.5px solid #2563eb;
-  background: #0f1b33;
-  color: #60a5fa;
+  border: 1.5px solid #22c55e;
+  background: #0b1f10;
+  color: #b8ff00;
   display: grid;
   place-items: center;
   font-size: 0.9rem;
@@ -1307,8 +1321,8 @@ h1, h2, h3, h4 {
 }
 
 .wm-admin-nav-item[data-active='true'] {
-  background: #141c2f;
-  border-color: rgba(37, 99, 235, 0.55);
+  background: #0f2113;
+  border-color: rgba(184, 255, 0, 0.42);
   color: #fff;
   font-weight: 500;
 }
@@ -1359,7 +1373,7 @@ h1, h2, h3, h4 {
 }
 
 .wm-admin-trial-btn:hover {
-  background: #eff6ff;
+  background: #dcfce7;
   transform: translateY(-1px);
 }
 
@@ -1400,8 +1414,8 @@ h1, h2, h3, h4 {
 }
 
 .wm-whop-action-btn:hover {
-  border-color: var(--wm-blue);
-  background: #f8fbff;
+  border-color: var(--wm-green-mid);
+  background: #f0fdf4;
 }
 
 /* ---------- Shopify Horizon One-Click Section Editor ---------- */
@@ -1493,9 +1507,9 @@ h1, h2, h3, h4 {
 }
 
 .wm-editor-node[data-active='true'] {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-  color: var(--wm-blue);
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: var(--wm-green);
   font-weight: 500;
 }
 
@@ -1505,7 +1519,7 @@ h1, h2, h3, h4 {
   gap: 6px;
   border: 0;
   background: transparent;
-  color: var(--wm-blue);
+  color: var(--wm-green);
   font-size: 0.76rem;
   font-weight: 500;
   padding: 5px 8px;
@@ -1514,7 +1528,7 @@ h1, h2, h3, h4 {
 }
 
 .wm-editor-add-btn:hover {
-  background: #eff6ff;
+  background: #f0fdf4;
 }
 
 .wm-editor-section-wrap {
@@ -1525,11 +1539,11 @@ h1, h2, h3, h4 {
 }
 
 .wm-editor-section-wrap:hover {
-  outline-color: rgba(37, 99, 235, 0.45);
+  outline-color: rgba(22, 163, 74, 0.5);
 }
 
 .wm-editor-section-wrap[data-selected='true'] {
-  outline-color: #2563eb;
+  outline-color: #16a34a;
 }
 
 .wm-editor-section-tag {
@@ -1537,7 +1551,7 @@ h1, h2, h3, h4 {
   top: 4px;
   left: 6px;
   z-index: 25;
-  background: #2563eb;
+  background: #15803d;
   color: #fff;
   font-family: var(--wm-sans);
   font-size: 0.66rem;
@@ -1602,4 +1616,82 @@ h1, h2, h3, h4 {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Hero Mascots & Bento Responsive Helpers ---------- */
+
+.wm-hero-mascot-mobile {
+  display: none !important;
+}
+
+@media (max-width: 1120px) {
+  .wm-hero-mascot-left,
+  .wm-hero-mascot-right {
+    display: none !important;
+  }
+  .wm-hero-mascot-mobile {
+    display: flex !important;
+  }
+}
+
+@media (max-width: 860px) {
+  .wm-bento-wide {
+    grid-column: span 1 !important;
+  }
+}
+
+/* ---------- Discover Sub-Navigation & Master-Detail ---------- */
+
+.wm-discover-subnav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 10px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--wm-line);
+}
+
+.wm-discover-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--wm-ink-2);
+  font-size: 0.82rem;
+  font-weight: 400;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-decoration: none;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.wm-discover-tab:hover {
+  background: var(--wm-surface);
+  color: var(--wm-obsidian);
+}
+
+.wm-discover-tab[data-active='true'] {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: var(--wm-green);
+  font-weight: 500;
+}
+
+.wm-discover-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .wm-discover-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
 

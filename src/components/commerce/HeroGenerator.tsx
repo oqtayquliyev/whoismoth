@@ -2,17 +2,11 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ArrowRight } from 'lucide-react';
 import type { EntryMode } from '@/lib/commerce/types.ts';
 import { GLOBAL_MARKETS } from '@/lib/commerce/knowledge.ts';
+import { Mascot } from '@/components/Mascot.tsx';
 import { AnimatedTabs, ButtonToProgress } from '@/components/motion/MotionPrimitives.tsx';
-
-function ArrowIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M3.5 8h9m0 0-3.5-3.5M12.5 8 9 11.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
 
 const MODE_PLACEHOLDERS: Record<EntryMode, string> = {
   build: 'Describe any store or product idea…',
@@ -65,7 +59,37 @@ export function HeroGenerator() {
 
   return (
     <section className="wm-hero">
-      <div className="wm-container">
+      <div className="wm-container" style={{ position: 'relative' }}>
+        {/* Side Mascot Guides on Wide Screens */}
+        <div
+          aria-hidden="true"
+          className="wm-hero-mascot-left"
+          style={{
+            position: 'absolute',
+            left: '2%',
+            top: 26,
+            pointerEvents: 'none',
+          }}
+        >
+          <Mascot pose={5} size={118} float alt="" />
+        </div>
+        <div
+          aria-hidden="true"
+          className="wm-hero-mascot-right"
+          style={{
+            position: 'absolute',
+            right: '2%',
+            top: 44,
+            pointerEvents: 'none',
+          }}
+        >
+          <Mascot pose={1} size={108} float alt="" />
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }} className="wm-hero-mascot-mobile">
+          <Mascot pose={5} size={78} float />
+        </div>
+
         <h1>
           Build a store for
           <br />
@@ -73,7 +97,7 @@ export function HeroGenerator() {
         </h1>
 
         <p className="wm-hero-sub">
-          Describe what you want to sell. Get a complete brand, catalog, and ready-to-edit online store in minutes.
+          Research real opportunities, shape a distinct brand, and edit every section of your online store in minutes.
         </p>
 
         <form
@@ -102,7 +126,7 @@ export function HeroGenerator() {
           >
             {GLOBAL_MARKETS.map((m) => (
               <option key={m.code} value={m.code}>
-                {m.flag} {m.country}
+                {m.country}
               </option>
             ))}
           </select>
@@ -116,7 +140,7 @@ export function HeroGenerator() {
               <>
                 <span>{mode === 'discover' && !prompt.trim() ? 'Explore' : 'Create store'}</span>
                 <span className="wm-btn-arrow">
-                  <ArrowIcon />
+                  <ArrowRight size={13} strokeWidth={2} />
                 </span>
               </>
             }

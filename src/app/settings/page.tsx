@@ -39,7 +39,7 @@ export default async function SettingsPage({
       </div>
 
       {welcome && (
-        <div style={{ background: 'var(--wm-soft)', border: '1px solid #bfdbfe', color: 'var(--wm-obsidian)', borderRadius: 10, padding: '10px 14px', fontSize: '0.84rem', marginBottom: 18 }}>
+        <div style={{ background: 'var(--wm-soft)', border: '1px solid #bbf7d0', color: 'var(--wm-obsidian)', borderRadius: 10, padding: '10px 14px', fontSize: '0.84rem', marginBottom: 18 }}>
           Welcome to Whoismoth.
         </div>
       )}

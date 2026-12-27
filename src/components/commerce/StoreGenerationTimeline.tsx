@@ -80,7 +80,7 @@ export function StoreGenerationTimeline({
                 : s.status === 'review'
                   ? '#d97706'
                   : s.status === 'done'
-                    ? '#2563eb'
+                    ? '#16a34a'
                     : '#cbd5e1';
             return (
               <button
