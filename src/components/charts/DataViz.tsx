@@ -1084,3 +1084,362 @@ export function GeographicDemandMap({
     </div>
   );
 }
+
+/* ---------------------------------------------------------------------------
+   10. GlowingMetricCard — luminous bottom-aura signal curve card (image_e89db17a.png in Whoismoth green)
+--------------------------------------------------------------------------- */
+export function GlowingMetricCard({
+  label,
+  value,
+  subtitle,
+  updatedLabel = 'Model snapshot',
+  series,
+  showArrow = true,
+  defaultRange = 'Monthly',
+  compact = false,
+}: {
+  label: string;
+  value: string;
+  subtitle: string;
+  updatedLabel?: string;
+  series?: Record<'Weekly' | 'Monthly' | 'Yearly', { points: number[]; peakIndex: number; value?: string; subtitle?: string }>;
+  showArrow?: boolean;
+  defaultRange?: 'Weekly' | 'Monthly' | 'Yearly';
+  compact?: boolean;
+}) {
+  const ranges: ('Weekly' | 'Monthly' | 'Yearly')[] = ['Weekly', 'Monthly', 'Yearly'];
+  const [range, setRange] = useState<'Weekly' | 'Monthly' | 'Yearly'>(defaultRange);
+
+  const fallback: Record<'Weekly' | 'Monthly' | 'Yearly', { points: number[]; peakIndex: number; value?: string; subtitle?: string }> = {
+    Weekly: { points: [24, 30, 26, 48, 86, 52, 34, 28, 32], peakIndex: 4 },
+    Monthly: { points: [18, 26, 20, 32, 92, 44, 26, 22, 28], peakIndex: 4 },
+    Yearly: { points: [28, 36, 46, 58, 76, 90, 68, 52, 60], peakIndex: 5 },
+  };
+
+  const active = series ? series[range] : fallback[range];
+  const pts = active.points;
+  const W = 320;
+  const H = compact ? 104 : 132;
+  const padX = 12;
+  const padTop = 18;
+  const padBot = 16;
+
+  const coords = pts.map((v, i) => ({
+    x: padX + (i / Math.max(1, pts.length - 1)) * (W - padX * 2),
+    y: H - padBot - (Math.max(4, Math.min(100, v)) / 100) * (H - padTop - padBot),
+  }));
+
+  // Smooth Catmull-Rom-style cubic path for an organic luminous bell curve
+  let d = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
+  for (let i = 0; i < coords.length - 1; i++) {
+    const p0 = coords[Math.max(0, i - 1)];
+    const p1 = coords[i];
+    const p2 = coords[i + 1];
+    const p3 = coords[Math.min(coords.length - 1, i + 2)];
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+
+  const peak = coords[Math.min(coords.length - 1, Math.max(0, active.peakIndex))];
+  const gradId = `wm-glow-line-${label.replace(/[^a-z0-9]/gi, '').toLowerCase()}-${compact ? 's' : 'l'}`;
+  const filterId = `wm-glow-blur-${label.replace(/[^a-z0-9]/gi, '').toLowerCase()}-${compact ? 's' : 'l'}`;
+
+  const cycleRange = () => {
+    const idx = ranges.indexOf(range);
+    setRange(ranges[(idx + 1) % ranges.length]);
+  };
+
+  const displayValue = active.value ?? value;
+  const displaySubtitle = active.subtitle ?? subtitle;
+
+  return (
+    <div
+      className="wm-glow-curve-card"
+      style={{
+        minHeight: compact ? 228 : 308,
+        padding: compact ? '14px 16px 18px' : '18px 20px 24px',
+      }}
+    >
+      {/* Subtle architectural square grid behind curve */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 320 320"
+        preserveAspectRatio="none"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          pointerEvents: 'none',
+          opacity: 0.24,
+          zIndex: 0,
+        }}
+      >
+        {Array.from({ length: 10 }).map((_, i) => (
+          <line
+            key={`v-${i}`}
+            x1={(i + 1) * 29}
+            y1="0"
+            x2={(i + 1) * 29}
+            y2="320"
+            stroke="rgba(184, 255, 0, 0.22)"
+            strokeWidth="0.6"
+          />
+        ))}
+        {Array.from({ length: 10 }).map((_, i) => (
+          <line
+            key={`h-${i}`}
+            x1="0"
+            y1={(i + 1) * 29}
+            x2="320"
+            y2={(i + 1) * 29}
+            stroke="rgba(184, 255, 0, 0.18)"
+            strokeWidth="0.6"
+          />
+        ))}
+      </svg>
+
+      {/* Top row: freshness left + range pill right */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <span style={{ fontSize: '0.72rem', fontWeight: 300, color: 'rgba(255,255,255,0.6)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {updatedLabel}
+        </span>
+        <button
+          type="button"
+          onClick={cycleRange}
+          aria-label={`Switch timeframe from ${range}`}
+          style={{
+            border: '1px solid rgba(255,255,255,0.16)',
+            background: 'rgba(255,255,255,0.08)',
+            color: 'rgba(255,255,255,0.88)',
+            borderRadius: 999,
+            padding: '4px 10px',
+            fontSize: '0.7rem',
+            fontWeight: 400,
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            flexShrink: 0,
+          }}
+        >
+          <span>{range}</span>
+          <span style={{ opacity: 0.7, fontSize: '0.62rem' }}>⌄</span>
+        </button>
+      </div>
+
+      {/* Smooth glowing signal curve with halo peak dot */}
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        style={{ width: '100%', height: compact ? 104 : 132, display: 'block', margin: compact ? '4px 0 2px' : '10px 0 6px', overflow: 'visible' }}
+        role="img"
+        aria-label={`${label} signal curve`}
+      >
+        <defs>
+          <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="rgba(34, 197, 94, 0.08)" />
+            <stop offset="28%" stopColor="rgba(74, 222, 128, 0.68)" />
+            <stop offset="50%" stopColor="#d9ff66" />
+            <stop offset="72%" stopColor="rgba(74, 222, 128, 0.68)" />
+            <stop offset="100%" stopColor="rgba(34, 197, 94, 0.08)" />
+          </linearGradient>
+          <filter id={filterId} x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        <path
+          d={d}
+          fill="none"
+          stroke={`url(#${gradId})`}
+          strokeWidth="4"
+          strokeLinecap="round"
+          opacity="0.34"
+          filter={`url(#${filterId})`}
+        />
+        <path
+          d={d}
+          fill="none"
+          stroke={`url(#${gradId})`}
+          strokeWidth="2.6"
+          strokeLinecap="round"
+        />
+        {/* Peak halo beacon */}
+        <circle cx={peak.x} cy={peak.y} r="13" fill="rgba(184, 255, 0, 0.2)" />
+        <circle cx={peak.x} cy={peak.y} r="7.5" fill="rgba(184, 255, 0, 0.45)" />
+        <circle cx={peak.x} cy={peak.y} r="4.8" fill="#f7ffe0" />
+      </svg>
+
+      {/* Bottom focal numeral */}
+      <div style={{ textAlign: 'center', marginTop: 2 }}>
+        <div style={{ fontSize: compact ? '0.74rem' : '0.8rem', fontWeight: 300, color: 'rgba(255,255,255,0.68)', marginBottom: 2 }}>
+          {label}
+        </div>
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'flex-start',
+            justifyContent: 'center',
+            gap: 2,
+            fontSize: compact ? '2.2rem' : '3rem',
+            fontWeight: 300,
+            letterSpacing: '-0.04em',
+            lineHeight: 1.02,
+            color: '#ffffff',
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          <span>{displayValue}</span>
+          {showArrow && (
+            <span style={{ fontSize: compact ? '0.82rem' : '0.96rem', color: '#b8ff00', lineHeight: 1.1, marginTop: 4 }} aria-hidden="true">
+              ↗
+            </span>
+          )}
+        </div>
+        <div style={{ fontSize: '0.7rem', fontWeight: 300, color: 'rgba(255,255,255,0.52)', marginTop: 4 }}>
+          {displaySubtitle}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+   11. ScoreBreakdownPanel — transparent normalized 0–100 model dimensions
+--------------------------------------------------------------------------- */
+export interface ScoreDimension {
+  label: string;
+  value: number;
+  note: string;
+  basis: 'Verified' | 'Estimated' | 'AI hypothesis' | 'Insufficient data';
+  inverted?: boolean;
+}
+
+export function ScoreBreakdownPanel({
+  dimensions,
+  confidence,
+  overallScore,
+}: {
+  dimensions: ScoreDimension[];
+  confidence: string;
+  overallScore: number;
+}) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', borderRadius: 10, background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
+        <div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--wm-green)', fontWeight: 500 }}>Opportunity score (0–100)</div>
+          <div className="wm-meta" style={{ fontSize: '0.68rem' }}>
+            Confidence shown separately: <strong>{confidence}</strong>
+          </div>
+        </div>
+        <div className="wm-mono" style={{ fontSize: '1.35rem', color: 'var(--wm-green)', fontWeight: 500 }}>
+          {overallScore}
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {dimensions.map((d) => {
+          const barColor =
+            d.value >= 75 ? '#15803d' : d.value >= 55 ? '#22c55e' : d.value >= 38 ? '#eab308' : '#94a3b8';
+          return (
+            <div key={d.label} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: '0.76rem' }}>
+                <span style={{ color: 'var(--wm-ink)', fontWeight: 500 }}>
+                  {d.label}
+                  {d.inverted ? <span className="wm-meta" style={{ fontSize: '0.66rem', marginLeft: 5 }}>(lower saturation = higher score)</span> : null}
+                </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <span className="wm-meta" style={{ fontSize: '0.64rem' }}>{d.basis}</span>
+                  <span className="wm-mono" style={{ fontWeight: 500, color: 'var(--wm-obsidian)', minWidth: 24, textAlign: 'right' }}>{d.value}</span>
+                </span>
+              </div>
+              <div style={{ height: 5, borderRadius: 99, background: '#edf1ed', overflow: 'hidden' }}>
+                <div style={{ height: '100%', width: `${Math.max(4, Math.min(100, d.value))}%`, background: barColor, borderRadius: 99 }} />
+              </div>
+              <div className="wm-meta" style={{ fontSize: '0.66rem' }}>{d.note}</div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="wm-meta" style={{ fontSize: '0.66rem', borderTop: '1px solid #eef2ee', paddingTop: 8 }}>
+        Note: Search interest is modeled separately from commercial purchase demand. Verify live listings and supplier quotes before committing inventory.
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+   12. CityComparisonMatrix — side-by-side niche comparison across markets
+--------------------------------------------------------------------------- */
+export function CityComparisonMatrix({
+  activeCity,
+  category,
+  baseScore,
+  baseMargin,
+}: {
+  activeCity: string;
+  category: string;
+  baseScore: number;
+  baseMargin: number;
+}) {
+  const cities = [
+    { city: 'Munich', country: 'DE', currency: 'EUR', scoreDelta: 0, demand: 'Est. high', comp: 'Moderate', marginAdj: 0, status: 'Estimated' },
+    { city: 'Berlin', country: 'DE', currency: 'EUR', scoreDelta: -2, demand: 'Est. high', comp: 'High', marginAdj: -1, status: 'Estimated' },
+    { city: 'London', country: 'GB', currency: 'GBP', scoreDelta: 2, demand: 'Est. strong', comp: 'High', marginAdj: 2, status: 'Estimated' },
+    { city: 'Paris', country: 'FR', currency: 'EUR', scoreDelta: -1, demand: 'Est. medium', comp: 'Moderate', marginAdj: 1, status: 'Estimated' },
+    { city: 'Dubai', country: 'AE', currency: 'AED', scoreDelta: 3, demand: 'Insufficient data', comp: 'Low–mod', marginAdj: 4, status: 'Insufficient data' },
+    { city: 'New York', country: 'US', currency: 'USD', scoreDelta: 1, demand: 'Est. high', comp: 'Very high', marginAdj: -2, status: 'Estimated' },
+  ];
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div className="wm-meta" style={{ fontSize: '0.7rem' }}>
+        Comparing <strong>{category}</strong> readiness across hub cities (model indicators — not verified sales rankings).
+      </div>
+      <div className="wm-table-wrap">
+        <table className="wm-table" style={{ fontSize: '0.74rem' }}>
+          <thead>
+            <tr>
+              <th>City</th>
+              <th>Score</th>
+              <th>Demand</th>
+              <th>Margin</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {cities.map((c) => {
+              const isCurrent = activeCity.toLowerCase() === c.city.toLowerCase();
+              const sc = Math.max(40, Math.min(96, baseScore + c.scoreDelta));
+              const mg = Math.max(18, Math.min(72, baseMargin + c.marginAdj));
+              return (
+                <tr key={c.city} style={{ background: isCurrent ? '#f0fdf4' : undefined }}>
+                  <td style={{ fontWeight: isCurrent ? 600 : 500, color: 'var(--wm-obsidian)', whiteSpace: 'nowrap' }}>
+                    {c.city} <span className="wm-meta" style={{ fontSize: '0.66rem' }}>{c.country}</span>
+                  </td>
+                  <td className="wm-mono" style={{ color: 'var(--wm-green)', fontWeight: 500 }}>{sc}</td>
+                  <td>{c.demand}</td>
+                  <td className="wm-mono">~{mg}%</td>
+                  <td>
+                    <span className={c.status === 'Insufficient data' ? 'wm-tag' : 'wm-tag wm-tag-blue'} style={{ fontSize: '0.62rem' }}>
+                      {c.status}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+

@@ -1,0 +1,1061 @@
+# WHOISMOTH MASTER PROMPT 04
+# VISUAL MARKET INTELLIGENCE, GLOBAL PRODUCT DATABASE, DEMAND TRACKING AND AUTOMATED PRODUCT IMAGE DISCOVERY
+
+You are a principal UX designer, data visualization specialist, ecommerce intelligence researcher, product architect, AI engineer and senior frontend developer.
+
+You are working on the existing Whoismoth platform.
+
+Website: https://whoismoth.com
+
+Your task is to improve the entire Discover experience and its underlying market intelligence system.
+
+Study both attached screenshots carefully.
+
+The current interface has useful functionality, but it suffers from several problems:
+
+1. Too much text inside cards.
+2. Too many boxes with similar visual importance.
+3. Insufficient use of icons and visual indicators.
+4. Market opportunities are not immediately distinguishable.
+5. The industry catalogue feels like a simple list rather than a large discovery engine.
+6. The visual presentation does not communicate the amount of intelligence the platform should contain.
+7. The product database needs to scale substantially.
+8. Market demand needs to be monitored continuously rather than represented by static recommendations.
+9. Product images should be sourced automatically during business generation.
+
+I want a much more sophisticated, visually rich, minimal and information dense experience.
+
+**The objective: users should understand an opportunity in seconds without reading paragraphs.**
+
+Do not just redesign the cards. Improve the data architecture, research engine, product catalogue, market monitoring and image sourcing system.
+
+Preserve existing working functionality, authentication, Supabase, Vercel, Whop and existing integrations.
+
+---
+
+# PART 1. REDESIGN THE OPPORTUNITY CARDS
+
+The current opportunity cards contain too much text and do not establish a strong visual hierarchy.
+
+Completely rethink their structure.
+
+I want compact, premium opportunity cards with small graphical elements, subtle gradients, icons, scores and trend indicators.
+
+## New opportunity card structure
+
+Every opportunity should display:
+
+**Top row**
+
+* Product thumbnail.
+* Product name.
+* Location icon and city.
+* Category icon.
+* Save icon.
+
+**Middle section**
+
+Three or four compact metrics:
+
+* Opportunity score.
+* Demand.
+* Competition.
+* Margin potential.
+
+**Bottom section**
+
+* Estimated retail price.
+* Supplier cost when available.
+* Trend direction.
+* Data confidence.
+* Create store action.
+
+Avoid long descriptions.
+
+### Example visual structure
+
+<escape>┌──────────────────────────────────────┐
+│ [PRODUCT IMAGE]  Product name      ♡ │
+│                  [Location icon] City│
+│                                      │
+│  SCORE       DEMAND      MARGIN      │
+│   86           92         38%        │
+│  ↑ 12%       ↑ 18%       Stable      │
+│                                      │
+│  €29 to €65    [Verified data]       │
+│                         [Create →]   │
+└──────────────────────────────────────┘</escape>
+
+This is a structural reference, not a requirement to use identical boxes.
+
+## Visual treatments
+
+Use:
+
+* Small gradient surfaces.
+* Slight transparency.
+* Subtle background glow.
+* Refined borders.
+* Small graphical progress indicators.
+* Consistent iconography.
+* Compact typography.
+* Soft shadows.
+* Clear selected states.
+* Subtle hover transitions.
+
+Use gradients selectively.
+
+Do not give every card a bright gradient.
+
+Use restrained blue, green, neutral and warning colours.
+
+### Trend indicators
+
+Show:
+
+* Green upward arrow for positive movement.
+* Red downward arrow for negative movement.
+* Neutral horizontal indicator for stable movement.
+* Grey indicator when data is unavailable.
+
+Always distinguish between a rising search interest trend and verified commercial demand.
+
+An increase in searches does not automatically mean an increase in sales.
+
+Show the period used for comparisons.
+
+For example:
+
+* Demand ↑ 18% over 90 days.
+* Competition ↓ 6% over 30 days.
+* Supplier cost ↓ 4% over 60 days.
+
+Only show these percentages when supported by actual observations.
+
+Do not invent trend changes.
+
+## Icon system
+
+Replace emojis throughout the platform with a consistent professional line icon system.
+
+Use Lucide or another consistent SVG icon library.
+
+Examples:
+
+* Map pin for location.
+* Globe for worldwide.
+* Package for products.
+* Chart line for trends.
+* Search for search interest.
+* Users for audience.
+* Factory for suppliers.
+* Truck for shipping.
+* Coins or wallet for pricing.
+* Shield for compliance.
+* Heart for saved opportunities.
+* Arrow up and arrow down for trends.
+* Calendar for seasonality.
+* Clock for data freshness.
+* Target for opportunity scores.
+
+Maintain consistent size, stroke weight and alignment.
+
+Do not mix emoji, random illustrations and different icon libraries.
+
+---
+
+# PART 2. MAKE LOCATION INFORMATION MORE VISUAL
+
+Location should be immediately recognizable.
+
+Every opportunity should show its target market.
+
+Examples:
+
+* Location icon + Munich, Germany.
+* Location icon + Berlin, Germany.
+* Location icon + London, United Kingdom.
+* Location icon + Dubai, UAE.
+* Globe icon + Worldwide.
+
+Use small location labels.
+
+When appropriate, display a miniature regional map or location thumbnail.
+
+Clicking a location should open a market detail panel.
+
+Show:
+
+* Country.
+* City.
+* Region.
+* Currency.
+* Language.
+* Relevant customer segment.
+* Demand indicators.
+* Local competition.
+* Shipping suitability.
+
+Allow users to compare the same product across several cities.
+
+Example:
+
+Compression packing cubes:
+
+* Munich.
+* Berlin.
+* London.
+* Paris.
+* Dubai.
+
+Show where the opportunity appears strongest based on available evidence.
+
+Do not rank cities using unsupported assumptions.
+
+---
+
+# PART 3. CREATE A MUCH MORE SOPHISTICATED OPPORTUNITY SCORE SYSTEM
+
+Every opportunity should have a transparent scoring model.
+
+Create a score between 0 and 100.
+
+Potential dimensions:
+
+1. Search interest.
+2. Demand trend.
+3. Competition.
+4. Price positioning.
+5. Gross margin potential.
+6. Supplier accessibility.
+7. Shipping suitability.
+8. Repeat purchase potential.
+9. Seasonality.
+10. Regulatory complexity.
+
+Explain how the score is calculated.
+
+Allow users to open a detailed score breakdown.
+
+Do not combine unrelated measurements without normalization.
+
+For example, competition should be interpreted differently from demand.
+
+A high competition score should not accidentally appear positive if the metric actually means market saturation.
+
+Use clear labels.
+
+### Data confidence
+
+Every recommendation must have a separate confidence indicator.
+
+Possible states:
+
+* Verified.
+* Estimated.
+* AI hypothesis.
+* Insufficient data.
+
+The opportunity score and data confidence must never be confused.
+
+A recommendation can have a high estimated opportunity score but low confidence.
+
+Make that distinction visually obvious.
+
+---
+
+# PART 4. BUILD A MASSIVE GLOBAL INDUSTRY AND PRODUCT DATABASE
+
+This is a fundamental product requirement.
+
+I want Whoismoth to support hundreds of thousands of industries, subcategories, product types and niche opportunities over time.
+
+Do not manually hardcode hundreds of thousands of entries.
+
+Build a scalable, continuously expandable taxonomy and product intelligence database.
+
+## Separate the database into different levels
+
+### Level 1: Industry
+
+Examples:
+
+* Home and living.
+* Travel.
+* Technology.
+* Pet supplies.
+* Food.
+* Fashion.
+* Beauty.
+* Automotive.
+* Agriculture.
+* Hospitality.
+* Fitness.
+* Education.
+* Industrial supplies.
+
+### Level 2: Industry subcategory
+
+Examples:
+
+Home and living:
+
+* Kitchen.
+* Bathroom.
+* Storage.
+* Cleaning.
+* Furniture accessories.
+* Gardening.
+* Lighting.
+
+### Level 3: Product category
+
+Examples:
+
+Kitchen:
+
+* Food storage.
+* Cooking accessories.
+* Coffee equipment.
+* Baking equipment.
+* Spice organization.
+* Food preparation.
+* Reusable kitchen products.
+
+### Level 4: Specific product types
+
+Examples:
+
+Food storage:
+
+* Vacuum storage bags.
+* Airtight containers.
+* Glass storage jars.
+* Modular pantry containers.
+* Travel food containers.
+* Freezer organization systems.
+
+### Level 5: Extremely niche product opportunities
+
+Examples:
+
+* Modular spice containers for narrow apartment kitchens.
+* Magnetic cable storage for standing desks.
+* Waterproof travel document organizers for boat owners.
+* Compact pet water dispensers for train journeys.
+* Adjustable indoor plant support clips.
+* Compression storage systems for frequent rail commuters.
+
+### Level 6: Actual product listings
+
+Each product listing should contain:
+
+* Product name.
+* Brand when known.
+* Manufacturer.
+* Supplier.
+* Supplier country.
+* Product identifier.
+* Product specifications.
+* Product images.
+* Variations.
+* Supplier price.
+* MOQ.
+* Shipping options.
+* Available markets.
+* Source URL.
+* Image rights and usage status.
+* Last updated date.
+
+Do not confuse an industry, a niche opportunity, a generic product concept and an actual purchasable supplier listing.
+
+They are different entities.
+
+## Database requirements
+
+Design a hierarchical taxonomy with:
+
+* Parent and child relationships.
+* Multiple category memberships.
+* Product synonyms.
+* Alternative product names.
+* Translations.
+* Geographic relevance.
+* Related industries.
+* Related products.
+* Customer problem associations.
+* Search keywords.
+* Supplier relationships.
+* Market demand relationships.
+
+Use unique identifiers.
+
+Prevent duplicate records.
+
+Support multilingual search.
+
+Use semantic search and product classification.
+
+Support millions of product records eventually without loading the entire catalogue into the frontend.
+
+Use pagination, indexed queries, caching and background ingestion.
+
+---
+
+# PART 5. AUTOMATED MARKET DEMAND MONITORING SYSTEM
+
+Do not make Whoismoth a static database of product ideas.
+
+Build an ongoing market intelligence system that tracks changes in demand, competition, pricing and product availability.
+
+I want Whoismoth to continuously discover new opportunities and update existing recommendations.
+
+## Potential research sources
+
+Investigate and integrate suitable sources such as:
+
+### Search and keyword trends
+
+* Google Trends.
+* Google Ads Keyword Planning where access is available.
+* Search Console data from connected stores.
+* Approved keyword research APIs.
+* Other licensed search intelligence providers.
+
+### Ecommerce marketplaces
+
+* Amazon Product Advertising API.
+* AliExpress approved affiliate or product data integrations.
+* eBay APIs.
+* Etsy APIs where appropriate.
+* Other marketplaces with authorized product feeds.
+
+### Social and emerging trends
+
+* Pinterest Trends and available business integrations.
+* TikTok commercial trend resources and authorized APIs.
+* YouTube trends and available APIs.
+* Reddit public discussions where permitted.
+* Other licensed social listening providers.
+
+### Supplier intelligence
+
+* Alibaba.
+* AliExpress.
+* Global Sources.
+* Made in China.
+* IndiaMART.
+* Turkish manufacturers.
+* European wholesale distributors.
+* Regional manufacturer directories.
+* Other authorized supplier databases.
+
+### Internal Whoismoth intelligence
+
+As Whoismoth grows, use aggregated and anonymized platform data where users have appropriate notice and consent.
+
+Potential signals:
+
+* Which opportunities users explore.
+* Which products users save.
+* Which products users turn into stores.
+* Which products receive actual store visits.
+* Which products generate orders.
+* Which product categories have strong conversion.
+* Which supplier listings are repeatedly selected.
+
+Never expose individual users' private store data to other users.
+
+## Monitoring system
+
+Create recurring research jobs.
+
+Possible frequencies:
+
+* Search trends: daily or weekly depending on source.
+* Product availability: daily where supported.
+* Supplier pricing: periodic refresh.
+* Competitor pricing: periodic refresh.
+* Seasonal trends: monthly.
+* Category discovery: continuous background processing.
+* Market opportunity scores: recalculate when meaningful new data arrives.
+
+Avoid unnecessary API calls and excessive costs.
+
+Use caching, incremental updates, rate limits and source specific refresh schedules.
+
+### Trend detection
+
+Identify:
+
+* Emerging demand.
+* Declining demand.
+* Seasonal peaks.
+* New product launches.
+* New niche categories.
+* Increasing competition.
+* Falling supplier costs.
+* Product shortages.
+* New regional opportunities.
+
+Create notifications when meaningful changes occur.
+
+Examples:
+
+"Demand interest increased in Munich."
+
+"Three new suppliers found for this product."
+
+"Supplier prices changed."
+
+"Competition increased in this category."
+
+Only create alerts from actual measured changes.
+
+---
+
+# PART 6. MARKET TRENDS DASHBOARD
+
+Create a dedicated Market Trends page.
+
+It should look like a premium business intelligence dashboard.
+
+Use graphical visualizations rather than lengthy text.
+
+Include:
+
+* Fastest rising categories.
+* Emerging niche products.
+* Regional demand changes.
+* Search trend changes.
+* Seasonal opportunities.
+* New supplier discoveries.
+* Competitive pricing changes.
+* Declining categories.
+* Newly identified product gaps.
+
+Provide filters:
+
+* Worldwide.
+* Country.
+* City.
+* Industry.
+* Product category.
+* Time period.
+
+## Visualizations
+
+Use:
+
+* Multi line demand charts.
+* Regional heatmaps.
+* Growth comparison charts.
+* Category ranking bars.
+* Seasonal calendars.
+* Product price distribution.
+* Competition comparison charts.
+* Opportunity radar charts.
+* Trend bubble charts.
+
+Each chart must communicate a real insight.
+
+Avoid decorative charts.
+
+Show source and freshness information.
+
+Clearly label estimated and verified information.
+
+---
+
+# PART 7. AUTOMATIC PRODUCT IMAGE DISCOVERY
+
+This is a major feature.
+
+When a user creates a business idea, Whoismoth should automatically search for real product references and available product images.
+
+For example:
+
+User enters:
+
+"Create a travel accessories store for Germany."
+
+Whoismoth should:
+
+1. Identify relevant products.
+2. Search suitable supplier and marketplace sources.
+3. Find actual product listings.
+4. Retrieve available product images.
+5. Associate images with the correct product.
+6. Extract available product specifications.
+7. Compare product prices.
+8. Identify supplier details.
+9. Generate a product catalogue.
+10. Display the results in the business creation studio.
+
+The user should not need to manually search for every product image.
+
+## Sources to investigate
+
+Research current access methods and official documentation for:
+
+### AliExpress
+
+Investigate:
+
+* Official affiliate integrations.
+* Available product data APIs.
+* Authorized product feeds.
+* Product image access.
+* Affiliate tracking requirements.
+* Product linking.
+* Usage and attribution restrictions.
+
+### Amazon
+
+Investigate:
+
+* Amazon Product Advertising API.
+* Available product image URLs.
+* Product details.
+* Pricing data.
+* Availability.
+* Associate requirements.
+* Regional marketplace support.
+* Image display restrictions.
+* Required attribution.
+
+### Other sources
+
+Investigate:
+
+* eBay APIs.
+* Alibaba supplier listings.
+* Global Sources.
+* Manufacturer websites.
+* Authorized wholesale catalogues.
+* Supplier provided product feeds.
+* European distributors.
+* Turkish wholesalers.
+* Indian manufacturers.
+* Regional supplier directories.
+
+Do not assume every website provides an unrestricted public API.
+
+Check current access requirements, commercial permissions, API costs, geographical limitations and image usage terms.
+
+Do not bypass CAPTCHA, anti bot protections, authentication or access restrictions.
+
+Do not scrape websites in violation of their terms.
+
+Do not hotlink or permanently store copyrighted images without the appropriate rights.
+
+Prefer official APIs, licensed feeds, affiliate integrations or direct supplier permission.
+
+## Product image processing
+
+For each image, record:
+
+* Original image URL.
+* Source website.
+* Product identifier.
+* Supplier identifier.
+* Image usage rights.
+* Attribution requirements.
+* Date retrieved.
+* Image dimensions.
+* Product association.
+
+Allow multiple images per product.
+
+Use image deduplication.
+
+Check image quality.
+
+Detect incorrect product associations.
+
+Prioritize:
+
+* High resolution product photography.
+* Transparent background images where available.
+* Product detail images.
+* Lifestyle photography.
+* Packaging images.
+* Product variations.
+
+Do not generate a fake product image and present it as an actual supplier product.
+
+If an image is AI generated, label it as a conceptual visual.
+
+If no authorized image is available, use a neutral placeholder until the seller uploads or obtains an approved image.
+
+## Image selection interface
+
+During generation, show product images appearing one by one.
+
+Allow the seller to:
+
+* Select an image.
+* Replace an image.
+* View its original source.
+* Open the supplier listing.
+* Compare alternative images.
+* Upload their own image.
+* Generate a conceptual marketing image.
+
+Keep source and image permissions visible in the administration panel.
+
+---
+
+# PART 8. PRODUCT SOURCE COMPARISON
+
+Create a supplier discovery panel for every product.
+
+Show multiple supplier options where available.
+
+Each supplier card should show:
+
+* Supplier name.
+* Country.
+* Product cost.
+* MOQ.
+* Shipping destinations.
+* Shipping price.
+* Estimated delivery.
+* Dropshipping availability.
+* Private label availability.
+* Supplier verification status.
+* Source link.
+* Last updated date.
+
+Allow side by side comparisons.
+
+Highlight:
+
+* Lowest verified total landed cost.
+* Best shipping availability.
+* Lowest MOQ.
+* Best private label option.
+
+Do not recommend the cheapest supplier automatically if reliability, shipping, compliance or product quality is poor.
+
+Calculate estimated landed cost:
+
+Product cost + shipping + duties + taxes + applicable fees.
+
+Make clear which values are verified and which are estimates.
+
+---
+
+# PART 9. VISUAL DESIGN SYSTEM FOR THE NEW DISCOVER EXPERIENCE
+
+I want the platform to look more like a sophisticated international market intelligence tool.
+
+Not a traditional ecommerce admin dashboard.
+
+## Overall visual direction
+
+* Minimal.
+* Professional.
+* Data rich.
+* Modern.
+* Elegant.
+* Compact.
+* Highly scannable.
+* Visually distinctive.
+
+Use the existing Whoismoth brand identity and blue accent colour.
+
+Use restrained gradients and subtle transparency.
+
+Avoid excessive card borders.
+
+Use different surface levels to create visual hierarchy.
+
+## Opportunity cards
+
+Use small icons, scores, trend arrows, miniature charts and compact metadata.
+
+## Industry cards
+
+Use simple category icons, small descriptive labels, opportunity counts and trend indicators.
+
+## Dropdowns
+
+Improve dropdowns with:
+
+* Search.
+* Grouped results.
+* Selected state.
+* Refined surfaces.
+* Keyboard support.
+* Smooth transitions.
+* Scroll handling.
+* Clear category hierarchy.
+
+Avoid enormous native looking dropdown menus for complex selectors.
+
+Use searchable popovers or command menus where appropriate.
+
+## Location selectors
+
+Use location icons and clear text.
+
+Avoid using emoji as the primary location indicator.
+
+## Data visualizations
+
+Use subtle gradients, translucent chart areas and sophisticated tooltips.
+
+Maintain readable axes and legends.
+
+Do not sacrifice data clarity for decoration.
+
+## Responsive behaviour
+
+All components must work on desktop, tablet and mobile.
+
+Avoid horizontal overflow.
+
+---
+
+# PART 10. AUTOMATED BUSINESS GENERATION INTEGRATION
+
+Connect the research engine directly to the existing business generation workflow.
+
+When a user enters an idea, the system should:
+
+1. Understand the idea.
+2. Identify the industry.
+3. Classify the niche.
+4. Identify the target market.
+5. Search relevant product opportunities.
+6. Find actual product listings.
+7. Retrieve permitted images.
+8. Find suppliers.
+9. Compare costs.
+10. Estimate pricing.
+11. Create the product catalogue.
+12. Generate the brand.
+13. Generate the storefront.
+14. Configure SEO.
+15. Prepare the marketing assets.
+16. Display missing requirements.
+
+All product and market information should be associated with the generated business.
+
+The user should be able to replace products and suppliers without rebuilding the entire website.
+
+If an external source fails, continue with the remaining sources and clearly report what could not be retrieved.
+
+Do not block the entire generation process because one marketplace API is unavailable.
+
+---
+
+# PART 11. DATA ARCHITECTURE AND SCALABILITY
+
+Inspect the existing Supabase schema and application architecture.
+
+Design a scalable data model for:
+
+* Industries.
+* Categories.
+* Niches.
+* Product concepts.
+* Actual products.
+* Suppliers.
+* Supplier listings.
+* Product images.
+* Image permissions.
+* Market locations.
+* Market observations.
+* Search trends.
+* Competition observations.
+* Price observations.
+* Demand history.
+* Opportunity scores.
+* Data sources.
+* Research jobs.
+* Research history.
+* User saved opportunities.
+* Generated businesses.
+
+Use relational identifiers and appropriate indexes.
+
+Avoid storing duplicated product information across every market.
+
+A single product can have different market observations for multiple locations.
+
+Separate the global product catalogue from regional market intelligence.
+
+Use background workers and scheduled jobs.
+
+Support:
+
+* Retry handling.
+* Deduplication.
+* Source specific rate limits.
+* Data freshness.
+* Incremental ingestion.
+* Job monitoring.
+* Error reporting.
+* Caching.
+* Pagination.
+
+Create an architecture that can scale to hundreds of thousands of categories and millions of product listings without degrading performance.
+
+Do not attempt to load the full catalogue into the browser.
+
+---
+
+# PART 12. DATA HONESTY AND TRUST
+
+This is mandatory.
+
+Never fabricate:
+
+* Demand.
+* Search volume.
+* Sales.
+* Market growth.
+* Supplier prices.
+* Product availability.
+* Competitor counts.
+* Product ratings.
+* Shipping estimates.
+
+Every metric must have a source or an explicit estimation label.
+
+Distinguish:
+
+* Verified data.
+* Observed data.
+* Historical data.
+* Estimated data.
+* AI hypotheses.
+* Missing data.
+
+Show the observation date.
+
+Show the source.
+
+Show confidence.
+
+Show the relevant time period.
+
+If data is missing, show "Insufficient data".
+
+Never present an AI generated recommendation as an established market fact.
+
+---
+
+# PART 13. FINAL TESTING
+
+Test the complete workflow.
+
+### Discovery
+
+* Search industries.
+* Search niche products.
+* Filter by city.
+* Filter by country.
+* Compare locations.
+* Save opportunities.
+* Sort listings.
+* Open opportunity details.
+
+### Market intelligence
+
+* Load actual data.
+* Display trends.
+* Show data freshness.
+* Change date ranges.
+* Compare regions.
+* Display missing data correctly.
+
+### Supplier discovery
+
+* Search suppliers.
+* Compare prices.
+* Display source links.
+* Check image permissions.
+* Handle unavailable integrations.
+
+### Product images
+
+* Retrieve available images.
+* Associate images with correct products.
+* Display multiple images.
+* Show image source.
+* Replace images.
+* Handle missing images.
+
+### Business generation
+
+* Create a business from an opportunity.
+* Import products.
+* Import approved images.
+* Apply pricing.
+* Generate a unique storefront.
+* Preserve supplier references.
+* Allow editing.
+
+Test performance with large catalogues.
+
+Test mobile layouts.
+
+Test error states.
+
+Test database permissions and store isolation.
+
+---
+
+# PART 14. SELF CRITIQUE AND FINAL IMPROVEMENT
+
+Treat your first implementation as a draft.
+
+Criticize it honestly.
+
+Identify:
+
+* Excessive text.
+* Weak visual hierarchy.
+* Repetitive cards.
+* Poor use of icons.
+* Unclear scores.
+* Misleading trend indicators.
+* Missing market intelligence.
+* Weak industry classification.
+* Incomplete product image sources.
+* Unnecessary API costs.
+* Scalability problems.
+* Duplicate products.
+* Inaccurate supplier information.
+
+Ask:
+
+* Can someone understand each opportunity in three seconds?
+* Can users find extremely niche products?
+* Can the database expand without manually adding every category?
+* Does the system monitor actual market signals?
+* Can it distinguish demand from search interest?
+* Are product images legally usable?
+* Are suppliers actually accessible?
+* Does every generated business inherit reliable product data?
+* Can the system handle hundreds of thousands of records?
+* Is the interface simpler despite containing more intelligence?
+
+Fix the issues before considering the task complete.
+
+## FINAL INSTRUCTION
+
+Implement these improvements directly into the existing Whoismoth project.
+
+Do not return only a design proposal.
+
+Do not create a static dashboard filled with fake numbers.
+
+Do not hardcode hundreds of thousands of fictional products.
+
+Build a genuine expandable intelligence system with structured data, authorized marketplace integrations, supplier discovery, market monitoring and a refined user interface.
+
+**Whoismoth should become a platform where someone can discover a highly specific product opportunity in almost any market, understand the opportunity through visual intelligence, find real suppliers and automatically turn the product into a complete online business.**

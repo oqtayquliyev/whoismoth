@@ -173,16 +173,11 @@ export default function HomePage() {
               <ButtonRippleMorph
                 href="/signup"
                 tone="dark"
-                className="wm-btn wm-btn-primary"
-                style={{ background: '#b8ff00', borderColor: '#b8ff00', color: '#050805' }}
+                className="wm-btn-luminous"
+                style={{ height: 42, padding: '0 22px' }}
               >
                 <span>Start 3-day trial</span>
-                <span
-                  className="wm-btn-arrow"
-                  style={{ background: 'rgba(5, 8, 5, 0.14)', color: '#050805' }}
-                >
-                  <ArrowRight size={13} strokeWidth={2} />
-                </span>
+                <ArrowRight size={14} strokeWidth={2} />
               </ButtonRippleMorph>
             </div>
           </div>

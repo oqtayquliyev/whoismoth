@@ -476,30 +476,37 @@ export function VelocityTilt({
 export function LiquidHeart({
   storageKey,
   label = 'Save idea',
+  controlledLiked,
+  onToggle,
 }: {
   storageKey: string;
   label?: string;
+  controlledLiked?: boolean;
+  onToggle?: (next: boolean) => void;
 }) {
-  const [liked, setLiked] = useState(false);
+  const [internalLiked, setInternalLiked] = useState(false);
 
   useEffect(() => {
     try {
-      setLiked(window.localStorage.getItem(`wm:like:${storageKey}`) === '1');
+      setInternalLiked(window.localStorage.getItem(`wm:like:${storageKey}`) === '1');
     } catch {
       // ignore storage errors
     }
   }, [storageKey]);
 
+  const liked = typeof controlledLiked === 'boolean' ? controlledLiked : internalLiked;
+
   function toggle(e: React.MouseEvent) {
     e.stopPropagation();
     const next = !liked;
-    setLiked(next);
+    setInternalLiked(next);
     try {
       if (next) window.localStorage.setItem(`wm:like:${storageKey}`, '1');
       else window.localStorage.removeItem(`wm:like:${storageKey}`);
     } catch {
       // ignore storage errors
     }
+    onToggle?.(next);
   }
 
   const clipId = `heart-clip-${storageKey.replace(/[^a-zA-Z0-9_-]/g, '')}`;

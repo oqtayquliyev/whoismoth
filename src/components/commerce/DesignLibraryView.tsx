@@ -147,8 +147,10 @@ export function DesignLibraryView() {
   return (
     <div className="wm-container" style={{ padding: '32px clamp(16px, 3.5vw, 32px) 84px' }}>
       <div
+        className="wm-grain-surface"
         style={{
-          background: 'radial-gradient(ellipse 68% 85% at 88% 15%, rgba(184,255,0,0.16), rgba(7,13,8,0.96) 66%)',
+          background: 'radial-gradient(ellipse 68% 85% at 88% 15%, rgba(184,255,0,0.18), rgba(7,13,8,0.96) 66%)',
+          border: '1px solid rgba(184,255,0,0.14)',
           color: '#fff',
           borderRadius: 18,
           padding: 'clamp(22px, 3vw, 32px)',
@@ -214,14 +216,12 @@ export function DesignLibraryView() {
               loading={buildingId === preset.id}
               loadingLabel="Creating…"
               onClick={() => applyStyle(preset)}
-              className="wm-btn wm-btn-primary wm-btn-sm"
-              style={{ width: '100%', justifyContent: 'space-between' }}
+              className="wm-btn-luminous wm-btn-luminous-sm"
+              style={{ width: '100%', justifyContent: 'space-between', height: 34 }}
               label={
                 <>
                   <span>Start with {preset.name}</span>
-                  <span className="wm-btn-arrow">
-                    <ArrowRight size={13} />
-                  </span>
+                  <ArrowRight size={13} strokeWidth={2} />
                 </>
               }
             />

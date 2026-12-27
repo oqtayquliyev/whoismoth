@@ -13,8 +13,8 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import {
-  DotMatrixGauge,
   FanBarChart,
+  GlowingMetricCard,
   MultiLineTrendChart,
   SegmentedRingGauge,
 } from '@/components/charts/DataViz.tsx';
@@ -228,14 +228,16 @@ export function LandingDataShowcase() {
             </div>
 
             <div style={{ minWidth: 0 }}>
-              <DotMatrixGauge
-                title="Opportunity signal"
-                value={active.score}
-                delta={active.delta}
-                subtitle="Weighted index (illustrative)"
-                summaryLabel={active.summary}
-                summaryValue={active.summaryVal}
-                fillPct={active.fillPct}
+              <GlowingMetricCard
+                label="Opportunity signal"
+                value={active.score.split(' ')[0]}
+                subtitle={`${active.label} · Illustrative model`}
+                updatedLabel="Model snapshot"
+                series={{
+                  Weekly: { points: [24, 34, 30, 48, Math.min(96, active.fillPct + 12), 50, 32, 26, 34], peakIndex: 4 },
+                  Monthly: { points: [18, 28, 22, 34, Math.min(98, active.fillPct + 14), 46, 28, 22, 30], peakIndex: 4 },
+                  Yearly: { points: [28, 38, 48, 56, 70, Math.min(96, active.fillPct + 10), 66, 52, 60], peakIndex: 5 },
+                }}
               />
             </div>
           </div>

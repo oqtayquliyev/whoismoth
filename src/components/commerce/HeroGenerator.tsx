@@ -135,13 +135,12 @@ export function HeroGenerator() {
             type="submit"
             loading={loading}
             loadingLabel="Building…"
-            className="wm-btn wm-btn-primary"
+            className="wm-btn-luminous"
+            style={{ height: 42, padding: '0 22px' }}
             label={
               <>
                 <span>{mode === 'discover' && !prompt.trim() ? 'Explore' : 'Create store'}</span>
-                <span className="wm-btn-arrow">
-                  <ArrowRight size={13} strokeWidth={2} />
-                </span>
+                <ArrowRight size={14} strokeWidth={2} />
               </>
             }
           />
