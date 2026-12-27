@@ -18,8 +18,8 @@ export function Footer() {
 
           <div className="wm-footer-col">
             <h4>Product</h4>
-            <Link href="/discover">Explore markets</Link>
-            <Link href="/design-library">Design library</Link>
+            <Link href="/opportunities">Opportunities</Link>
+            <Link href="/discover">Discover markets</Link>
             <Link href="/pricing">Pricing</Link>
             <Link href="/dashboard">Dashboard</Link>
           </div>

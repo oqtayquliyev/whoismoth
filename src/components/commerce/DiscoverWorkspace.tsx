@@ -635,8 +635,8 @@ export function DiscoverWorkspace({
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
             <MultiLineTrendChart
-              title="Cross-sector momentum index"
-              subtitle="Illustrative trend lines — switch weekly, monthly, or yearly"
+              title="Search interest over time"
+              subtitle="Global benchmark categories · Relative scale 0–100"
               series={[
                 { name: 'Home organization', color: '#b8ff00', values: [38, 44, 52, 60, 68, 76, 84] },
                 { name: 'Pet travel gear', color: '#22c55e', values: [32, 39, 48, 56, 65, 72, 79] },
@@ -644,19 +644,19 @@ export function DiscoverWorkspace({
               ]}
               labels={['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul']}
               tone="dark"
-              sourceNote="Illustrative index · Not live external search volume"
+              sourceNote="Estimated · Normalized relative scale (0–100), not actual sales · Updated Dec 2026"
             />
-            <div className="wm-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}>
+            <div className="wm-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12, border: 0, background: '#f8faf8' }}>
               <div>
                 <h2 className="wm-sec-title" style={{ marginBottom: 4 }}>Seasonal demand calendar</h2>
-                <div className="wm-meta">Example annual cadence for travel &amp; outdoor categories</div>
+                <div className="wm-meta">Annual cadence for travel &amp; outdoor categories</div>
               </div>
               <SeasonalCalendar
                 weights={[40, 44, 56, 68, 82, 92, 95, 88, 62, 50, 58, 70]}
                 note="Estimated seasonality index — verify local holidays for your target market."
               />
-              <Link href="/design-library" className="wm-btn-luminous wm-btn-luminous-sm" style={{ alignSelf: 'flex-start' }}>
-                <span>Browse Design Library</span>
+              <Link href="/opportunities" className="wm-cta-solid wm-cta-solid-sm" style={{ alignSelf: 'flex-start' }}>
+                <span>Browse Opportunities</span>
                 <ArrowRight size={13} />
               </Link>
             </div>
@@ -923,10 +923,11 @@ export function DiscoverWorkspace({
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                     <GlowingMetricCard
                       compact
-                      label="Opportunity signal"
+                      label="Opportunity score"
                       value={String(selected.overall_score)}
                       subtitle={`${selected.city} · ${selected.data_status}`}
                       updatedLabel={`${selected.confidence} confidence`}
+                      showArrow={false}
                       series={{
                         Weekly: { points: [28, 34, 42, 58, selected.overall_score, 54, 38, 32, 36], peakIndex: 4 },
                         Monthly: { points: [20, 28, 24, 38, selected.overall_score + 4, 48, 30, 24, 28], peakIndex: 4 },

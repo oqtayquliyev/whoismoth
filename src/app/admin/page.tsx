@@ -2,6 +2,9 @@ import Link from 'next/link';
 import { currentUser, isAdmin } from '@/lib/session.ts';
 import { getAdminPlatformOverview } from '@/lib/commerce/store.ts';
 import { formatMoney } from '@/lib/commerce/types.ts';
+import { GLOBAL_OPPORTUNITIES } from '@/lib/commerce/opportunitiesData.ts';
+import { getExternalIntelSources } from '@/lib/commerce/intelSchema.ts';
+import { INDUSTRY_CATALOG } from '@/lib/commerce/catalog.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +28,8 @@ export default async function AdminPage() {
   }
 
   const stats = await getAdminPlatformOverview();
+  const sources = getExternalIntelSources();
+  const countByState = (state: string) => GLOBAL_OPPORTUNITIES.filter((o) => o.dataState === state).length;
 
   return (
     <div className="wm-container" style={{ padding: '44px clamp(18px, 4vw, 36px) 84px' }}>
@@ -53,6 +58,58 @@ export default async function AdminPage() {
         ))}
       </div>
 
+      {/* Opportunity Marketplace Data Health */}
+      <h2 style={{ fontSize: '1.15rem', fontWeight: 500, color: 'var(--wm-navy)', marginBottom: 12 }}>
+        Marketplace data health
+      </h2>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 22 }}>
+        {[
+          ['Industries', INDUSTRY_CATALOG.length],
+          ['Opportunities', GLOBAL_OPPORTUNITIES.length],
+          ['Verified / Observed', countByState('Verified data') + countByState('Observed data')],
+          ['Estimated', countByState('Estimated')],
+          ['AI hypothesis', countByState('AI hypothesis')],
+          ['Insufficient data', countByState('Insufficient data')],
+        ].map(([lbl, num]) => (
+          <div key={String(lbl)} className="wm-step-item" style={{ padding: '14px 16px', gap: 4 }}>
+            <div style={{ fontSize: '0.72rem', color: 'var(--wm-muted)' }}>{lbl}</div>
+            <div className="wm-mono" style={{ fontSize: '1.35rem', fontWeight: 500, color: 'var(--wm-obsidian)' }}>
+              {num}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="wm-table-wrap" style={{ marginBottom: 32 }}>
+        <table className="wm-table">
+          <thead>
+            <tr>
+              <th>Data source</th>
+              <th>Type</th>
+              <th>Status</th>
+              <th>Coverage note</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sources.map((src) => (
+              <tr key={src.id}>
+                <td style={{ fontWeight: 500 }}>{src.name}</td>
+                <td>{src.category}</td>
+                <td>
+                  <span className={`wm-tag ${src.connected ? 'wm-tag-ok' : ''}`}>
+                    {src.statusLabel}
+                  </span>
+                </td>
+                <td className="wm-meta">{src.note}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h2 style={{ fontSize: '1.15rem', fontWeight: 500, color: 'var(--wm-navy)', marginBottom: 12 }}>
+        Recent generated stores
+      </h2>
       <div className="wm-table-wrap">
         <table className="wm-table">
           <thead>

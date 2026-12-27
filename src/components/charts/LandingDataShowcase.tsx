@@ -1,445 +1,446 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
+  ArrowRight,
   ArrowUpRight,
   Compass,
   Home,
   Laptop,
   Leaf,
+  MapPin,
   PawPrint,
   Sparkles,
-  TrendingUp,
 } from 'lucide-react';
-import {
-  FanBarChart,
-  GlowingMetricCard,
-  MultiLineTrendChart,
-  SegmentedRingGauge,
-} from '@/components/charts/DataViz.tsx';
-import { Mascot } from '@/components/Mascot.tsx';
-import { CursorSpotlight } from '@/components/motion/MotionPrimitives.tsx';
+import { matchProductMedia } from '@/lib/commerce/mediaMatch.ts';
+import { GlowingMetricCard, MultiLineTrendChart } from '@/components/charts/DataViz.tsx';
+import { CounterRoll } from '@/components/motion/MotionPrimitives.tsx';
 
 type SectorKey = 'home' | 'pets' | 'desk' | 'travel' | 'garden' | 'wellness';
 
-const SECTORS: {
+interface SectorViewData {
   key: SectorKey;
   label: string;
   Icon: typeof Home;
-  score: string;
-  delta: string;
-  summary: string;
-  summaryVal: string;
-  marginPct: number;
-  fillPct: number;
-  signalLabel: string;
-  curves: { name: string; color: string; values: number[] }[];
-  niches: string[];
-}[] = [
+  opportunityScore: number;
+  demandScore: number;
+  competitionScore: number;
+  pricingScore: number;
+  confidence: 'Medium' | 'Low';
+  dataState: 'Estimated' | 'AI hypothesis';
+  scope: string;
+  period: string;
+  updatedAt: string;
+  scoreNote: string;
+  demandSeries: { name: string; color: string; values: number[] }[];
+  peakCurve: number[];
+  niches: {
+    id: string;
+    title: string;
+    location: string;
+    priceBand: string;
+    marginNote: string;
+    href: string;
+  }[];
+}
+
+const MONTHS_12 = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+
+const SECTORS: SectorViewData[] = [
   {
     key: 'home',
     label: 'Home & Kitchen',
     Icon: Home,
-    score: '84 / 100',
-    delta: '+6.2%',
-    summary: 'ACTIVE SUB-NICHES',
-    summaryVal: '312',
-    marginPct: 48,
-    fillPct: 78,
-    signalLabel: 'Steady repeat demand',
-    curves: [
-      { name: 'Storage systems', color: '#b8ff00', values: [42, 48, 54, 62, 68, 76, 84] },
-      { name: 'Coffee tools', color: '#22c55e', values: [36, 40, 46, 51, 58, 63, 71] },
-      { name: 'Small-space organizers', color: '#4ade80', values: [28, 35, 39, 48, 55, 60, 68] },
+    opportunityScore: 80,
+    demandScore: 84,
+    competitionScore: 62,
+    pricingScore: 78,
+    confidence: 'Medium',
+    dataState: 'Estimated',
+    scope: 'Europe & North America',
+    period: 'Last 12 months (relative scale 0–100)',
+    updatedAt: 'Dec 2026',
+    scoreNote: 'Combines relative search interest, estimated competition headroom, and parcel shipping fit.',
+    demandSeries: [
+      { name: 'Magnetic kitchen storage', color: '#b8ff00', values: [64, 62, 66, 68, 65, 63, 62, 64, 72, 74, 78, 70] },
+      { name: 'Small-space organizers', color: '#22c55e', values: [70, 64, 60, 58, 60, 58, 62, 76, 72, 62, 60, 66] },
     ],
-    niches: ['Spice drawers for compact flats', 'Stackable glass pantry jars', 'Modular sink caddies'],
+    peakCurve: [38, 42, 48, 60, 82, 58, 46, 44, 52],
+    niches: [
+      { id: 'ber-kitchen-storage', title: 'Compact Kitchen Storage', location: 'Berlin, DE', priceBand: '€24–€58', marginNote: '~51% gross est.', href: '/opportunities/ber-kitchen-storage' },
+      { id: 'nyc-home-organization', title: 'Small-Space Storage', location: 'New York, US', priceBand: '$28–$78', marginNote: '~55% gross est.', href: '/opportunities/nyc-home-organization' },
+      { id: 'dxb-specialty-coffee', title: 'Specialty Coffee Gear', location: 'Dubai, AE', priceBand: 'AED 95–290', marginNote: '~52% gross est.', href: '/opportunities/dxb-specialty-coffee' },
+    ],
   },
   {
     key: 'pets',
     label: 'Pet Care',
     Icon: PawPrint,
-    score: '81 / 100',
-    delta: '+8.4%',
-    summary: 'ACTIVE SUB-NICHES',
-    summaryVal: '218',
-    marginPct: 54,
-    fillPct: 82,
-    signalLabel: 'High repeat purchase',
-    curves: [
-      { name: 'Travel dispensers', color: '#b8ff00', values: [34, 41, 52, 61, 69, 77, 86] },
-      { name: 'Ergonomic feeding', color: '#22c55e', values: [38, 44, 48, 54, 61, 66, 73] },
-      { name: 'Grooming kits', color: '#4ade80', values: [26, 30, 34, 42, 47, 54, 62] },
+    opportunityScore: 84,
+    demandScore: 86,
+    competitionScore: 68,
+    pricingScore: 84,
+    confidence: 'Medium',
+    dataState: 'Estimated',
+    scope: 'United Kingdom & Europe',
+    period: 'Last 12 months (relative scale 0–100)',
+    updatedAt: 'Dec 2026',
+    scoreNote: 'Reflects strong repeat-purchase demand and bundleable lightweight items.',
+    demandSeries: [
+      { name: 'Portable water dispensers', color: '#b8ff00', values: [52, 54, 62, 74, 84, 88, 90, 86, 70, 62, 58, 64] },
+      { name: 'Seat & car protectors', color: '#22c55e', values: [44, 48, 52, 60, 68, 72, 74, 70, 62, 56, 54, 60] },
     ],
-    niches: ['Portable water flasks for dogs', 'Slow-feed ceramic bowls', 'Washable car seat barriers'],
+    peakCurve: [30, 38, 48, 68, 90, 62, 46, 38, 42],
+    niches: [
+      { id: 'lon-pet-travel', title: 'Pet Travel Gear', location: 'London, GB', priceBand: '£18–£52', marginNote: '~58% gross est.', href: '/opportunities/lon-pet-travel' },
+      { id: 'ber-kitchen-storage', title: 'Travel Bowls & Feeding', location: 'Munich, DE', priceBand: '€16–€39', marginNote: '~52% gross est.', href: '/opportunities?industry=Pet%20Care' },
+      { id: 'nyc-home-organization', title: 'Apartment Pet Care', location: 'New York, US', priceBand: '$22–$64', marginNote: '~54% gross est.', href: '/opportunities?country=US' },
+    ],
   },
   {
     key: 'desk',
     label: 'Desk & Tech',
     Icon: Laptop,
-    score: '79 / 100',
-    delta: '+5.1%',
-    summary: 'ACTIVE SUB-NICHES',
-    summaryVal: '264',
-    marginPct: 44,
-    fillPct: 72,
-    signalLabel: 'Low shipping weight',
-    curves: [
-      { name: 'Standing desk cables', color: '#b8ff00', values: [40, 46, 51, 58, 66, 73, 79] },
-      { name: 'Mag-mount shelves', color: '#22c55e', values: [30, 36, 42, 47, 52, 60, 67] },
-      { name: 'Travel adapters', color: '#4ade80', values: [45, 42, 48, 52, 57, 61, 65] },
+    opportunityScore: 79,
+    demandScore: 78,
+    competitionScore: 60,
+    pricingScore: 82,
+    confidence: 'Medium',
+    dataState: 'Estimated',
+    scope: 'North America & Europe',
+    period: 'Last 12 months (relative scale 0–100)',
+    updatedAt: 'Dec 2026',
+    scoreNote: 'Higher order value offsets moderate competition in cable management.',
+    demandSeries: [
+      { name: 'Standing desk trays', color: '#b8ff00', values: [72, 68, 64, 60, 58, 56, 58, 64, 78, 76, 82, 74] },
+      { name: 'Travel cable pouches', color: '#22c55e', values: [48, 46, 52, 58, 64, 70, 72, 68, 60, 58, 66, 62] },
     ],
-    niches: ['Under-desk cable trays', 'Foldable aluminum phone stands', 'Silent mechanical keycaps'],
+    peakCurve: [42, 48, 54, 62, 80, 64, 52, 48, 56],
+    niches: [
+      { id: 'tor-desk-organization', title: 'Desk Cable Systems', location: 'Toronto, CA', priceBand: 'C$35–C$85', marginNote: '~49% gross est.', href: '/opportunities/tor-desk-organization' },
+      { id: 'muc-travel-accessories', title: 'Commuter Tech Pouches', location: 'Munich, DE', priceBand: '€24–€49', marginNote: '~54% gross est.', href: '/opportunities/muc-travel-accessories' },
+      { id: 'tyo-compact-living', title: 'Compact Desk Trays', location: 'Tokyo, JP', priceBand: '¥2,400–6,800', marginNote: 'Insufficient data', href: '/opportunities/tyo-compact-living' },
+    ],
   },
   {
     key: 'travel',
     label: 'Transit & Travel',
     Icon: Compass,
-    score: '76 / 100',
-    delta: '+4.8%',
-    summary: 'ACTIVE SUB-NICHES',
-    summaryVal: '190',
-    marginPct: 51,
-    fillPct: 68,
-    signalLabel: 'Seasonal peaks Jun–Aug',
-    curves: [
-      { name: 'Compression cubes', color: '#b8ff00', values: [44, 49, 55, 68, 79, 86, 78] },
-      { name: 'Rail commuter sleeves', color: '#22c55e', values: [32, 36, 40, 46, 52, 58, 64] },
-      { name: 'Flat toiletry kits', color: '#4ade80', values: [30, 32, 38, 44, 54, 62, 60] },
+    opportunityScore: 82,
+    demandScore: 84,
+    competitionScore: 66,
+    pricingScore: 80,
+    confidence: 'Medium',
+    dataState: 'Estimated',
+    scope: 'Germany & Western Europe',
+    period: 'Last 12 months (relative scale 0–100)',
+    updatedAt: 'Dec 2026',
+    scoreNote: 'Peaks in May–Aug; flat-pack packing goods keep parcel costs predictable.',
+    demandSeries: [
+      { name: 'Compression packing sets', color: '#b8ff00', values: [46, 48, 55, 64, 78, 92, 95, 86, 68, 58, 60, 66] },
+      { name: 'Urban cycling pouches', color: '#22c55e', values: [44, 48, 60, 74, 86, 90, 82, 76, 80, 68, 52, 46] },
     ],
-    niches: ['Carry-on compression sets', 'Waterproof transit pouches', 'Compact garment folders'],
+    peakCurve: [28, 36, 48, 66, 92, 70, 44, 34, 40],
+    niches: [
+      { id: 'muc-travel-accessories', title: 'Modular Travel Organizers', location: 'Munich, DE', priceBand: '€29–€65', marginNote: '~54% gross est.', href: '/opportunities/muc-travel-accessories' },
+      { id: 'par-cycling-commute', title: 'Urban Cycling Gear', location: 'Paris, FR', priceBand: '€26–€72', marginNote: '~50% gross est.', href: '/opportunities/par-cycling-commute' },
+      { id: 'bak-personal-care-travel', title: 'Travel Care Cases', location: 'Baku, AZ', priceBand: '₼28–₼74', marginNote: 'Insufficient data', href: '/opportunities/bak-personal-care-travel' },
+    ],
   },
   {
     key: 'garden',
     label: 'Garden & Plant',
     Icon: Leaf,
-    score: '77 / 100',
-    delta: '+7.3%',
-    summary: 'ACTIVE SUB-NICHES',
-    summaryVal: '162',
-    marginPct: 56,
-    fillPct: 74,
-    signalLabel: 'Spring peak MAR–JUN',
-    curves: [
-      { name: 'Indoor plant clips', color: '#b8ff00', values: [28, 38, 56, 74, 82, 78, 72] },
-      { name: 'Balcony planters', color: '#22c55e', values: [24, 34, 52, 68, 75, 70, 62] },
-      { name: 'Soil moisture probes', color: '#4ade80', values: [30, 36, 45, 55, 62, 65, 64] },
+    opportunityScore: 81,
+    demandScore: 80,
+    competitionScore: 78,
+    pricingScore: 76,
+    confidence: 'Medium',
+    dataState: 'Estimated',
+    scope: 'Netherlands & Northern Europe',
+    period: 'Last 12 months (relative scale 0–100)',
+    updatedAt: 'Dec 2026',
+    scoreNote: 'Strong spring peak (Mar–Jun) with lower brand saturation in small-space accessories.',
+    demandSeries: [
+      { name: 'Indoor plant tools', color: '#b8ff00', values: [34, 42, 66, 86, 94, 88, 72, 62, 54, 44, 38, 36] },
+      { name: 'Self-watering stakes', color: '#22c55e', values: [30, 38, 56, 72, 82, 78, 66, 56, 48, 40, 34, 32] },
     ],
-    niches: ['Adjustable climbing vine clips', 'Self-watering ceramic stakes', 'Foldable potting mats'],
+    peakCurve: [22, 34, 58, 86, 92, 68, 44, 32, 28],
+    niches: [
+      { id: 'ams-indoor-gardening', title: 'Indoor Plant Care', location: 'Amsterdam, NL', priceBand: '€16–€44', marginNote: '~61% gross est.', href: '/opportunities/ams-indoor-gardening' },
+      { id: 'ber-kitchen-storage', title: 'Balcony Utility Sets', location: 'Berlin, DE', priceBand: '€20–€54', marginNote: '~50% gross est.', href: '/opportunities?industry=Garden%20%26%20Plant' },
+      { id: 'lon-pet-travel', title: 'Compact Potting Kits', location: 'London, GB', priceBand: '£15–£38', marginNote: '~55% gross est.', href: '/opportunities?country=GB' },
+    ],
   },
   {
     key: 'wellness',
     label: 'Personal Care',
     Icon: Sparkles,
-    score: '74 / 100',
-    delta: '+3.9%',
-    summary: 'ACTIVE SUB-NICHES',
-    summaryVal: '205',
-    marginPct: 60,
-    fillPct: 66,
-    signalLabel: 'Strong brandability',
-    curves: [
-      { name: 'Refillable cases', color: '#b8ff00', values: [34, 38, 44, 49, 55, 61, 68] },
-      { name: 'Sleep accessories', color: '#22c55e', values: [38, 42, 46, 51, 56, 62, 69] },
-      { name: 'Travel grooming', color: '#4ade80', values: [29, 32, 37, 42, 48, 53, 59] },
+    opportunityScore: 73,
+    demandScore: 66,
+    competitionScore: 80,
+    pricingScore: 74,
+    confidence: 'Low',
+    dataState: 'AI hypothesis',
+    scope: 'Regional concept preview',
+    period: 'No live search feed connected yet',
+    updatedAt: 'Dec 2026',
+    scoreNote: 'Hypothesis based on packaging weight and gifting fit. Validate locally before ordering.',
+    demandSeries: [
+      { name: 'Refillable travel kits', color: '#b8ff00', values: [42, 44, 46, 52, 58, 64, 66, 62, 54, 48, 54, 60] },
+      { name: 'Sleep accessories', color: '#22c55e', values: [46, 48, 48, 50, 52, 54, 56, 54, 52, 54, 62, 68] },
     ],
-    niches: ['Leakproof silicone travel jars', 'Silk contoured sleep masks', 'Compact nail care rolls'],
+    peakCurve: [36, 40, 44, 52, 68, 54, 46, 42, 48],
+    niches: [
+      { id: 'bak-personal-care-travel', title: 'Travel Care Cases', location: 'Baku, AZ', priceBand: '₼28–₼74', marginNote: 'Insufficient data', href: '/opportunities/bak-personal-care-travel' },
+      { id: 'muc-travel-accessories', title: 'Flat Toiletry Systems', location: 'Munich, DE', priceBand: '€22–€48', marginNote: '~52% gross est.', href: '/opportunities/muc-travel-accessories' },
+      { id: 'par-cycling-commute', title: 'Compact Grooming Rolls', location: 'Paris, FR', priceBand: '€24–€52', marginNote: '~50% gross est.', href: '/opportunities?country=FR' },
+    ],
   },
 ];
 
-const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'];
-
 export function LandingDataShowcase() {
   const [sectorKey, setSectorKey] = useState<SectorKey>('home');
+  const trackRef = useRef<HTMLDivElement>(null);
+  const pillRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [indicator, setIndicator] = useState<{ left: number; width: number }>({ left: 4, width: 120 });
+
   const active = SECTORS.find((s) => s.key === sectorKey) || SECTORS[0];
 
-  return (
-    <>
-      {/* Band 1: Live Industry Intelligence Bento (Orion + Nocra + Hyper Charts vibe) */}
-      <section className="wm-showcase-strip" aria-label="Market intelligence preview">
-        <div className="wm-container">
-          <div className="wm-showcase-head">
-            <div>
-              <h2>Spot growing niches before you build.</h2>
-            </div>
-            <p>
-              Compare global demand curves, margin bands, and emerging categories across 50 industries.
-            </p>
-          </div>
+  useLayoutEffect(() => {
+    const update = () => {
+      const btn = pillRefs.current[sectorKey];
+      const track = trackRef.current;
+      if (!btn || !track) return;
+      const bRect = btn.getBoundingClientRect();
+      const tRect = track.getBoundingClientRect();
+      setIndicator({ left: bRect.left - tRect.left, width: bRect.width });
+    };
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [sectorKey]);
 
-          {/* Interactive Sector Switcher */}
-          <div
+  useEffect(() => {
+    // Re-sync after font load
+    const id = window.setTimeout(() => {
+      const btn = pillRefs.current[sectorKey];
+      const track = trackRef.current;
+      if (!btn || !track) return;
+      setIndicator({
+        left: btn.getBoundingClientRect().left - track.getBoundingClientRect().left,
+        width: btn.getBoundingClientRect().width,
+      });
+    }, 60);
+    return () => window.clearTimeout(id);
+  }, [sectorKey]);
+
+  return (
+    <section className="wm-showcase-strip" aria-label="Market demand and opportunities">
+      <div className="wm-container">
+        <div className="wm-showcase-head" style={{ marginBottom: 22 }}>
+          <div>
+            <h2>Explore demand, competition and pricing.</h2>
+          </div>
+          <Link
+            href="/opportunities"
             style={{
-              display: 'flex',
-              gap: 8,
-              flexWrap: 'wrap',
-              marginBottom: 20,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              color: '#b8ff00',
+              fontSize: '0.84rem',
+              textDecoration: 'none',
+              fontWeight: 500,
             }}
           >
+            <span>Browse all opportunities</span>
+            <ArrowUpRight size={15} />
+          </Link>
+        </div>
+
+        {/* Coordinated sliding category selector */}
+        <div style={{ marginBottom: 22, overflowX: 'auto', paddingBottom: 4 }}>
+          <div ref={trackRef} className="wm-cat-track" role="tablist" aria-label="Product categories">
+            <span
+              aria-hidden="true"
+              className="wm-cat-indicator"
+              style={{
+                width: indicator.width,
+                transform: `translateX(${indicator.left}px)`,
+              }}
+            />
             {SECTORS.map(({ key, label, Icon }) => {
               const isActive = sectorKey === key;
               return (
                 <button
                   key={key}
-                  type="button"
-                  onClick={() => setSectorKey(key)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 7,
-                    padding: '7px 13px',
-                    borderRadius: 999,
-                    border: `1px solid ${isActive ? 'rgba(184,255,0,0.55)' : 'rgba(255,255,255,0.12)'}`,
-                    background: isActive ? 'rgba(184,255,0,0.14)' : 'rgba(255,255,255,0.04)',
-                    color: isActive ? '#b8ff00' : 'rgba(255,255,255,0.72)',
-                    fontSize: '0.8rem',
-                    fontWeight: isActive ? 500 : 400,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    transition: 'all 160ms ease',
+                  ref={(el) => {
+                    pillRefs.current[key] = el;
                   }}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  data-active={isActive}
+                  className="wm-cat-pill"
+                  onClick={() => setSectorKey(key)}
                 >
-                  <Icon size={14} strokeWidth={1.75} />
+                  <Icon
+                    size={isActive ? 15 : 13}
+                    strokeWidth={isActive ? 2.1 : 1.65}
+                    style={{
+                      opacity: isActive ? 1 : 0.72,
+                      transition: 'all 200ms ease',
+                    }}
+                  />
                   <span>{label}</span>
                 </button>
               );
             })}
           </div>
+        </div>
 
-          {/* Bento Grid: Big Orion multi-line chart + Hyper Charts DotMatrixGauge */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
-              gap: 16,
-              alignItems: 'stretch',
-            }}
-          >
-            <div style={{ gridColumn: 'span 2', minWidth: 0 }} className="wm-bento-wide">
-              <MultiLineTrendChart
-                title={`${active.label} — category pulse`}
-                subtitle={`${active.signalLabel} · Illustrative preview across global markets`}
-                series={active.curves}
-                labels={MONTHS_SHORT}
-                tone="dark"
-                height={186}
-                sourceNote="Illustrative index · Open Discover to inspect individual niches"
-              />
-            </div>
-
-            <div style={{ minWidth: 0 }}>
-              <GlowingMetricCard
-                label="Opportunity signal"
-                value={active.score.split(' ')[0]}
-                subtitle={`${active.label} · Illustrative model`}
-                updatedLabel="Model snapshot"
-                series={{
-                  Weekly: { points: [24, 34, 30, 48, Math.min(96, active.fillPct + 12), 50, 32, 26, 34], peakIndex: 4 },
-                  Monthly: { points: [18, 28, 22, 34, Math.min(98, active.fillPct + 14), 46, 28, 22, 30], peakIndex: 4 },
-                  Yearly: { points: [28, 38, 48, 56, 70, Math.min(96, active.fillPct + 10), 66, 52, 60], peakIndex: 5 },
-                }}
-              />
-            </div>
+        {/* Three direct visual areas: A. Demand chart | B. Opportunity score | C. Trending niches */}
+        <div
+          key={sectorKey}
+          className="wm-panel-reveal"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+            gap: 16,
+            alignItems: 'stretch',
+          }}
+        >
+          {/* Area A: Market demand */}
+          <div style={{ gridColumn: 'span 2', minWidth: 0 }} className="wm-bento-wide">
+            <MultiLineTrendChart
+              title="Search interest over time"
+              subtitle={`${active.scope} · ${active.period}`}
+              series={active.demandSeries}
+              labels={MONTHS_12}
+              tone="dark"
+              height={196}
+              sourceNote={`${active.dataState} · Normalized relative scale (0–100), not actual sales · Updated ${active.updatedAt}`}
+            />
           </div>
 
-          {/* Second Bento Row: Nocra Segmented Ring + FanBarChart + Mascot Companion Card */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-              gap: 16,
-              marginTop: 16,
-              alignItems: 'stretch',
-            }}
-          >
-            <SegmentedRingGauge
-              label="Est. gross margin"
-              pct={active.marginPct}
-              caption="Before ads"
-              tone="dark"
-            />
-
-            <FanBarChart
-              title="Sector momentum"
-              value={`${active.fillPct}%`}
-              subtitle="Across 6 tracked regions"
-            />
-
-            <CursorSpotlight
-              style={{
-                background:
-                  'radial-gradient(ellipse 80% 70% at 85% 20%, rgba(184, 255, 0, 0.16), rgba(10, 18, 11, 0.96) 72%)',
-                border: '1px solid rgba(184, 255, 0, 0.18)',
-                borderRadius: 18,
-                padding: '20px 22px',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: 14,
+          {/* Area B: Opportunity score */}
+          <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <GlowingMetricCard
+              compact
+              label="Opportunity score"
+              value={String(active.opportunityScore)}
+              subtitle={`${active.dataState} · ${active.confidence} confidence`}
+              updatedLabel={`Updated ${active.updatedAt}`}
+              showArrow={false}
+              series={{
+                Weekly: { points: active.peakCurve, peakIndex: 4 },
+                Monthly: { points: active.peakCurve, peakIndex: 4 },
+                Yearly: { points: active.peakCurve.map((v, i) => (i === 5 ? Math.min(96, v + 8) : v)), peakIndex: 5 },
               }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-                <div>
-                  <div style={{ fontSize: '0.72rem', letterSpacing: '0.08em', textTransform: 'uppercase', color: '#b8ff00', marginBottom: 6 }}>
-                    Inside {active.label}
-                  </div>
-                  <div style={{ fontSize: '0.98rem', fontWeight: 400, color: '#fff', lineHeight: 1.35 }}>
-                    Specific niches ready to turn into stores
-                  </div>
-                </div>
-                <Mascot pose={6} size={74} float />
-              </div>
+            />
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {active.niches.map((niche) => (
-                  <div
-                    key={niche}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      fontSize: '0.8rem',
-                      color: 'rgba(255,255,255,0.78)',
-                      padding: '6px 0',
-                      borderBottom: '1px solid rgba(255,255,255,0.07)',
-                    }}
-                  >
-                    <TrendingUp size={13} color="#b8ff00" strokeWidth={1.75} style={{ flexShrink: 0 }} />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{niche}</span>
+            <div className="wm-dark-surface" style={{ padding: '14px 16px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 8 }}>
+                {[
+                  { k: 'Demand', v: active.demandScore },
+                  { k: 'Headroom', v: active.competitionScore },
+                  { k: 'Pricing', v: active.pricingScore },
+                ].map((m) => (
+                  <div key={m.k}>
+                    <div style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.5)' }}>{m.k}</div>
+                    <div className="wm-mono" style={{ fontSize: '1.05rem', color: '#fff', fontWeight: 400 }}>
+                      <CounterRoll value={m.v} />
+                    </div>
                   </div>
                 ))}
               </div>
-
-              <Link
-                href={`/discover?q=${encodeURIComponent(active.label)}`}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontSize: '0.8rem',
-                  fontWeight: 500,
-                  color: '#b8ff00',
-                  textDecoration: 'none',
-                }}
-              >
-                <span>Explore {active.label}</span>
-                <ArrowUpRight size={14} />
-              </Link>
-            </CursorSpotlight>
+              <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.52)', lineHeight: 1.4 }}>
+                {active.scoreNote}
+              </div>
+            </div>
           </div>
         </div>
-      </section>
 
-      {/* Band 2: Dark 3-Column Feature Trio (Pure Graphs & Mascots, ZERO product photos) */}
-      <section className="wm-shopify-band" id="how">
-        <div className="wm-container">
-          <div className="wm-shopify-band-head">
-            <h2>Research, design, and run in one place.</h2>
-            <p>Every store is shaped from market signals, tailored layouts, and a calm seller workspace.</p>
+        {/* Area C: Trending niches */}
+        <div style={{ marginTop: 18 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <h3 style={{ fontSize: '0.96rem', fontWeight: 500, color: '#fff', margin: 0 }}>
+              Trending niches
+            </h3>
+            <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.48)' }}>
+              {active.dataState} · Updated {active.updatedAt}
+            </span>
           </div>
 
-          <div className="wm-shopify-trio">
-            <CursorSpotlight className="wm-shopify-card">
-              <div className="wm-shopify-card-visual" style={{ flexDirection: 'column', gap: 10 }}>
-                <div style={{ width: '100%', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-                  {[
-                    { name: 'Editorial', bar: '82%', bg: '#132415' },
-                    { name: 'Technical', bar: '64%', bg: '#0c180e' },
-                    { name: 'Organic', bar: '74%', bg: '#182b1a' },
-                  ].map((s) => (
-                    <div
-                      key={s.name}
-                      style={{
-                        borderRadius: 10,
-                        background: s.bg,
-                        border: '1px solid rgba(184,255,0,0.16)',
-                        padding: 10,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 8,
-                      }}
-                    >
-                      <div style={{ height: 30, borderRadius: 6, background: 'linear-gradient(135deg, rgba(184,255,0,0.22), rgba(34,197,94,0.08))' }} />
-                      <div style={{ height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
-                        <div style={{ height: '100%', width: s.bar, background: '#b8ff00' }} />
-                      </div>
-                      <span style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.78)' }}>{s.name}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="wm-shopify-card-body">
-                <h3>Distinct store directions</h3>
-                <p>Choose from 12+ layout families in the Design Library—never a reused cookie-cutter shell.</p>
-              </div>
-            </CursorSpotlight>
+          <div
+            key={`niches-${sectorKey}`}
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+              gap: 12,
+            }}
+          >
+            {active.niches.map((niche, idx) => {
+              const media = matchProductMedia(niche.title);
+              return (
+                <Link
+                  key={`${sectorKey}-${niche.title}`}
+                  href={niche.href}
+                  className="wm-dark-surface wm-stagger-item"
+                  style={{
+                    animationDelay: `${idx * 45}ms`,
+                    textDecoration: 'none',
+                    color: '#fff',
+                    padding: '14px 16px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    transition: 'background-color 180ms ease, transform 180ms ease',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: 11,
+                      overflow: 'hidden',
+                      flexShrink: 0,
+                      background: 'rgba(184,255,0,0.08)',
+                      display: 'grid',
+                      placeItems: 'center',
+                    }}
+                  >
+                    {media ? (
+                      <img src={media.url} alt={media.alt} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    ) : (
+                      <Sparkles size={16} color="#b8ff00" strokeWidth={1.6} />
+                    )}
+                  </div>
 
-            <CursorSpotlight className="wm-shopify-card">
-              <div className="wm-shopify-card-visual">
-                <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 9 }}>
-                  {[
-                    { step: '01', label: 'Find a niche & market', state: 'Signal' },
-                    { step: '02', label: 'Preview & edit one click', state: 'Live' },
-                    { step: '03', label: 'Launch & track orders', state: 'Ready' },
-                  ].map((row) => (
-                    <div
-                      key={row.step}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        padding: '10px 14px',
-                        borderRadius: 10,
-                        background: 'rgba(255,255,255,0.04)',
-                        border: '1px solid rgba(184,255,0,0.14)',
-                        fontSize: '0.82rem',
-                      }}
-                    >
-                      <span style={{ color: 'rgba(255,255,255,0.86)', fontWeight: 400 }}>
-                        <span className="wm-mono" style={{ color: '#b8ff00', marginRight: 10 }}>{row.step}</span>
-                        {row.label}
-                      </span>
-                      <span style={{ color: 'rgba(184,255,0,0.72)', fontSize: '0.72rem' }}>{row.state}</span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: '0.88rem', fontWeight: 500, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {niche.title}
                     </div>
-                  ))}
-                </div>
-              </div>
-              <div className="wm-shopify-card-body">
-                <h3>Simple from day one</h3>
-                <p>Products, pricing, orders, and every page section stay one click away.</p>
-              </div>
-            </CursorSpotlight>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.72rem', color: 'rgba(255,255,255,0.56)', marginTop: 2 }}>
+                      <MapPin size={11} />
+                      <span>{niche.location}</span>
+                      <span>·</span>
+                      <span className="wm-mono">{niche.priceBand}</span>
+                    </div>
+                    <div style={{ fontSize: '0.68rem', color: '#b8ff00', marginTop: 2 }}>
+                      {niche.marginNote}
+                    </div>
+                  </div>
 
-            <CursorSpotlight className="wm-shopify-card">
-              <div className="wm-shopify-card-visual" style={{ justifyContent: 'space-around' }}>
-                <Mascot pose={2} size={86} float />
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {['USD · EUR · GBP', '15+ global hubs', '50 broad sectors'].map((txt) => (
-                    <div
-                      key={txt}
-                      className="wm-mono"
-                      style={{
-                        fontSize: '0.76rem',
-                        color: 'rgba(255,255,255,0.82)',
-                        padding: '5px 10px',
-                        borderRadius: 8,
-                        background: 'rgba(34,197,94,0.1)',
-                        border: '1px solid rgba(184,255,0,0.16)',
-                      }}
-                    >
-                      {txt}
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="wm-shopify-card-body">
-                <h3>Built for any country</h3>
-                <p>Adapt language, currency, shipping assumptions, and local storefront tone automatically.</p>
-              </div>
-            </CursorSpotlight>
+                  <ArrowRight size={15} color="rgba(255,255,255,0.65)" style={{ flexShrink: 0 }} />
+                </Link>
+              );
+            })}
           </div>
         </div>
-      </section>
-    </>
+      </div>
+    </section>
   );
 }
