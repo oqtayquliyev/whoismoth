@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { getOwnerContext } from '@/lib/commerce/auth.ts';
 import { getSubscriptionForUser } from '@/lib/commerce/store.ts';
 import { PLANS } from '@/lib/commerce/types.ts';
+import { ButtonRippleMorph, CursorSpotlight } from '@/components/motion/MotionPrimitives.tsx';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,8 +30,9 @@ export default async function PricingPage() {
             plan.key === 'free' ? '' : billing.checkoutUrls[plan.key as 'starter' | 'growth' | 'agency'];
           const highlight = plan.key === 'starter';
           return (
-            <div
+            <CursorSpotlight
               key={plan.key}
+              tone="light"
               className="wm-card"
               style={{
                 display: 'flex',
@@ -60,19 +62,19 @@ export default async function PricingPage() {
               </ul>
 
               {plan.key === 'free' ? (
-                <Link href="/" className="wm-btn wm-btn-sm" style={{ width: '100%' }}>
+                <ButtonRippleMorph href="/" tone="light" className="wm-btn wm-btn-sm" style={{ width: '100%' }}>
                   Start free
-                </Link>
+                </ButtonRippleMorph>
               ) : checkoutUrl ? (
                 <a href={checkoutUrl} target="_blank" rel="noreferrer" className="wm-btn wm-btn-blue wm-btn-sm" style={{ width: '100%' }}>
                   Choose {plan.name}
                 </a>
               ) : (
-                <Link href="/signup" className="wm-btn wm-btn-sm" style={{ width: '100%' }}>
+                <ButtonRippleMorph href="/signup" tone="light" className="wm-btn wm-btn-sm" style={{ width: '100%' }}>
                   Get started
-                </Link>
+                </ButtonRippleMorph>
               )}
-            </div>
+            </CursorSpotlight>
           );
         })}
       </div>

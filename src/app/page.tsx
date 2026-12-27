@@ -1,6 +1,11 @@
 import Link from 'next/link';
 import { HeroGenerator } from '@/components/commerce/HeroGenerator.tsx';
-import { CursorSpotlight, MotionSection } from '@/components/motion/MotionPrimitives.tsx';
+import {
+  ButtonRippleMorph,
+  CursorSpotlight,
+  MotionSection,
+  VelocityTilt,
+} from '@/components/motion/MotionPrimitives.tsx';
 
 function ArrowIcon() {
   return (
@@ -207,7 +212,7 @@ export default function HomePage() {
                       { label: 'Playful', bg: '#2563eb', fg: '#fff' },
                       { label: 'Minimal', bg: '#fff', fg: '#0a0f1c' },
                     ].map((d) => (
-                      <div
+                      <VelocityTilt
                         key={d.label}
                         style={{
                           height: 100,
@@ -219,10 +224,11 @@ export default function HomePage() {
                           alignItems: 'flex-end',
                           padding: 10,
                           fontSize: '0.74rem',
+                          boxShadow: '0 6px 18px -10px rgba(15, 23, 42, 0.2)',
                         }}
                       >
                         {d.label}
-                      </div>
+                      </VelocityTilt>
                     ))}
                   </div>
                 </div>
@@ -288,15 +294,15 @@ export default function HomePage() {
           <div className="wm-cta-banner">
             <h2>Start your next store in minutes.</h2>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <Link href="/discover" className="wm-btn" style={{ background: '#fff', borderColor: '#fff', color: 'var(--wm-obsidian)' }}>
+              <ButtonRippleMorph href="/discover" tone="light" className="wm-btn" style={{ background: '#fff', borderColor: '#fff', color: 'var(--wm-obsidian)' }}>
                 Explore ideas
-              </Link>
-              <Link href="/signup" className="wm-btn wm-btn-primary">
+              </ButtonRippleMorph>
+              <ButtonRippleMorph href="/signup" tone="dark" className="wm-btn wm-btn-primary">
                 <span>Get started free</span>
                 <span className="wm-btn-arrow">
                   <ArrowIcon />
                 </span>
-              </Link>
+              </ButtonRippleMorph>
             </div>
           </div>
         </div>

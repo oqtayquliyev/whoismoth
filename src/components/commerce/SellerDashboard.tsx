@@ -11,11 +11,14 @@ import type {
 import { MAX_PRODUCTS_V1, PLANS, calcUnitEconomics, formatMoney } from '@/lib/commerce/types.ts';
 import type { ReadinessReport } from '@/lib/commerce/readiness.ts';
 import {
+  ButtonRippleMorph,
   CounterRoll,
   CursorSpotlight,
   HoldToConfirm,
   SearchExpansion,
+  SkeletonHandoff,
   ToastStack,
+  ToggleSquash,
 } from '@/components/motion/MotionPrimitives.tsx';
 
 type TabKey =
@@ -363,31 +366,29 @@ export function SellerDashboard({
         </nav>
 
         {/* Main Workspace */}
-        <div style={{ minWidth: 0 }}>
-          {loading && <p style={{ fontSize: '0.82rem', color: 'var(--wm-muted)' }}>Syncing store data…</p>}
-
+        <SkeletonHandoff loading={loading} style={{ minWidth: 0, borderRadius: 12 }}>
           {tab === 'overview' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
-                <CursorSpotlight className="wm-card">
+                <CursorSpotlight tone="light" className="wm-card">
                   <div className="wm-meta">Order volume</div>
                   <div style={{ fontSize: '1.35rem', fontWeight: 400, color: 'var(--wm-obsidian)', marginTop: 4 }}>
                     <CounterRoll value={totalRevenueCents} format={(n) => formatMoney(Math.round(n))} />
                   </div>
                 </CursorSpotlight>
-                <CursorSpotlight className="wm-card">
+                <CursorSpotlight tone="light" className="wm-card">
                   <div className="wm-meta">Orders</div>
                   <div style={{ fontSize: '1.35rem', fontWeight: 400, color: 'var(--wm-obsidian)', marginTop: 4 }}>
                     <CounterRoll value={orders.length} />
                   </div>
                 </CursorSpotlight>
-                <CursorSpotlight className="wm-card">
+                <CursorSpotlight tone="light" className="wm-card">
                   <div className="wm-meta">Readiness</div>
                   <div style={{ fontSize: '1.35rem', fontWeight: 400, color: 'var(--wm-blue)', marginTop: 4 }}>
                     <CounterRoll value={readiness?.scorePct ?? 0} format={(n) => `${Math.round(n)}%`} />
                   </div>
                 </CursorSpotlight>
-                <CursorSpotlight className="wm-card">
+                <CursorSpotlight tone="light" className="wm-card">
                   <div className="wm-meta">Products</div>
                   <div style={{ fontSize: '1.35rem', fontWeight: 400, color: 'var(--wm-obsidian)', marginTop: 4 }}>
                     <CounterRoll
@@ -626,10 +627,10 @@ export function SellerDashboard({
                     {readiness.scorePct}% ready for launch
                   </h2>
                 </div>
-                <button type="button" className="wm-btn wm-btn-primary" onClick={handlePublish}>
+                <ButtonRippleMorph tone="dark" className="wm-btn wm-btn-primary" onClick={handlePublish}>
                   <span>{activeBiz.status === 'published' ? 'Published live' : 'Approve & publish'}</span>
                   <span className="wm-btn-arrow">→</span>
-                </button>
+                </ButtonRippleMorph>
               </div>
 
               <div className="wm-card" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
@@ -682,16 +683,16 @@ export function SellerDashboard({
                     ['verpackgChecked', 'VerpackG / LUCID packaging registration checked'],
                   ] as const
                 ).map(([key, label]) => (
-                  <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.88rem', cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
+                  <div key={key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: '0.86rem' }}>
+                    <span>{label}</span>
+                    <ToggleSquash
                       checked={Boolean(activeBiz.legal_drafts_json[key])}
-                      onChange={(e) =>
-                        updateBusinessField({ legal_drafts_json: { ...activeBiz.legal_drafts_json, [key]: e.target.checked } }, 'Checklist updated')
+                      label={label}
+                      onChange={(next) =>
+                        updateBusinessField({ legal_drafts_json: { ...activeBiz.legal_drafts_json, [key]: next } }, 'Checklist updated')
                       }
                     />
-                    <span>{label}</span>
-                  </label>
+                  </div>
                 ))}
               </div>
 
@@ -818,7 +819,7 @@ export function SellerDashboard({
               </div>
             </div>
           )}
-        </div>
+        </SkeletonHandoff>
       </div>
 
       <ToastStack items={toasts} />

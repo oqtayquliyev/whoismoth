@@ -1,13 +1,32 @@
 'use client';
+import { useRef, useState } from 'react';
 import { ActionForm, SubmitButton } from './FormKit.tsx';
+import { HoldToConfirm, ToggleSquash } from '@/components/motion/MotionPrimitives.tsx';
 import { begin2faAction, confirm2faAction, deleteAccountAction, requestRefundAction, bugReportAction } from '@/app/actions/workflow.ts';
 
+export function NotifySquashToggle({ defaultChecked }: { defaultChecked: boolean }) {
+  const [on, setOn] = useState(defaultChecked);
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+      <input type="hidden" name="notifyEmail" value={on ? 'on' : ''} />
+      <span style={{ fontSize: '0.84rem', color: 'var(--wm-ink-2)' }}>
+        Email updates for orders and store activity
+      </span>
+      <ToggleSquash
+        checked={on}
+        onChange={setOn}
+        label="Toggle email updates"
+      />
+    </div>
+  );
+}
+
 export function TwoFactorForms({ enabled }: { enabled: boolean }) {
-  if (enabled) return <p className="notice notice-ok small">Two-factor authentication is on. Payouts need a code from your authenticator app.</p>;
+  if (enabled) return <p className="notice notice-ok small">Two-factor authentication is enabled for your account.</p>;
   return (
     <div className="stack">
       <ActionForm action={(prev, _fd) => begin2faAction(prev)} className="stack">
-        <p className="small muted">Use an authenticator app (1Password, Authy, Google Authenticator). Admins must have this on to send or approve payouts.</p>
+        <p className="small muted">Use an authenticator app (1Password, Authy, or Google Authenticator) for extra account protection.</p>
         <SubmitButton className="btn btn-sm" pendingText="Working…">
           Start setup
         </SubmitButton>
@@ -26,16 +45,36 @@ export function TwoFactorForms({ enabled }: { enabled: boolean }) {
 }
 
 export function DeleteAccountForm() {
+  const formId = 'wm-delete-account-form';
+  const [typed, setTyped] = useState('');
+  const readyRef = useRef<boolean>(false);
+  readyRef.current = typed.trim().toLowerCase() === 'delete my account';
+
+  function submitSafely() {
+    const form = document.getElementById(formId) as HTMLFormElement | null;
+    if (form && readyRef.current) form.requestSubmit();
+  }
+
   return (
-    <ActionForm action={deleteAccountAction} className="stack">
-      <p className="small muted">This removes your name, email and payout details and signs you out. Money owed to you must be paid out first, and open seats finished or given up. Your approved takes stay on tables, without your name.</p>
+    <ActionForm id={formId} action={deleteAccountAction} className="stack">
+      <p className="small muted">This removes your account details and signs you out. Download your data first if you want a backup.</p>
       <label className="field">
-        <span className="label small">Type “delete my account” to confirm</span>
-        <input className="input" name="confirm" autoComplete="off" />
+        <span className="label small">Type “delete my account” then press and hold</span>
+        <input
+          className="input"
+          name="confirm"
+          autoComplete="off"
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+        />
       </label>
-      <SubmitButton className="btn btn-sm btn-danger" pendingText="Deleting…">
-        Delete my account
-      </SubmitButton>
+      <div style={{ opacity: readyRef.current ? 1 : 0.45, pointerEvents: readyRef.current ? 'auto' : 'none' }}>
+        <HoldToConfirm
+          label="Hold to delete account"
+          confirmedLabel="Deleting…"
+          onConfirm={submitSafely}
+        />
+      </div>
     </ActionForm>
   );
 }

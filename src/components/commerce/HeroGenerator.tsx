@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { EntryMode } from '@/lib/commerce/types.ts';
 import { GLOBAL_MARKETS } from '@/lib/commerce/knowledge.ts';
-import { MagneticButton } from '@/components/motion/MotionPrimitives.tsx';
+import { AnimatedTabs, ButtonToProgress } from '@/components/motion/MotionPrimitives.tsx';
 
 function ArrowIcon() {
   return (
@@ -107,12 +107,20 @@ export function HeroGenerator() {
             ))}
           </select>
 
-          <MagneticButton type="submit" className="wm-btn wm-btn-primary" disabled={loading}>
-            <span>{loading ? 'Creating…' : mode === 'discover' && !prompt.trim() ? 'Explore' : 'Create store'}</span>
-            <span className="wm-btn-arrow">
-              <ArrowIcon />
-            </span>
-          </MagneticButton>
+          <ButtonToProgress
+            type="submit"
+            loading={loading}
+            loadingLabel="Building…"
+            className="wm-btn wm-btn-primary"
+            label={
+              <>
+                <span>{mode === 'discover' && !prompt.trim() ? 'Explore' : 'Create store'}</span>
+                <span className="wm-btn-arrow">
+                  <ArrowIcon />
+                </span>
+              </>
+            }
+          />
         </form>
 
         {error && (
@@ -121,16 +129,17 @@ export function HeroGenerator() {
           </p>
         )}
 
-        <div className="wm-hero-modes" role="group" aria-label="Start mode">
-          <button type="button" className="wm-mode-link" aria-pressed={mode === 'discover'} onClick={() => setMode('discover')}>
-            Discover ideas
-          </button>
-          <button type="button" className="wm-mode-link" aria-pressed={mode === 'product'} onClick={() => setMode('product')}>
-            Bring a product
-          </button>
-          <button type="button" className="wm-mode-link" aria-pressed={mode === 'build'} onClick={() => setMode('build')}>
-            Describe a store
-          </button>
+        <div style={{ marginTop: 18, display: 'flex', justifyContent: 'center' }}>
+          <AnimatedTabs
+            tone="dark"
+            value={mode}
+            onChange={setMode}
+            items={[
+              { key: 'discover', label: 'Discover ideas' },
+              { key: 'product', label: 'Bring a product' },
+              { key: 'build', label: 'Describe a store' },
+            ]}
+          />
         </div>
       </div>
     </section>

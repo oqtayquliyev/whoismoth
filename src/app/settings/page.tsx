@@ -5,7 +5,7 @@ import { getProfile } from '@/lib/users.ts';
 import { profileAction, passwordAction } from '@/app/actions/account.ts';
 import { logoutAction } from '@/app/actions/auth.ts';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
-import { TwoFactorForms, DeleteAccountForm } from '@/components/AccountForms.tsx';
+import { TwoFactorForms, DeleteAccountForm, NotifySquashToggle } from '@/components/AccountForms.tsx';
 
 export const metadata: Metadata = { title: 'Settings' };
 export const dynamic = 'force-dynamic';
@@ -50,10 +50,7 @@ export default async function SettingsPage({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <h2 className="wm-sec-title">Notifications</h2>
             <input type="hidden" name="_notifyEmail" value="1" />
-            <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.84rem', color: 'var(--wm-ink-2)', cursor: 'pointer' }}>
-              <input type="checkbox" name="notifyEmail" defaultChecked={Boolean(p.notify_email)} />
-              <span>Email updates for orders and store activity</span>
-            </label>
+            <NotifySquashToggle defaultChecked={Boolean(p.notify_email)} />
             <div style={{ marginTop: 4 }}>
               <SubmitButton className="wm-btn wm-btn-sm wm-btn-blue" pendingText="Saving…">Save</SubmitButton>
             </div>

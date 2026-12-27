@@ -5,6 +5,13 @@ import { useRouter } from 'next/navigation';
 import type { MarketOpportunity } from '@/lib/commerce/types.ts';
 import { formatMoney } from '@/lib/commerce/types.ts';
 import { GLOBAL_CATEGORIES, GLOBAL_MARKETS } from '@/lib/commerce/knowledge.ts';
+import {
+  ButtonToProgress,
+  CursorSpotlight,
+  LiquidHeart,
+  MagneticButton,
+  SearchExpansion,
+} from '@/components/motion/MotionPrimitives.tsx';
 
 function statusTagClass(status: string) {
   if (status === 'Verified') return 'wm-tag wm-tag-ok';
@@ -130,27 +137,24 @@ export function DiscoverWorkspace({
             ))}
           </select>
         </label>
-        <button
-          type="button"
-          className="wm-btn wm-btn-primary"
-          disabled={buildingId === 'custom'}
+        <ButtonToProgress
+          loading={buildingId === 'custom'}
+          loadingLabel="Creating…"
           onClick={buildCustom}
+          className="wm-btn wm-btn-primary"
           style={{ justifyContent: 'space-between', height: 38 }}
-        >
-          <span>{buildingId === 'custom' ? 'Creating…' : 'Create custom store'}</span>
-          <span className="wm-btn-arrow">→</span>
-        </button>
+          label={
+            <>
+              <span>Create custom store</span>
+              <span className="wm-btn-arrow">→</span>
+            </>
+          }
+        />
       </div>
 
       {/* Filter Row */}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-        <input
-          className="wm-input"
-          style={{ maxWidth: 260 }}
-          placeholder="Search city or niche…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 16 }}>
+        <SearchExpansion value={query} onChange={setQuery} placeholder="Search city or niche…" expandedWidth={260} />
         <select className="wm-select" style={{ maxWidth: 190 }} value={sort} onChange={(e) => setSort(e.target.value)}>
           <option value="score">Sort: Overall score</option>
           <option value="margin">Sort: Est. margin</option>
@@ -167,8 +171,9 @@ export function DiscoverWorkspace({
             filtered.map((opp) => {
               const isSelected = selected?.id === opp.id;
               return (
-                <div
+                <CursorSpotlight
                   key={opp.id}
+                  tone="light"
                   onClick={() => setSelectedId(opp.id)}
                   className="wm-card"
                   style={{
@@ -185,8 +190,11 @@ export function DiscoverWorkspace({
                       </div>
                       <h2 className="wm-card-title">{opp.title}</h2>
                     </div>
-                    <div className="wm-mono" style={{ fontSize: '1.15rem', color: 'var(--wm-blue)', flexShrink: 0 }}>
-                      {opp.overall_score}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                      <LiquidHeart storageKey={`opp:${opp.id}`} label={`Save ${opp.title}`} />
+                      <div className="wm-mono" style={{ fontSize: '1.15rem', color: 'var(--wm-blue)' }}>
+                        {opp.overall_score}
+                      </div>
                     </div>
                   </div>
 
@@ -196,19 +204,18 @@ export function DiscoverWorkspace({
                       <span className="wm-mono wm-meta">{formatMoney(opp.price_min_cents)}–{formatMoney(opp.price_max_cents)}</span>
                       <span className="wm-mono wm-meta">~{opp.est_margin_pct}%</span>
                     </div>
-                    <button
-                      type="button"
+                    <ButtonToProgress
+                      loading={buildingId === opp.id}
+                      loadingLabel="Building…"
                       className="wm-btn wm-btn-sm wm-btn-blue"
-                      disabled={buildingId === opp.id}
                       onClick={(e) => {
                         e.stopPropagation();
                         buildFromOpportunity(opp);
                       }}
-                    >
-                      {buildingId === opp.id ? 'Creating…' : 'Create'}
-                    </button>
+                      label="Create"
+                    />
                   </div>
-                </div>
+                </CursorSpotlight>
               );
             })
           )}
@@ -245,8 +252,7 @@ export function DiscoverWorkspace({
               ))}
             </div>
 
-            <button
-              type="button"
+            <MagneticButton
               className="wm-btn wm-btn-primary wm-btn-sm"
               style={{ width: '100%', justifyContent: 'space-between' }}
               disabled={buildingId === selected.id}
@@ -254,7 +260,7 @@ export function DiscoverWorkspace({
             >
               <span>{buildingId === selected.id ? 'Creating…' : `Create store in ${selected.city}`}</span>
               <span className="wm-btn-arrow">→</span>
-            </button>
+            </MagneticButton>
           </aside>
         )}
       </div>

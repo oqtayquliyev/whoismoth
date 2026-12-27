@@ -13,7 +13,14 @@ import { formatMoney } from '@/lib/commerce/types.ts';
 import { computeOriginalityScore } from '@/lib/commerce/originality.ts';
 import { StorefrontView } from './StorefrontView.tsx';
 import { StoreGenerationTimeline } from './StoreGenerationTimeline.tsx';
-import { AnimatedTabs, ToastStack } from '@/components/motion/MotionPrimitives.tsx';
+import {
+  AnimatedTabs,
+  ButtonRippleMorph,
+  ButtonToProgress,
+  SkeletonHandoff,
+  ToastStack,
+  ToggleSquash,
+} from '@/components/motion/MotionPrimitives.tsx';
 
 type InspectorTab = 'style' | 'copy' | 'products' | 'seo' | 'publish';
 
@@ -35,6 +42,8 @@ export function StoreStudio({
   const [tab, setTab] = useState<InspectorTab>('style');
   const [showBuildBar, setShowBuildBar] = useState(true);
   const [command, setCommand] = useState('');
+  const [cmdFocused, setCmdFocused] = useState(false);
+  const [previewSwitching, setPreviewSwitching] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saveState, setSaveState] = useState<'Saved' | 'Saving…' | 'Error'>('Saved');
   const [toasts, setToasts] = useState<{ id: string; text: string }[]>([]);
@@ -49,9 +58,10 @@ export function StoreStudio({
     window.setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 2800);
   }
 
-  async function savePatch(patch: Record<string, unknown>, label = 'Saved') {
+  async function savePatch(patch: Record<string, unknown>, label = 'Saved', handoff = false) {
     setBusy(true);
     setSaveState('Saving…');
+    if (handoff) setPreviewSwitching(true);
     try {
       const res = await fetch(`/api/commerce/businesses/${biz.id}`, {
         method: 'PATCH',
@@ -72,6 +82,7 @@ export function StoreStudio({
       pushToast('Network error.');
     } finally {
       setBusy(false);
+      if (handoff) window.setTimeout(() => setPreviewSwitching(false), 320);
     }
   }
 
@@ -195,10 +206,10 @@ export function StoreStudio({
           >
             {panelOpen ? 'Full view' : 'Edit'}
           </button>
-          <Link href={`/s/${biz.slug}`} target="_blank" className="wm-btn wm-btn-primary wm-btn-sm">
+          <ButtonRippleMorph href={`/s/${biz.slug}`} tone="dark" className="wm-btn wm-btn-primary wm-btn-sm">
             <span>Open</span>
             <span className="wm-btn-arrow">↗</span>
-          </Link>
+          </ButtonRippleMorph>
         </div>
       </div>
 
@@ -221,27 +232,9 @@ export function StoreStudio({
       >
         {panelOpen && (
           <aside className="wm-studio-panel" aria-label="Contextual editor">
-            {/* Compact Tab Strip */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', borderBottom: '1px solid var(--wm-line)', background: '#f8fafc', flexShrink: 0 }}>
-              {tabs.map((t) => (
-                <button
-                  key={t.key}
-                  type="button"
-                  onClick={() => setTab(t.key)}
-                  style={{
-                    border: 0,
-                    borderBottom: `2px solid ${tab === t.key ? 'var(--wm-blue)' : 'transparent'}`,
-                    background: tab === t.key ? '#fff' : 'transparent',
-                    color: tab === t.key ? 'var(--wm-blue)' : 'var(--wm-muted)',
-                    padding: '10px 4px',
-                    fontSize: '0.75rem',
-                    fontWeight: tab === t.key ? 500 : 400,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {t.label}
-                </button>
-              ))}
+            {/* Compact TabPillGlide Tab Strip */}
+            <div style={{ padding: '10px 10px 0', background: '#fff', flexShrink: 0 }}>
+              <AnimatedTabs stretch items={tabs} value={tab} onChange={setTab} />
             </div>
 
             <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -255,7 +248,7 @@ export function StoreStudio({
                           key={key}
                           type="button"
                           disabled={busy}
-                          onClick={() => savePatch({ active_direction: key }, `Direction: ${key}`)}
+                          onClick={() => savePatch({ active_direction: key }, `Direction: ${key}`, true)}
                           className={`wm-btn wm-btn-sm ${biz.active_direction === key ? 'wm-btn-blue' : ''}`}
                           style={{ textTransform: 'capitalize', padding: '0 4px', fontSize: '0.75rem' }}
                         >
@@ -339,16 +332,28 @@ export function StoreStudio({
                 <>
                   <form onSubmit={runCommand} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <label className="wm-label" htmlFor="studio-cmd">Quick command</label>
-                    <input
-                      id="studio-cmd"
-                      className="wm-input"
-                      placeholder='e.g. "switch to editorial"'
-                      value={command}
-                      onChange={(e) => setCommand(e.target.value)}
+                    <div
+                      className="wm-elastic-wrap"
+                      data-focused={cmdFocused}
+                      data-typing={command.length > 0}
+                    >
+                      <input
+                        id="studio-cmd"
+                        className="wm-input"
+                        placeholder='e.g. "switch to editorial"'
+                        value={command}
+                        onFocus={() => setCmdFocused(true)}
+                        onBlur={() => setCmdFocused(false)}
+                        onChange={(e) => setCommand(e.target.value)}
+                      />
+                    </div>
+                    <ButtonToProgress
+                      type="submit"
+                      loading={busy}
+                      loadingLabel="Applying…"
+                      className="wm-btn wm-btn-blue wm-btn-sm"
+                      label="Apply"
                     />
-                    <button type="submit" disabled={busy} className="wm-btn wm-btn-blue wm-btn-sm">
-                      Apply
-                    </button>
                   </form>
 
                   <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -373,14 +378,13 @@ export function StoreStudio({
                         }}
                       />
                     </label>
-                    <button
-                      type="button"
+                    <ButtonToProgress
+                      loading={busy}
+                      loadingLabel="Saving…"
                       className="wm-btn wm-btn-sm wm-btn-blue"
-                      disabled={busy}
                       onClick={() => savePatch({ brand_name: biz.brand_name, directions_json: biz.directions_json })}
-                    >
-                      Save text
-                    </button>
+                      label="Save text"
+                    />
                   </div>
                 </>
               )}
@@ -416,14 +420,11 @@ export function StoreStudio({
                           {formatMoney(p.retail_price_cents, 'EUR', biz.active_locale)}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="wm-btn wm-btn-sm"
-                        style={{ height: 24, fontSize: '0.68rem', padding: '0 7px' }}
-                        onClick={() => toggleProductActive(p)}
-                      >
-                        {p.active === 1 ? 'Hide' : 'Show'}
-                      </button>
+                      <ToggleSquash
+                        checked={p.active === 1}
+                        label={`Show ${p.title} in storefront`}
+                        onChange={() => toggleProductActive(p)}
+                      />
                     </div>
                   ))}
                 </div>
@@ -448,14 +449,13 @@ export function StoreStudio({
                       onChange={(e) => setBiz({ ...biz, seo_json: { ...biz.seo_json, descriptionEn: e.target.value } })}
                     />
                   </label>
-                  <button
-                    type="button"
+                  <ButtonToProgress
+                    loading={busy}
+                    loadingLabel="Saving…"
                     className="wm-btn wm-btn-sm wm-btn-blue"
-                    disabled={busy}
                     onClick={() => savePatch({ seo_json: biz.seo_json }, 'SEO saved')}
-                  >
-                    Save SEO
-                  </button>
+                    label="Save SEO"
+                  />
                   <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 10 }}>
                     <div className="wm-meta" style={{ marginBottom: 6 }}>Store URL</div>
                     <div className="wm-mono" style={{ fontSize: '0.76rem', color: 'var(--wm-blue)', overflowWrap: 'anywhere' }}>
@@ -497,12 +497,14 @@ export function StoreStudio({
         {/* Dominant Full-Page Live Storefront Preview */}
         <div className="wm-studio-canvas">
           <div className="wm-studio-preview-frame" style={{ width: frameWidth }}>
-            <StorefrontView
-              business={biz}
-              products={products}
-              embedded
-              onApproveProductPhoto={approveProductPhoto}
-            />
+            <SkeletonHandoff loading={previewSwitching}>
+              <StorefrontView
+                business={biz}
+                products={products}
+                embedded
+                onApproveProductPhoto={approveProductPhoto}
+              />
+            </SkeletonHandoff>
           </div>
         </div>
       </div>
