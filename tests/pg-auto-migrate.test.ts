@@ -20,6 +20,7 @@ test('ADDITIVE_PG_MIGRATIONS stays in sync with supabase/migrations 026–029', 
     '027_project_intelligence.sql',
     '028_master_evolution.sql',
     '029_capability_development.sql',
+    '030_whoismoth_commerce.sql',
   ];
   assert.deepEqual(
     ADDITIVE_PG_MIGRATIONS.map((m) => m.name),
@@ -77,11 +78,12 @@ test('ensurePostgresSchema auto-applies 026–029 from 025 and caches completion
   const version = await ensurePostgresSchema(fakePg);
   assert.equal(version, EXPECTED_SCHEMA);
   assert.equal(lockAcquired, true);
-  assert.equal(ranSql.length, 4);
+  assert.equal(ranSql.length, 5);
   assert.ok(applied.has('026_trace_hiq.sql'));
   assert.ok(applied.has('027_project_intelligence.sql'));
   assert.ok(applied.has('028_master_evolution.sql'));
   assert.ok(applied.has('029_capability_development.sql'));
+  assert.ok(applied.has('030_whoismoth_commerce.sql'));
 
   // Subsequent calls must hit the cache with zero DB queries.
   const countAfterFirst = queryCount;

@@ -4,7 +4,6 @@ import type { Metadata } from 'next';
 import { currentUser, safeNext } from '@/lib/session.ts';
 import { loginAction } from '@/app/actions/auth.ts';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
-import { IntentChoice, nextForSide } from '@/components/IntentChoice.tsx';
 import { AuthCard, AuthSwitch, GoogleButton } from '@/components/AuthCard.tsx';
 
 export const metadata: Metadata = { title: 'Sign in' };
@@ -19,14 +18,12 @@ const ERRORS: Record<string, string> = {
   slow: 'Too many attempts. Wait a few minutes.',
 };
 
-export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; error?: string; as?: string }> }) {
+export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
   const sp = await searchParams;
-  const as = sp.as === 'pro' || sp.as === 'client' ? sp.as : '';
-  const next = nextForSide(as, safeNext(sp.next));
+  const next = safeNext(sp.next) || '/dashboard';
   if (await currentUser()) redirect(next);
   return (
-    <AuthCard title="Welcome back" sub="Sign in to your projects and seats.">
-      <IntentChoice base="/login" as={as} next={next} />
+    <AuthCard title="Welcome back" sub="Sign in to manage your stores and orders.">
       {sp.error && ERRORS[sp.error] ? (
         <p className="notice notice-bad small" style={{ marginBottom: 16 }}>
           {ERRORS[sp.error]}

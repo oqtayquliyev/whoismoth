@@ -1,439 +1,473 @@
 import Link from 'next/link';
-import type { Metadata } from 'next';
-import { currentUser } from '@/lib/session.ts';
-import { listTables } from '@/lib/tables.ts';
-import { getDb } from '@/lib/db.ts';
-import { verifiedTraceForProducts } from '@/lib/trace/store.ts';
-import { clientFacts, jobFromTable, type JobView } from '@/lib/jobView.ts';
-import { DEMO_PROJECTS } from '@/lib/demoProjects.ts';
-import { ProjectBox } from '@/components/ProjectBox.tsx';
-import { CentralSearch } from '@/components/CentralSearch.tsx';
-import { ExploreGraph } from '@/components/human/ExploreGraph.tsx';
-import { EmpathyValueInfographic } from '@/components/human/EmpathyValueInfographic.tsx';
-import { CounterRoll, FlipCard } from '@/components/MotionEffects.tsx';
-import { cachedGraph } from '@/lib/human/cache.ts';
-import { budget, hxIndex } from '@/lib/human/store.ts';
-import { getGlobalMarketOverview, listProjectBlueprints } from '@/lib/human/projectIntelligence.ts';
-import { listAssessments } from '@/lib/human/assessments.ts';
-import { liveFees } from '@/lib/content/fees.ts';
-import { ldScript } from '@/lib/content/jsonld.ts';
-import { faqJsonLd } from '@/lib/seo.ts';
-import { money } from '@/lib/roles.ts';
+import { HeroGenerator } from '@/components/commerce/HeroGenerator.tsx';
+import { HowItWorksAccordion } from '@/components/commerce/HowItWorksAccordion.tsx';
 
-export const metadata: Metadata = {
-  title: { absolute: 'WhoIsMoth · Human Capabilities Research, Role Market & Project Intelligence' },
-  description:
-    'Understanding what makes humans valuable in the AI era: explore 1,000+ human capabilities, behavioral assessments, 1,000+ role outlooks, 200+ project templates, and live multi-role projects.',
-  alternates: { canonical: '/' },
-};
+function ArrowIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M3.5 8h9m0 0-3.5-3.5M12.5 8 9 11.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
-export const dynamic = 'force-dynamic';
-
-const RESEARCH_METHODS = [
+const FAQS = [
   {
-    name: 'Situational Judgment Tests (SJTs)',
-    tag: 'Validated',
-    front: 'Realistic workplace dilemmas with competing trade-offs and non-obvious consequences.',
-    back: 'Scored against domain-expert behavioral rubrics across recognition, calibration, and constructive agency—never self-rated adjectives.',
+    q: 'What does the first release cover?',
+    a: 'Germany in English and German, priced in EUR, focused on travel accessories with up to 10 products per store.',
   },
   {
-    name: 'Cognitive Flexibility Tasks',
-    tag: 'Validated',
-    front: 'Mid-stream rule inversions and shifting constraints that expose rigid heuristics.',
-    back: 'Measures how rapidly a person releases sunk-cost assumptions and identifies durable invariants when the operating environment changes.',
+    q: 'Are market numbers guaranteed?',
+    a: 'No. Every value is labeled Verified, Estimated, or AI hypothesis with its source and date.',
   },
   {
-    name: 'Behavioral Trust & Cooperation Games',
-    tag: 'Experimental',
-    front: 'Multi-round shared-resource interactions testing reciprocity, boundaries, and repair.',
-    back: 'Captures how individuals distinguish situational noise from bad faith and protect long-horizon collaborative value.',
+    q: 'Can I preview before paying?',
+    a: 'Yes. Generate and customize a full storefront preview for free. Paid plans unlock publishing.',
   },
   {
-    name: 'Assessment Center Simulations',
-    tag: 'Validated',
-    front: 'High-stakes leadership and operational triage exercises under incomplete information.',
-    back: 'Evaluates reversible bet sizing, single-owner accountability, and calm alignment under acute time pressure.',
-  },
-  {
-    name: 'Critical Incident Technique',
-    tag: 'Validated',
-    front: 'Structured analysis of concrete high-impact decisions and rejected alternatives.',
-    back: 'Directly connected to our TRACE Human Contribution Index—requiring verifiable evidence of reasoning and authorship.',
-  },
-  {
-    name: 'Observational & Consequence Drills',
-    tag: 'Experimental',
-    front: 'Contextual signal reading across cultures, stakeholders, and cascading failure modes.',
-    back: 'Reveals how accurately people interpret indirect cues and sequence containment before speculation.',
+    q: 'Are the generated legal pages ready to publish?',
+    a: 'No. Impressum, GDPR, AGB, and withdrawal texts are drafts to review with a legal professional.',
   },
 ];
 
-export default async function Home() {
-  const [user, real, fees, graph, liveStats, idx, assessments, blueprints] = await Promise.all([
-    currentUser(),
-    listTables({ sort: 'top', limit: 3 }),
-    liveFees(),
-    budget('home global graph', cachedGraph('market', '', '', 1), 4000),
-    budget('home market overview', getGlobalMarketOverview(), 4000),
-    hxIndex(),
-    listAssessments(),
-    listProjectBlueprints(),
-  ]);
-
-  const [facts, traceMap] = await Promise.all([
-    clientFacts(real.map((t) => t.product.owner_id)),
-    real.length ? verifiedTraceForProducts(await getDb(), real.map((t) => t.product.id)) : Promise.resolve(new Map()),
-  ]);
-
-  const jobs: JobView[] = [
-    ...real.map((t) => jobFromTable(t, facts.get(t.product.owner_id), Date.now(), traceMap.get(t.product.id))),
-    ...DEMO_PROJECTS,
-  ].slice(0, 3);
-
-  const proHref = user ? '/tables?start=1&as=pro' : '/signup?as=pro';
-
-  const capsByFamily = new Map<string, number>();
-  for (const c of idx.list) {
-    capsByFamily.set(c.family_id, (capsByFamily.get(c.family_id) ?? 0) + 1);
-  }
-
-  const stats = liveStats ?? {
-    totalRoles: 1000,
-    industriesCount: 100,
-    capabilitiesCount: idx.list.length,
-    familiesCount: idx.families.length,
-    futureRolesCount: 60,
-    growingPct: 68,
-    openProjectsCount: real.length,
-    openSeatsCount: 0,
-    activeProsCount: 0,
-    templatesCount: blueprints.length,
-    assessmentsCount: assessments.length,
-  };
-
-  const featuredTemplates = blueprints
-    .filter((b) => ['saas-product', 'ai-product', 'security-audit', 'market-research-strategy'].includes(b.slug))
-    .concat(blueprints.slice(0, 4))
-    .filter((b, i, arr) => arr.findIndex((x) => x.slug === b.slug) === i)
-    .slice(0, 4);
-
-  const faq: [string, string][] = [
-    ['What is WhoIsMoth?', 'A human capabilities research platform and multi-role project workspace mapping what makes humans valuable, measuring behavioral judgment, and turning complex initiatives into accountable teams.'],
-    ['How are capabilities measured?', 'Through situational judgment tests, cognitive flexibility tasks, trust games, and project-based TRACE Human Contribution evidence—clearly distinguishing self-reported, observed, and externally validated signals.'],
-    ['How does the Project Planner work?', `Pick from ${stats.templatesCount.toLocaleString()} structured templates or describe a custom initiative to generate phases, deliverables, roles, required human capabilities, and a live hiring table.`],
-    ['How do live multi-role projects work?', `One project table for your entire team with a flat ${fees.clientPct}% client fee, pros keeping ${100 - fees.proPct}%, and verified Human Insight Question proposals.`],
-  ];
-
+export default function HomePage() {
   return (
-    <div className="res-home">
-      <script type="application/ld+json" dangerouslySetInnerHTML={ldScript(faqJsonLd(faq))} />
+    <>
+      <HeroGenerator />
 
-      {/* 1. HERO — HUMAN CAPABILITIES RESEARCH */}
-      <section className="res-hero">
-        <div className="wrap res-hero-in">
-          <div className="res-hero-copy">
-            <h1>Understanding what makes humans valuable.</h1>
-            <p className="res-hero-sub">
-              An open research index of <strong className="tnum">{stats.capabilitiesCount.toLocaleString()}</strong> human capabilities,{' '}
-              <strong className="tnum">{stats.totalRoles.toLocaleString()}</strong> evolving professions, interactive behavioral assessments,
-              and structured project intelligence for the AI era.
-            </p>
-            <div className="res-hero-cta">
-              <Link href="/human-jobs/capabilities" className="btn btn-orange btn-lg">
-                Explore Human Capabilities
-              </Link>
-              <Link href="/assessments" className="btn btn-ink btn-lg">
-                Discover Your Potential
-              </Link>
-              <Link href="/human-jobs/roles" className="btn btn-lg">
-                Explore the Future of Work
-              </Link>
-            </div>
-          </div>
-
-          <div className="res-hero-search">
-            <CentralSearch
-              rolesCount={stats.totalRoles}
-              capabilitiesCount={stats.capabilitiesCount}
-              templatesCount={stats.templatesCount}
-            />
-          </div>
+      {/* Quiet scope / ecosystem row */}
+      <div className="wm-scope-strip">
+        <div className="wm-container wm-scope-row">
+          <span>Germany (DE)</span>
+          <span>EUR · 19% VAT</span>
+          <span>DE / EN Stores</span>
+          <span>Travel Accessories</span>
+          <span>Whop Ready</span>
+          <span>Draft Legal Checks</span>
         </div>
-      </section>
+      </div>
 
-      {/* EDITORIAL INTERACTIVE INFOGRAPHIC DIRECTLY BELOW HERO */}
-      <EmpathyValueInfographic />
-
-      {/* LIVE RESEARCH METRICS STRIP */}
-      <section className="res-metrics-band" aria-label="Live research database metrics">
-        <div className="wrap res-metrics-grid">
-          <Link href="/human-jobs/capabilities" className="res-metric">
-            <strong className="tnum">
-              <CounterRoll value={stats.capabilitiesCount} />
-            </strong>
-            <span>Human capabilities across {stats.familiesCount} families</span>
-          </Link>
-          <Link href="/human-jobs/roles" className="res-metric">
-            <strong className="tnum">
-              <CounterRoll value={stats.totalRoles} />
-            </strong>
-            <span>Professions across {stats.industriesCount} industries</span>
-          </Link>
-          <Link href="/assessments" className="res-metric">
-            <strong className="tnum">
-              <CounterRoll value={stats.assessmentsCount} />
-            </strong>
-            <span>Behavioral assessments &amp; lab exercises</span>
-          </Link>
-          <Link href="/project-planner" className="res-metric">
-            <strong className="tnum">
-              <CounterRoll value={stats.templatesCount} />
-            </strong>
-            <span>Structured project templates</span>
-          </Link>
-        </div>
-      </section>
-
-      {/* 2. EXPLORE HUMAN CAPABILITIES */}
-      <section className="wrap res-sec" aria-labelledby="res-caps-h">
-        <div className="res-sec-head">
-          <div>
-            <h2 id="res-caps-h">Explore Human Capabilities</h2>
-            <p className="res-sec-sub">
-              Every capability is documented with observable behavioral indicators, AI exposure context, assessment methods, and deliberate practice pathways.
-            </p>
+      {/* Section 2: 3-column clarity row */}
+      <section className="wm-section" id="product">
+        <div className="wm-container">
+          <div className="wm-section-head">
+            <div className="wm-eyebrow">Built for clarity</div>
+            <h2>The way launching a store should’ve worked</h2>
+            <p>One focused workspace from first idea to buyer checkout.</p>
           </div>
-          <div className="res-sec-right">
-            <span className="count-chip tnum">{stats.familiesCount} Research families</span>
-            <Link href="/human-jobs/capabilities" className="btn btn-sm">
-              View all {stats.capabilitiesCount.toLocaleString()} capabilities →
-            </Link>
-          </div>
-        </div>
 
-        <div className="res-fam-grid">
-          {idx.families.slice(0, 9).map((fam) => {
-            const count = capsByFamily.get(fam.id) ?? 0;
-            return (
-              <Link key={fam.id} href={`/human-jobs/capabilities?f=${fam.id}`} className="res-fam-card m-spot">
-                <div className="res-fam-top">
-                  <span className="res-fam-arrow" aria-hidden="true">→</span>
-                  <span className="count-chip tnum">{count} capabilities</span>
+          <div className="wm-trio">
+            <div className="wm-trio-card">
+              <div className="wm-trio-visual">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                  {['Munich · Cabin Sets', 'Berlin · Daypacks', 'Cologne · Cube Bundles'].map((item, i) => (
+                    <div
+                      key={item}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '10px 12px',
+                        borderRadius: 11,
+                        background: '#fff',
+                        border: '1px solid #e2e8f0',
+                        fontSize: '0.84rem',
+                        fontWeight: 600,
+                        color: 'var(--wm-navy)',
+                      }}
+                    >
+                      <span>{item}</span>
+                      <span className="wm-mono" style={{ color: i === 2 ? 'var(--wm-blue)' : 'var(--wm-muted)', fontSize: '0.78rem' }}>
+                        {i === 2 ? '83' : i === 0 ? '81' : '78'}
+                      </span>
+                    </div>
+                  ))}
                 </div>
-                <h3>{fam.name}</h3>
-                <p>{fam.summary}</p>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* 3. MEASURE YOUR HUMAN CAPABILITIES */}
-      <section className="res-band-tint" aria-labelledby="res-asmt-h">
-        <div className="wrap res-sec">
-          <div className="res-sec-head">
-            <div>
-              <h2 id="res-asmt-h">Measure Your Human Capabilities</h2>
-              <p className="res-sec-sub">
-                Skip personality quizzes. Test your judgment through situational dilemmas, rule shifts, trust games, and crisis triage—with concrete development drills.
-              </p>
+              </div>
+              <h3>Pick a market</h3>
+              <p>Compare German city niches with honest Verified and Estimated labels.</p>
             </div>
-            <div className="res-sec-right">
-              <span className="count-chip tnum">{stats.assessmentsCount} Assessments</span>
-              <Link href="/assessments" className="btn btn-ink btn-sm">
-                Open development platform →
-              </Link>
-            </div>
-          </div>
 
-          <div className="res-asmt-grid">
-            {assessments.slice(0, 6).map((a) => (
-              <article key={a.id} className="res-asmt-card m-spot">
-                <div className="res-asmt-top">
-                  <span className={a.validationStatus === 'validated' ? 'asmt-val' : 'asmt-exp'}>
-                    {a.validationStatus === 'validated' ? 'Validated' : 'Experimental'}
-                  </span>
-                  <span className="count-chip tnum">~{a.durationMinutes} min</span>
+            <div className="wm-trio-card">
+              <div className="wm-trio-visual" style={{ alignItems: 'center' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, width: '100%' }}>
+                  {[
+                    { name: 'Premium', bg: '#0B1F3A', fg: '#fff' },
+                    { name: 'Playful', bg: '#1D4ED8', fg: '#fff' },
+                    { name: 'Minimal', bg: '#fff', fg: '#0B1F3A' },
+                  ].map((d) => (
+                    <div
+                      key={d.name}
+                      style={{
+                        height: 112,
+                        borderRadius: 14,
+                        background: d.bg,
+                        color: d.fg,
+                        border: '1px solid #cbd5e1',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'flex-end',
+                        padding: 10,
+                        fontSize: '0.76rem',
+                        fontWeight: 600,
+                      }}
+                    >
+                      {d.name}
+                    </div>
+                  ))}
                 </div>
-                <h3>{a.title}</h3>
-                <p>{a.summary}</p>
-                <div className="res-asmt-foot">
-                  <span>{a.methodology}</span>
-                  <Link href={`/assessments/${a.slug}?start=1`} className="res-inline-link">
-                    Launch →
-                  </Link>
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 4. UNDERSTAND THE FUTURE OF WORK (PRESERVED ROLE MARKET GRAPH) */}
-      <section className="wrap res-sec" aria-labelledby="res-fow-h">
-        <div className="res-sec-head">
-          <div>
-            <h2 id="res-fow-h">Understand the Future of Work</h2>
-            <p className="res-sec-sub">
-              Explore how {stats.totalRoles.toLocaleString()} professions connect to human capabilities, AI exposure, and emerging roles. Click any node to drill in or expand fullscreen.
-            </p>
-          </div>
-          <div className="res-sec-right">
-            <span className="count-chip tnum">{stats.totalRoles.toLocaleString()} Professions</span>
-            <Link href="/human-jobs/roles" className="btn btn-sm">
-              Explore role market →
-            </Link>
-          </div>
-        </div>
-
-        <ExploreGraph
-          initial={graph ?? null}
-          start={{ kind: 'market', id: '' }}
-          variant="landing"
-          liveStats={stats}
-        />
-      </section>
-
-      {/* 5. FOR ORGANIZATIONS — PROJECT INTELLIGENCE */}
-      <section className="res-band-tint" aria-labelledby="res-org-h">
-        <div className="wrap res-sec">
-          <div className="res-sec-head">
-            <div>
-              <h2 id="res-org-h">Design capability-backed project teams.</h2>
-              <p className="res-sec-sub">
-                Start from an industry template or describe your initiative. Generate clear execution phases, required roles, essential human capabilities, and an actionable hiring table.
-              </p>
+              </div>
+              <h3>Choose a style</h3>
+              <p>Switch instantly between three distinct storefront directions.</p>
             </div>
-            <div className="res-sec-right">
-              <span className="count-chip tnum">{stats.templatesCount.toLocaleString()} Project templates</span>
-              <Link href="/project-planner" className="btn btn-orange btn-sm">
-                Open Project Planner →
-              </Link>
-            </div>
-          </div>
 
-          <div className="res-org-grid">
-            {featuredTemplates.map((bp) => (
-              <Link key={bp.slug} href={`/project-planner?type=${encodeURIComponent(bp.slug)}`} className="res-org-card m-spot">
-                <div className="res-org-top">
-                  <h3>{bp.name}</h3>
-                  <span className="count-chip tnum">{bp.roles.length} roles</span>
-                </div>
-                <p>{bp.summary}</p>
-                <div className="pp-tpl-meta tnum">
-                  <span>{bp.category}</span>
-                  <span>·</span>
-                  <span>~{bp.typicalWeeks}w</span>
-                  <span>·</span>
-                  <span>{money(bp.typicalBudgetCents)}</span>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 6. OPEN PROJECTS (PRESERVED EXACT PROJECTBOX WORKSPACE) */}
-      <section className="wrap res-sec" aria-labelledby="pj-title">
-        <div className="res-sec-head">
-          <div>
-            <h2 id="pj-title">Open Projects</h2>
-            <p className="res-sec-sub">
-              Apply directly to specific roles with your reasoning and human judgment—no paid bids, transparent role budgets.
-            </p>
-          </div>
-          <div className="res-sec-right">
-            <span className="count-chip tnum">{jobs.length} Featured tables</span>
-            <Link href="/tables" className="btn btn-sm">
-              See all open projects →
-            </Link>
-          </div>
-        </div>
-        <div className="pb-grid">
-          {jobs.map((j) => (
-            <ProjectBox key={j.id} job={j} applyHref={j.example ? proHref : undefined} />
-          ))}
-        </div>
-      </section>
-
-      {/* 7. RESEARCH & METHODOLOGY */}
-      <section className="res-band-tint" aria-labelledby="res-meth-h">
-        <div className="wrap res-sec">
-          <div className="res-sec-head">
-            <div>
-              <h2 id="res-meth-h">Research &amp; Methodology</h2>
-              <p className="res-sec-sub">
-                We separate self-perception from observed behavior and real-world project proof. Flip any method card to inspect how it works.
-              </p>
-            </div>
-            <div className="res-sec-right">
-              <span className="count-chip tnum">{RESEARCH_METHODS.length} Methods</span>
-            </div>
-          </div>
-
-          <div className="res-meth-grid">
-            {RESEARCH_METHODS.map((m) => (
-              <FlipCard
-                key={m.name}
-                className="res-flip"
-                front={
-                  <div className="res-flip-face">
-                    <span className={m.tag === 'Validated' ? 'asmt-val' : 'asmt-exp'}>{m.tag}</span>
-                    <h3>{m.name}</h3>
-                    <p>{m.front}</p>
-                    <span className="res-flip-hint">Click to inspect scoring →</span>
+            <div className="wm-trio-card">
+              <div className="wm-trio-visual" style={{ gap: 8 }}>
+                {[
+                  { label: 'Catalog & sample check', ok: true },
+                  { label: '19% VAT net margin', ok: true },
+                  { label: 'Impressum & GDPR draft', ok: false },
+                ].map((row) => (
+                  <div
+                    key={row.label}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '10px 12px',
+                      borderRadius: 11,
+                      background: row.ok ? 'var(--wm-soft)' : '#fff',
+                      border: `1px solid ${row.ok ? '#bfdbfe' : '#e2e8f0'}`,
+                      fontSize: '0.82rem',
+                      fontWeight: 600,
+                      color: 'var(--wm-navy)',
+                    }}
+                  >
+                    <span>{row.label}</span>
+                    <span style={{ color: row.ok ? 'var(--wm-blue)' : 'var(--wm-muted)' }}>{row.ok ? '✓' : 'Draft'}</span>
                   </div>
-                }
-                back={
-                  <div className="res-flip-face res-flip-back">
-                    <h3>{m.name}</h3>
-                    <p>{m.back}</p>
-                    <span className="res-flip-hint">← Flip back</span>
+                ))}
+              </div>
+              <h3>Approve & launch</h3>
+              <p>Complete one short readiness checklist before going live.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 3: Alternating feature rows (matching Cliento rhythm) */}
+      <section className="wm-section" style={{ paddingTop: 24 }}>
+        <div className="wm-container">
+          <div className="wm-section-head">
+            <div className="wm-eyebrow">Core features</div>
+            <h2>Built for sellers, not developers</h2>
+            <p>Clear structure for products, margins, localization, and orders.</p>
+          </div>
+
+          <div className="wm-alt-list">
+            <div className="wm-alt-row">
+              <div className="wm-alt-visual dark">
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#94a3b8', marginBottom: 16 }}>
+                  <span>Store styles</span>
+                  <span>Ready to switch</span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {[
+                    { name: 'Isarline Atelier', bg: '#1e293b', fg: '#fff' },
+                    { name: 'Isarline Go', bg: '#1d4ed8', fg: '#fff' },
+                    { name: 'Isarline Minimal', bg: '#fff', fg: '#0b1f3a' },
+                  ].map((s) => (
+                    <div
+                      key={s.name}
+                      style={{
+                        padding: '16px 18px',
+                        borderRadius: 14,
+                        background: s.bg,
+                        color: s.fg,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        fontFamily: 'var(--wm-serif)',
+                        fontSize: '1.25rem',
+                      }}
+                    >
+                      <span>{s.name}</span>
+                      <ArrowIcon />
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="wm-alt-copy">
+                <h3>Three distinct brand directions</h3>
+                <p>Every prompt builds three complete looks with separate palettes, typography, and audience positioning.</p>
+                <div className="wm-big-metric">3</div>
+                <div className="wm-big-metric-label">Store styles generated per idea</div>
+              </div>
+            </div>
+
+            <div className="wm-alt-row rev">
+              <div className="wm-alt-visual blue">
+                <div style={{ background: '#0a1424', borderRadius: 16, padding: 18, marginBottom: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#93c5fd', marginBottom: 10 }}>
+                    <span>Build progress</span>
+                    <span className="wm-mono">12 / 12</span>
                   </div>
-                }
+                  <div style={{ height: 6, background: '#1e3a5f', borderRadius: 99, overflow: 'hidden' }}>
+                    <div style={{ width: '100%', height: '100%', background: '#60a5fa' }} />
+                  </div>
+                </div>
+                <div style={{ background: '#fff', color: 'var(--wm-navy)', borderRadius: 16, padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {['Regional check saved', 'DE & EN copy localized', 'SEO sitemap generated'].map((line) => (
+                    <div key={line} style={{ fontSize: '0.88rem', fontWeight: 600, display: 'flex', justifyContent: 'space-between' }}>
+                      <span>{line}</span>
+                      <span style={{ color: 'var(--wm-blue)' }}>Done</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="wm-alt-copy">
+                <h3>Resumable step-by-step build</h3>
+                <p>No fake spinners. Each of the twelve steps saves to your database and resumes if interrupted.</p>
+                <div className="wm-big-metric">12</div>
+                <div className="wm-big-metric-label">Saved checkpoints per store</div>
+              </div>
+            </div>
+
+            <div className="wm-alt-row">
+              <div className="wm-alt-visual">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 16 }}>
+                  <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--wm-muted)' }}>Weekender Cabin Bag</span>
+                  <span className="wm-mono" style={{ fontSize: '1.35rem', fontWeight: 600, color: 'var(--wm-navy)' }}>€79.00</span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.86rem' }}>
+                  {[
+                    ['VAT (19% DE)', '− €12.61'],
+                    ['Supplier + shipping', '− €30.40'],
+                    ['Fees + returns + ads', '− €15.20'],
+                    ['Net profit', '€20.79 (26.3%)'],
+                  ].map(([k, v], idx) => (
+                    <div
+                      key={k}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        paddingTop: idx === 3 ? 10 : 0,
+                        borderTop: idx === 3 ? '1px solid var(--wm-line)' : '0',
+                        fontWeight: idx === 3 ? 700 : 500,
+                        color: idx === 3 ? 'var(--wm-blue)' : 'var(--wm-ink-2)',
+                      }}
+                    >
+                      <span>{k}</span>
+                      <span className="wm-mono">{v}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="wm-alt-copy">
+                <h3>Honest net margins after VAT</h3>
+                <p>See real profit after supplier cost, shipping, German VAT, payment fees, returns, and ads.</p>
+                <div className="wm-big-metric">10</div>
+                <div className="wm-big-metric-label">Focused products per v1 store</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 4: Dark Navy Bento Band */}
+      <section className="wm-dark-band">
+        <div className="wm-container">
+          <div className="wm-section-head">
+            <div className="wm-eyebrow">Store essentials</div>
+            <h2>Everything your store needs — in one place</h2>
+            <p>Designed from reusable blocks so every storefront stays fast and reliable.</p>
+          </div>
+
+          <div className="wm-bento">
+            <div className="wm-bento-card photo">
+              <img
+                src="/images/travel_weekender_bag.jpg"
+                alt="Studio photo of a navy weekender cabin bag"
+                referrerPolicy="no-referrer"
               />
+            </div>
+
+            <div className="wm-bento-card white">
+              <div>
+                <h3>Culturally localized</h3>
+                <p>Native German and English storefront copy, EUR pricing, and EU delivery notes.</p>
+              </div>
+              <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--wm-blue)' }}>DE · EN · EUR</div>
+            </div>
+
+            <div className="wm-bento-card blue">
+              <div className="wm-bento-num">19%</div>
+              <div>
+                <h3>German VAT aware</h3>
+                <p>End prices show statutory VAT cleanly in cart, checkout, and margin math.</p>
+              </div>
+            </div>
+
+            <div className="wm-bento-card white">
+              <div>
+                <h3>Manual fulfilment</h3>
+                <p>Track stock, orders, carriers, tracking numbers, and refunds from one table.</p>
+              </div>
+            </div>
+
+            <div className="wm-bento-card blue">
+              <div>
+                <h3>Draft legal suite</h3>
+                <p>Impressum, GDPR, AGB, Widerrufsbelehrung, GPSR, and VerpackG checklist items.</p>
+              </div>
+            </div>
+
+            <div className="wm-bento-card white">
+              <div>
+                <h3>Consent-aware funnel</h3>
+                <p>Visit, product view, add to cart, and purchase tracked only with buyer consent.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 5: Before -> After Hub Diagram */}
+      <section className="wm-section">
+        <div className="wm-container">
+          <div className="wm-section-head">
+            <div className="wm-eyebrow">Before → After</div>
+            <h2>From scattered tools to one clean store</h2>
+            <p>Replace disconnected spreadsheets and guesswork with one structured flow.</p>
+          </div>
+
+          <div className="wm-hub-grid">
+            <div className="wm-hub-chaos">
+              {['Spreadsheets', 'Theme fixes', 'Suppliers', 'VAT math', 'SEO tags', 'Legal drafts'].map((t) => (
+                <span key={t} className="wm-hub-chip">
+                  {t}
+                </span>
+              ))}
+            </div>
+
+            <div className="wm-hub-center">
+              <span>whoismoth</span>
+            </div>
+
+            <div className="wm-hub-outputs">
+              {['Storefront & cart', 'Unit economics', 'DE / EN copy', 'Orders & tracking', 'Readiness checklist'].map((t) => (
+                <div key={t} className="wm-hub-out">
+                  <span className="wm-hub-dot" />
+                  <span>{t}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 6: Mobile Storefront Showcase */}
+      <section className="wm-mobile-band">
+        <div className="wm-container">
+          <div className="wm-section-head" style={{ marginBottom: 42 }}>
+            <div className="wm-eyebrow">Mobile-ready</div>
+            <h2>Your storefront, ready on every phone</h2>
+            <p>Fast checkout and clean product photography out of the box.</p>
+          </div>
+
+          <div className="wm-phone-wrap">
+            <span className="wm-float-tag" style={{ top: 44, left: 10 }}>
+              3 brand directions
+            </span>
+            <span className="wm-float-tag" style={{ top: 132, left: -12 }}>
+              DE / EN switcher
+            </span>
+            <span className="wm-float-tag" style={{ top: 68, right: 12 }}>
+              Cart & Demo checkout
+            </span>
+            <span className="wm-float-tag" style={{ top: 170, right: -8 }}>
+              19% VAT included
+            </span>
+
+            <div className="wm-phone-frame">
+              <div style={{ padding: '14px 16px 10px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontFamily: 'var(--wm-serif)', fontSize: '1.05rem', color: 'var(--wm-navy)' }}>Isarline</span>
+                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--wm-muted)' }}>Bag (1)</span>
+              </div>
+              <img
+                src="/images/travel_packing_cubes.jpg"
+                alt="Compression packing cubes travel set preview"
+                referrerPolicy="no-referrer"
+                style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', display: 'block' }}
+              />
+              <div style={{ padding: '16px 16px 26px', textAlign: 'left' }}>
+                <div style={{ fontFamily: 'var(--wm-serif)', fontSize: '1.22rem', color: 'var(--wm-navy)', marginBottom: 4 }}>
+                  Compression Packing Cubes
+                </div>
+                <div className="wm-mono" style={{ fontSize: '0.92rem', color: 'var(--wm-blue)', fontWeight: 600, marginBottom: 14 }}>
+                  €34.00 · incl. VAT
+                </div>
+                <div style={{ background: 'var(--wm-navy)', color: '#fff', textAlign: 'center', padding: '10px', borderRadius: 10, fontSize: '0.84rem', fontWeight: 600 }}>
+                  Add to bag
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 7: How it works accordion */}
+      <section className="wm-section" id="how-it-works">
+        <div className="wm-container">
+          <div className="wm-section-head">
+            <div className="wm-eyebrow">How it works</div>
+            <h2>Simple workflow built for clarity</h2>
+            <p>Go from a single sentence to a reviewable storefront.</p>
+          </div>
+
+          <HowItWorksAccordion />
+        </div>
+      </section>
+
+      {/* Compact FAQ */}
+      <section className="wm-section" id="faq" style={{ paddingTop: 12 }}>
+        <div className="wm-container" style={{ maxWidth: 780 }}>
+          <div className="wm-section-head" style={{ marginBottom: 32 }}>
+            <div className="wm-eyebrow">FAQ</div>
+            <h2>Short answers</h2>
+          </div>
+
+          <div style={{ borderTop: '1px solid var(--wm-line)' }}>
+            {FAQS.map((f) => (
+              <div key={f.q} style={{ borderBottom: '1px solid var(--wm-line)', padding: '20px 0' }}>
+                <div style={{ fontWeight: 600, fontSize: '1rem', color: 'var(--wm-navy)', marginBottom: 6 }}>
+                  {f.q}
+                </div>
+                <div style={{ fontSize: '0.92rem', color: 'var(--wm-muted)', lineHeight: 1.55 }}>{f.a}</div>
+              </div>
             ))}
           </div>
+        </div>
+      </section>
 
-          <div className="asmt-evidence-bar res-ev-bar">
-            <div>
-              <strong>1. Self-reported</strong>
-              <span>Captures intent and reflection, but vulnerable to over-estimation. Treated as context only.</span>
-            </div>
-            <div>
-              <strong>2. Observed performance</strong>
-              <span>Captured directly in interactive SJTs, rule-shift labs, trust games, and crisis simulations.</span>
-            </div>
-            <div>
-              <strong>3. Externally validated</strong>
-              <span>Verified through TRACE Human Contribution evidence—deliverables, rejected alternatives, and client outcomes.</span>
+      {/* Final Dark CTA Banner */}
+      <section style={{ padding: '16px 0 12px' }}>
+        <div className="wm-container">
+          <div className="wm-cta-banner">
+            <h2>Launch your first store in minutes</h2>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <Link href="/discover" className="wm-btn" style={{ background: '#fff', borderColor: '#fff', color: 'var(--wm-navy)' }}>
+                Explore markets
+              </Link>
+              <Link href="/signup" className="wm-btn wm-btn-primary" style={{ background: 'var(--wm-blue)', borderColor: 'var(--wm-blue)' }}>
+                <span>Start free preview</span>
+                <span className="wm-btn-arrow" style={{ background: 'var(--wm-navy)' }}>
+                  <ArrowIcon />
+                </span>
+              </Link>
             </div>
           </div>
         </div>
       </section>
-
-      {/* 8. FINAL CTA */}
-      <section className="wrap res-sec">
-        <div className="res-final-cta">
-          <div>
-            <h2>The future of work needs a better understanding of people.</h2>
-            <p>
-              Explore human capabilities, benchmark your judgment in the lab, or structure your next multi-role initiative.
-            </p>
-          </div>
-          <div className="res-final-btns">
-            <Link href="/human-jobs/capabilities" className="btn btn-orange btn-lg">
-              Explore Capabilities
-            </Link>
-            <Link href="/assessments" className="btn btn-ink btn-lg">
-              Take an Assessment
-            </Link>
-            <Link href="/project-planner" className="btn btn-lg">
-              Plan a Project
-            </Link>
-          </div>
-        </div>
-      </section>
-    </div>
+    </>
   );
 }

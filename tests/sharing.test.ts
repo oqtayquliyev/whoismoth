@@ -93,7 +93,7 @@ test('onboarding sends new people to pick roles once, then on their way', async 
   const db = await getDb();
   await db.run("UPDATE users SET onboarded_at = NULL, skills = '' WHERE id = ?", [u]);
   assert.equal(await afterAuthPath(u, '/i/abc'), '/i/abc', 'a specific destination wins');
-  assert.equal(await afterAuthPath(u, '/'), '/tables?start=1', 'new people land on the tables page with the popup');
+  assert.equal(await afterAuthPath(u, '/'), '/dashboard', 'new people land on the seller dashboard');
   await completeOnboarding(u, ['designer', 'strategist', 'wizard', 'designer']);
   const row = await db.get<{ skills: string }>('SELECT skills FROM users WHERE id = ?', [u]);
   assert.equal(row?.skills, 'designer,strategist');

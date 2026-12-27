@@ -1,13 +1,12 @@
-import type { Metadata } from 'next';
-import { LegalPage } from '@/components/Legal.tsx';
+export const metadata = { title: 'Contact' };
 
-export const metadata: Metadata = { title: 'Contact' };
-
-export default function Contact() {
-  const email = process.env.CONTACT_EMAIL;
+export default function ContactPage() {
   return (
-    <LegalPage title="Contact">
-      <p>{email ? <>Email <a className="link" href={`mailto:${email}`}>{email}</a> for support, account deletion, payouts or abuse reports.</> : 'A contact address has not been configured yet (CONTACT_EMAIL).'}</p>
-    </LegalPage>
+    <div className="wm-container" style={{ padding: '56px clamp(18px, 4vw, 36px) 90px', maxWidth: 760 }}>
+      <h1 className="wm-serif" style={{ fontSize: '2.4rem', color: 'var(--wm-navy)', marginBottom: 16 }}>Contact</h1>
+      <p style={{ fontSize: '0.96rem', color: 'var(--wm-ink-2)', lineHeight: 1.65 }}>
+        Questions about Whoismoth, Whop billing setup, or abuse reports can be sent to your platform support address configured in environment settings.
+      </p>
+    </div>
   );
 }

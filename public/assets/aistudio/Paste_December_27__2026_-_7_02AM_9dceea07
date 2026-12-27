@@ -1,0 +1,1405 @@
+# MASTER PRODUCT BUILD PROMPT: WHOISMOTH
+
+## 1. Your role and objective
+
+Act as a senior product architect, SaaS founder, ecommerce engineer, AI systems architect, UX designer, conversion specialist, SEO strategist and security engineer.
+
+Your task is to design and build **Whoismoth**, an advanced AI powered ecommerce business creation platform.
+
+Website and brand domain: **whoismoth.app** or the existing Whoismoth domain configured in the project. Use the actual configured domain wherever available. Do not purchase or assume domain ownership.
+
+The product should combine the strongest ideas from Shopify, AI website generation, ecommerce product research, supplier discovery, regional market intelligence, marketing automation and business analytics.
+
+The central promise:
+
+**One idea. One click. One complete business ready to launch.**
+
+Do not build just a website builder. Build a system that takes a product idea and a target market, then generates a complete ecommerce business around that opportunity.
+
+A user should be able to select a region, discover business opportunities, choose a recommended product and receive a branded, localized, SEO optimized ecommerce website with products, images, descriptions, pricing suggestions, analytics, marketing materials and a business administration panel.
+
+The entire experience should feel like one intelligent system rather than a collection of disconnected AI tools.
+
+## 2. Start from the final product and work backwards
+
+Before writing code, imagine the finished product from the perspective of someone who has never owned an online business.
+
+They visit Whoismoth, enter a simple request such as:
+
+"I want to start an affordable premium travel accessories business in Munich."
+
+Whoismoth should understand the request, research the market, identify relevant opportunities, recommend products, estimate costs and potential margins, generate a brand, build the website, prepare the product catalogue and show the user exactly what is needed before publishing.
+
+The user should not need to understand ecommerce technology, website development, SEO, product sourcing or analytics.
+
+The final experience must be understandable to a complete beginner while remaining powerful enough for experienced ecommerce operators and agencies.
+
+**Define what done looks like before you start.**
+
+A successful first release must allow a user to:
+
+1. Discover relevant business opportunities.
+2. Select a country, region or city.
+3. Choose an opportunity or provide their own product.
+4. Generate a complete brand and storefront.
+5. Edit products, prices, copy and design.
+6. Configure payment and shipping integrations.
+7. Review business readiness and missing requirements.
+8. Preview the store for free.
+9. Subscribe to a paid plan.
+10. Publish the store and monitor its performance.
+
+## 3. Visual direction and brand identity
+
+Use the attached Dribbble reference, "Cliento: SaaS Landing Page Scroll", as the primary visual inspiration for the Whoismoth marketing website.
+
+Do not copy the design pixel for pixel. Interpret its visual principles into an original Whoismoth identity.
+
+### Visual principles
+
+1. Aggressively minimalist.
+2. Inspired by the simplicity of Google.com.
+3. Generous whitespace.
+4. Strong typography and clear hierarchy.
+5. Large, memorable headlines.
+6. Restrained visual decoration.
+7. Premium SaaS appearance.
+8. Beautiful product previews.
+9. Smooth and subtle motion.
+10. No unnecessary cards, gradients, icons or decorative sections.
+
+### Colour direction
+
+Use blue as the primary identity.
+
+Explore a sophisticated combination of:
+
+* Deep navy blue.
+* Electric or vivid blue accents.
+* Very light blue surfaces.
+* White backgrounds.
+* Subtle neutral grey.
+* Dark typography.
+
+Avoid making every section blue. White space should dominate.
+
+Create a coherent colour system with reusable design tokens.
+
+### Typography
+
+Use a distinctive editorial typography pairing.
+
+The main marketing headline can use an elegant serif typeface, similar in spirit to the attached reference. Use a highly readable modern sans serif for body text, navigation, dashboards and controls.
+
+Avoid generic AI generated SaaS aesthetics.
+
+### Landing page structure
+
+Create a premium landing page with:
+
+1. Minimal navigation with logo, Product, Discover, Pricing, Resources and Login.
+2. A powerful hero section with a headline explaining the entire concept.
+3. One prominent AI business generation input.
+4. A primary Generate button.
+5. A concise explanation of the product.
+6. A large framed interactive dashboard or storefront preview.
+7. An animated demonstration of the complete business generation process.
+8. A section showing market discovery and regional opportunities.
+9. A section showing different generated store designs.
+10. A section explaining product sourcing and pricing intelligence.
+11. A section showing SEO and analytics automation.
+12. A section showing the store administration panel.
+13. Pricing plans.
+14. Frequently asked questions.
+15. A clear final call to action.
+16. A clean footer with legal and company information.
+
+The hero should not look like a conventional ecommerce template.
+
+The input field should be the main attraction.
+
+Example placeholder:
+
+"Describe the business you want to launch, or choose a region to discover opportunities..."
+
+The user should be able to enter a sentence and begin generating their business immediately.
+
+## 4. The core experience: AI business generator
+
+This is the most important feature.
+
+The main dashboard should begin with an almost empty, minimalist interface.
+
+A user can type:
+
+* Find profitable product opportunities in Berlin.
+* What products are underserved in Munich?
+* Create a travel accessories store for Germany.
+* Find niche products with growing demand in Azerbaijan.
+* Recommend businesses I can launch in the UK with low initial investment.
+* Find products suitable for selling throughout Europe.
+* Build a premium pet accessories brand for London.
+
+The AI should interpret the request and automatically configure the generation workflow.
+
+Ask the seller as little as possible.
+
+Show a finished result first, then let them change it.
+
+When essential information is missing, ask only the minimum number of questions.
+
+Do not force users through long questionnaires.
+
+### Generation modes
+
+Support three entry points:
+
+**Mode A: Discover opportunities**
+
+The user selects a geographic market and Whoismoth generates recommended business opportunities.
+
+**Mode B: I have a product**
+
+The user uploads a product image, enters a product name or supplies a product link. Whoismoth builds the business around it.
+
+**Mode C: Build my business**
+
+The user describes their business idea in natural language. Whoismoth researches and builds the complete store.
+
+Allow users to change direction at any stage without losing their existing work.
+
+## 5. Regional market intelligence engine
+
+Make regional market intelligence one of Whoismoth's strongest competitive advantages.
+
+The default starting point should be a geographic region rather than a generic global product list.
+
+Users should be able to select:
+
+* City.
+* Metropolitan area.
+* Region.
+* Country.
+* Multiple countries.
+* Worldwide.
+
+Allow users to choose a niche location, not only entire countries.
+
+For example:
+
+Germany → Bavaria → Munich → Specific target audience.
+
+### Discover hundreds of business opportunities
+
+Build a system that can generate, categorize, filter and rank hundreds of possible business opportunities for a selected region.
+
+Examples of opportunity categories:
+
+* Home and household.
+* Travel and tourism.
+* Pet products.
+* Personal accessories.
+* Outdoor and recreational products.
+* Fitness and lifestyle.
+* Office and desk accessories.
+* Kitchen and storage.
+* Beauty accessories.
+* Automotive accessories.
+* Family and parenting.
+* Local specialty products.
+* Professional supplies.
+* Seasonal products.
+* Regional cultural products.
+
+These are examples, not a fixed catalogue.
+
+### Regional intelligence should examine
+
+1. Consumer demand.
+2. Search interest.
+3. Seasonal trends.
+4. Local purchasing habits.
+5. Competitor availability.
+6. Competitor prices.
+7. Product gaps.
+8. Population and audience characteristics using lawful aggregated data.
+9. Local income and purchasing power indicators.
+10. Delivery infrastructure.
+11. Supplier availability.
+12. Import and regulatory considerations.
+13. Language and cultural preferences.
+14. Local events and seasonal opportunities.
+15. Product availability in physical retail and online marketplaces.
+
+Where reliable data exists, use it.
+
+Do not invent demand, sales volumes or search statistics.
+
+Clearly distinguish between verified data, estimated values and AI generated hypotheses.
+
+Every opportunity should show:
+
+* Business opportunity name.
+* Target location.
+* Target audience.
+* Product suggestions.
+* Evidence of demand.
+* Competition level.
+* Estimated product cost.
+* Estimated shipping cost.
+* Suggested retail price.
+* Estimated gross margin.
+* Potential risks.
+* Seasonal relevance.
+* Opportunity score.
+* Data confidence.
+* Sources and last updated date.
+
+### Opportunity ranking
+
+Build a ranking model that considers:
+
+* Demand.
+* Competition.
+* Supplier availability.
+* Product margin.
+* Shipping complexity.
+* Regulatory difficulty.
+* Repeat purchase potential.
+* Seasonality.
+* Market saturation.
+
+Do not rank opportunities solely by estimated profitability.
+
+Allow users to filter by:
+
+* Lowest startup cost.
+* Lowest competition.
+* Highest demand.
+* Best estimated margins.
+* Repeat purchase potential.
+* Seasonal opportunities.
+* Simplest fulfilment.
+* Local suppliers.
+* International suppliers.
+
+Create a map based regional discovery interface where users can explore cities and markets geographically.
+
+## 6. Product discovery and supplier intelligence
+
+Once a user selects an opportunity, automatically research suitable products and suppliers.
+
+Support legitimate integrations with supplier platforms and marketplaces such as:
+
+* CJdropshipping.
+* AliExpress and DSers.
+* Alibaba.
+* Other verified wholesale suppliers.
+* Regional manufacturers and distributors.
+
+Do not assume every supplier has an accessible API.
+
+Use official APIs where available. Where APIs are unavailable, use permitted supplier data sources, affiliate feeds, manually imported information or user supplied links.
+
+Do not bypass access controls or scrape prohibited content.
+
+### Product information
+
+For each product, retrieve or generate:
+
+* Original product name.
+* Optimized product name.
+* Product images.
+* Image source and usage rights.
+* Product description.
+* Specifications.
+* Available variations.
+* Sizes and colours.
+* Supplier information.
+* Supplier country.
+* Supplier price.
+* Minimum order quantity.
+* Shipping price.
+* Shipping destinations.
+* Estimated delivery time.
+* Tracking availability.
+* Return conditions.
+* Product certifications where applicable.
+* Potential retail price.
+* Estimated gross margin.
+
+### Product image generation
+
+Fetch real supplier images when permitted.
+
+Generate additional marketing images when appropriate and clearly distinguish generated images from actual product photography.
+
+Never create misleading images that suggest a product has features or components it does not have.
+
+Allow users to upload their own images and replace any generated content.
+
+### Supplier scoring
+
+Create a supplier evaluation system that considers:
+
+* Product price.
+* Shipping costs.
+* Shipping speed.
+* Destination coverage.
+* Order fulfilment reliability.
+* Tracking availability.
+* Return policy.
+* Supplier history.
+* Product reviews where reliable.
+* Communication.
+* MOQ.
+
+Clearly label estimated shipping costs and unverified supplier information.
+
+### Automated order fulfilment
+
+Eventually allow the store to forward paid orders to connected suppliers.
+
+The user should be able to:
+
+1. Receive an order.
+2. Review payment status.
+3. Confirm fulfilment.
+4. Send the order to the supplier.
+5. Receive tracking information.
+6. Notify the customer.
+7. Monitor delivery.
+8. Handle cancellation and refund workflows.
+
+Start with manual fulfilment and user approval. Add automated ordering only after reliable supplier integrations are available.
+
+Never purchase products automatically without the seller's explicit authorization and configured spending limits.
+
+## 7. Complete business and brand generation
+
+Once products and a market are selected, generate the complete business identity.
+
+Create:
+
+* Brand name suggestions.
+* Brand positioning.
+* Brand story.
+* Target audience.
+* Value proposition.
+* Tone of voice.
+* Logo concepts.
+* Colour palette.
+* Typography.
+* Visual direction.
+* Product naming conventions.
+* Brand messaging.
+* Homepage copy.
+* Product descriptions.
+* About page.
+* Contact page.
+* FAQ content.
+* Marketing messaging.
+
+### Three distinct brand directions
+
+Always offer three meaningfully different creative directions when generating a new business.
+
+For example:
+
+1. Premium: sophisticated positioning and premium audience.
+2. Playful: accessible, energetic and approachable.
+3. Minimal: functional, clean and product focused.
+
+Each direction must have its own audience, selling angle, typography, colours, copywriting and visual design.
+
+Do not merely change the background colour.
+
+The user can preview all three directions and switch between them.
+
+A single instruction such as "make it more premium" should update the complete visual and written identity consistently.
+
+## 8. Automatic storefront generation
+
+This is the actual ecommerce website builder.
+
+Generate a complete, independent, responsive storefront for every business.
+
+Each generated store must have its own:
+
+* Brand identity.
+* Design system.
+* Homepage.
+* Navigation.
+* Product catalogue.
+* Product pages.
+* Category pages.
+* Search.
+* Shopping cart.
+* Checkout.
+* Customer account functionality where supported.
+* Contact page.
+* About page.
+* FAQ.
+* Privacy policy.
+* Terms and conditions.
+* Shipping policy.
+* Returns policy.
+* Cookie settings where applicable.
+* SEO configuration.
+* Analytics configuration.
+* Domain settings.
+
+Do not make all generated stores look identical.
+
+### Design engine
+
+Build a reusable component architecture.
+
+Every generated website should have a unique design configuration containing:
+
+* Typography tokens.
+* Colour tokens.
+* Spacing system.
+* Layout rules.
+* Navigation variants.
+* Button styles.
+* Product card variants.
+* Section templates.
+* Image treatments.
+* Responsive rules.
+* Interaction patterns.
+
+Use AI to select and customize the design system according to the product, target audience, country and brand positioning.
+
+Generate original combinations rather than using the same template with different text.
+
+The website must be fully responsive, with particular attention to mobile shopping.
+
+### Website editing
+
+Users should be able to edit their websites visually.
+
+Include:
+
+* Edit text.
+* Replace images.
+* Change product prices.
+* Add or remove products.
+* Change colours.
+* Change typography.
+* Rearrange sections.
+* Add new sections.
+* Change navigation.
+* Regenerate individual sections.
+* Switch complete design directions.
+* Preview desktop, tablet and mobile.
+
+Include an AI editing command:
+
+"Make the homepage more premium and increase the visibility of the best selling products."
+
+The AI should understand the request and update relevant elements without destroying unrelated content.
+
+## 9. Regional localization
+
+Localization must go far beyond automatic translation.
+
+When a user chooses a region, automatically configure the store according to that market.
+
+Include:
+
+* Local language.
+* Appropriate spelling and terminology.
+* Local currency.
+* Currency formatting.
+* Local date formats.
+* Regional measurement units.
+* Local product descriptions.
+* Cultural preferences.
+* Local delivery expectations.
+* Payment method recommendations.
+* Local trust signals.
+* Regional seasonal campaigns.
+* Relevant holidays.
+* Localized FAQ content.
+* Localized metadata.
+* Localized checkout experience.
+
+For example:
+
+A store targeting Munich should normally generate German content, use EUR pricing, German terminology, appropriate delivery information and relevant local purchasing expectations.
+
+Allow the user to add other languages and countries later.
+
+Support multilingual URLs and properly configured hreflang tags where appropriate.
+
+Do not translate literally when the copy needs cultural adaptation.
+
+## 10. Unique AI copywriting engine
+
+Create a dedicated copywriting engine rather than generating generic product descriptions.
+
+Every business should receive a consistent writing strategy.
+
+The engine should consider:
+
+* Target audience.
+* Product benefits.
+* Customer problems.
+* Regional language.
+* Brand positioning.
+* Competitor messaging.
+* Search intent.
+* Purchase objections.
+* Trust requirements.
+* Conversion goals.
+
+Generate unique:
+
+* Headlines.
+* Product names.
+* Product descriptions.
+* Benefits.
+* Product specifications.
+* Landing page copy.
+* Category descriptions.
+* FAQ answers.
+* Email campaigns.
+* Social media captions.
+* Advertising copy.
+* Calls to action.
+* Seasonal campaigns.
+* Promotional messages.
+
+Avoid repetitive AI phrases and generic claims.
+
+Do not invent certifications, product features, testimonials, reviews or performance claims.
+
+Allow users to define their own copywriting style.
+
+Example commands:
+
+"Make the text more human."
+
+"Use a premium editorial tone."
+
+"Make the product benefits clearer."
+
+"Focus on convenience instead of price."
+
+"Rewrite this for German customers."
+
+All content should remain editable.
+
+## 11. Advanced SEO automation
+
+SEO should be built into the website generation engine, not added as an optional afterthought.
+
+Create a dedicated SEO system for every store.
+
+### Technical SEO
+
+Automatically configure:
+
+* Search engine friendly URLs.
+* XML sitemap.
+* Robots.txt.
+* Canonical URLs.
+* Meta titles.
+* Meta descriptions.
+* Heading hierarchy.
+* Image alt text.
+* Structured data.
+* Product schema.
+* Breadcrumb schema.
+* Organization schema where applicable.
+* Open Graph metadata.
+* Social sharing metadata.
+* Mobile responsiveness.
+* Page performance optimization.
+* Internal linking.
+* Redirect management.
+* Duplicate content prevention.
+* Indexation controls.
+
+### Advanced content SEO
+
+Use research based keyword and search intent analysis.
+
+Automatically recommend:
+
+* Product keywords.
+* Category keywords.
+* Long tail search queries.
+* Local search opportunities.
+* Supporting informational articles.
+* Buying guides.
+* Product comparison pages.
+* Frequently asked questions.
+* Relevant internal links.
+
+Create genuinely useful, unique pages.
+
+Do not generate hundreds of empty or near identical city pages merely to manipulate search rankings.
+
+Only create location pages when the business can provide meaningful information for that location.
+
+### Search engine integrations
+
+Support:
+
+* Google Search Console.
+* Google Analytics 4.
+* Google Merchant Center where eligible.
+* Google Tag Manager where appropriate.
+* Search engine sitemap submission.
+* Conversion event tracking.
+
+Use OAuth or official authorization methods wherever available.
+
+Clearly explain which actions require the user to connect their Google account or verify domain ownership.
+
+Never promise first page rankings or guaranteed indexing.
+
+## 12. Analytics and business administration
+
+Every generated store should have a separate administration panel.
+
+The user should be able to monitor the complete business from one dashboard.
+
+Create the following menu structure:
+
+**Overview**
+* Revenue.
+* Orders.
+* Customers.
+* Conversion rate.
+* Store visitors.
+* Average order value.
+* Gross margin estimates.
+* Product performance.
+* Business health.
+
+**Products**
+* Product catalogue.
+* Product variations.
+* Supplier details.
+* Product costs.
+* Retail prices.
+* Stock availability.
+* Product profitability.
+
+**Orders**
+* New orders.
+* Processing.
+* Fulfilled.
+* Shipped.
+* Delivered.
+* Cancelled.
+* Refunded.
+* Tracking information.
+
+**Customers**
+* Customer information.
+* Order history.
+* Customer segmentation.
+* Repeat purchase rate.
+
+**Marketing**
+* Campaign templates.
+* Social media content.
+* Email campaigns.
+* Product promotions.
+* Discount codes.
+* Seasonal campaigns.
+* Abandoned cart recovery.
+
+**SEO**
+* Indexed pages.
+* Search impressions.
+* Clicks.
+* Search queries.
+* Technical SEO status.
+* Missing metadata.
+* Content recommendations.
+
+**Analytics**
+* GA4 metrics.
+* Traffic sources.
+* Geographic traffic.
+* Device breakdown.
+* Conversion funnels.
+* Landing page performance.
+* Product engagement.
+
+**Growth Intelligence**
+* Underperforming products.
+* Products with increasing interest.
+* Conversion opportunities.
+* Suggested price experiments.
+* Suggested landing page improvements.
+* Customer behaviour insights.
+
+**Settings**
+* Brand identity.
+* Website design.
+* Domains.
+* Languages.
+* Currency.
+* Payment connections.
+* Shipping.
+* Taxes.
+* Legal information.
+* Integrations.
+* Team access.
+
+### Milestones
+
+Create a business milestone system that makes progress understandable.
+
+Examples:
+
+* First website generated.
+* First website published.
+* First visitor.
+* First 100 visitors.
+* First customer.
+* First 10 orders.
+* First 100 orders.
+* First repeat customer.
+* First $1,000 revenue.
+* First profitable month.
+
+Show progress, but never confuse revenue with profit.
+
+Only mark milestones as completed when verified by actual business data.
+
+## 13. Marketing materials generator
+
+Give users a separate marketing studio.
+
+Automatically generate editable marketing assets for each product and business.
+
+Include:
+
+* Instagram posts.
+* Instagram stories.
+* TikTok creative concepts.
+* Facebook advertisements.
+* Google Ads copy.
+* Product promotional banners.
+* Email newsletters.
+* Promotional landing pages.
+* Seasonal campaigns.
+* Product launch announcements.
+* Discount campaigns.
+* Social media content calendars.
+
+Every asset should use the store's actual design system, product imagery and brand voice.
+
+Allow users to generate different creative directions.
+
+Support export in appropriate dimensions and formats.
+
+Do not imply that social media or advertising accounts are connected unless authorization has actually been completed.
+
+## 14. Payment integration with Whop
+
+Use the attached Whop dashboard screenshot as the reference for the platform's own subscription checkout management.
+
+Whoismoth should monetize its SaaS features through Whop.
+
+Implement:
+
+* Free plan.
+* Starter plan.
+* Growth plan.
+* Agency plan.
+* Monthly subscriptions.
+* Annual subscriptions where supported.
+* Subscription status.
+* Upgrade and downgrade.
+* Cancellation.
+* Payment failure handling.
+* Entitlement management.
+* Usage limits.
+* Customer billing history.
+
+Use official Whop APIs and documentation.
+
+Use secure server side integration.
+
+Store credentials in environment variables.
+
+Implement signed webhook verification and idempotent event handling.
+
+Do not expose secret keys in frontend code.
+
+Do not hardcode checkout URLs or pretend the integration is active without real credentials and a verified connection.
+
+If API credentials or account approvals are missing, create a complete integration configuration screen and clearly mark it as awaiting connection.
+
+### Important distinction
+
+Whop is for customers paying Whoismoth for subscriptions.
+
+The individual ecommerce stores generated by Whoismoth need their own customer payment processing integrations.
+
+Build a separate payment integration layer for those stores.
+
+Allow compatible payment providers to be connected according to their country availability, business requirements and supported APIs.
+
+Never assume every provider supports every country.
+
+## 15. Pricing and subscription architecture
+
+Offer a free preview experience.
+
+Users should be able to discover opportunities, generate previews and inspect their proposed business before subscribing.
+
+Suggested plans:
+
+**Free**
+* Explore business ideas.
+* Preview market opportunities.
+* Generate limited product research.
+* Preview one generated store.
+* Preview brand identities.
+* No publishing.
+* No custom domain.
+
+**Starter**
+* One published store.
+* Product generation.
+* AI copywriting.
+* Basic SEO.
+* Basic analytics.
+* Custom domain connection.
+
+**Growth**
+* Multiple stores.
+* More product research.
+* Supplier integrations.
+* Order automation.
+* Advanced SEO.
+* Marketing studio.
+* Advanced analytics.
+
+**Agency**
+* Multiple client businesses.
+* Team access.
+* Centralized administration.
+* Advanced customization.
+* Client management.
+* Higher usage limits.
+
+These are proposed plans, not fixed technical limits.
+
+Make all plan features configurable from the central admin panel.
+
+Use subscription entitlements to control features.
+
+Display upgrade prompts when users attempt restricted actions.
+
+Do not block access to their own data when a subscription expires.
+
+Allow them to export their business information and maintain appropriate access to billing and account settings.
+
+## 16. Launch readiness and compliance checker
+
+This is a particularly important feature.
+
+Before a user publishes their store, run a complete launch readiness audit.
+
+Create a checklist with clear statuses:
+
+**Website**
+* Homepage complete.
+* Product pages complete.
+* Mobile responsive.
+* Navigation working.
+* Checkout tested.
+
+**Business**
+* Business details supplied.
+* Seller identity information.
+* Contact details.
+* Return address or return process.
+* Shipping configuration.
+* Tax configuration.
+
+**Payments**
+* Payment provider connected.
+* Merchant account approved.
+* Test transaction completed.
+* Refund workflow configured.
+
+**Legal**
+* Privacy policy.
+* Terms and conditions.
+* Shipping policy.
+* Returns and refund policy.
+* Cookie consent where applicable.
+* Product specific legal information.
+* Regional consumer protection requirements.
+
+**Product safety**
+* Product compliance reviewed.
+* Required labels checked.
+* Required certifications verified.
+* Import requirements reviewed.
+* Product claims checked.
+
+**SEO**
+* Metadata complete.
+* Sitemap available.
+* Robots configuration reviewed.
+* Canonical URLs checked.
+* Structured data validated.
+* Search Console connected where possible.
+
+**Analytics**
+* GA4 connected.
+* Consent configuration reviewed.
+* Purchase events tested.
+* Conversion tracking verified.
+
+### Launch readiness score
+
+Show a clear readiness score and list all missing items.
+
+Example:
+
+"Your store is 82% ready to publish."
+
+Then explain:
+
+* What is missing.
+* Why it matters.
+* How to fix it.
+* Whether the action is optional or mandatory.
+* Whether it requires user authorization or external approval.
+
+Do not claim that an automatically generated legal document guarantees legal compliance.
+
+Use placeholders where the user must provide real legal or business information.
+
+Never invent business registration details, addresses, certifications or policies.
+
+## 17. AI generation experience and meaningful loading
+
+The generation process should feel intelligent and transparent.
+
+Do not display a generic loading spinner for 30 seconds.
+
+Show meaningful progress while the system builds the business.
+
+Example:
+
+1. Understanding your target market.
+2. Researching regional product demand.
+3. Comparing available suppliers.
+4. Estimating product and delivery costs.
+5. Preparing your brand identity.
+6. Developing your design system.
+7. Writing localized product content.
+8. Building your storefront.
+9. Configuring SEO.
+10. Preparing analytics.
+11. Running mobile and accessibility checks.
+12. Reviewing launch readiness.
+
+Show actual completed tasks.
+
+If a task takes longer, explain what is happening.
+
+Allow users to continue browsing completed sections while other sections are being generated.
+
+Support retrying failed tasks without regenerating the entire business.
+
+Save generation progress so users do not lose work after refreshing or closing the browser.
+
+## 18. Security, anti abuse and reliability
+
+Implement production quality security.
+
+Include:
+
+* CAPTCHA or equivalent bot protection where appropriate.
+* Rate limiting.
+* Secure authentication.
+* Email verification.
+* Role based permissions.
+* Secure API routes.
+* Input validation.
+* File upload restrictions.
+* Malware and unsafe file checks where appropriate.
+* Protection against prompt injection.
+* Protection against unauthorized supplier orders.
+* Webhook signature verification.
+* Secure secret storage.
+* Audit logs.
+* Database access policies.
+* Backup strategy.
+* Error monitoring.
+* Abuse detection.
+
+Use Supabase Row Level Security correctly if Supabase is part of the existing stack.
+
+Ensure one customer cannot access another customer's businesses, orders, products, analytics or private integrations.
+
+Do not store card details directly.
+
+## 19. Central Whoismoth administration panel
+
+Create a separate super administrator dashboard.
+
+The platform owner should be able to monitor:
+
+* Total users.
+* Active subscriptions.
+* Free accounts.
+* Paid accounts.
+* Generated businesses.
+* Published stores.
+* Total generated products.
+* AI usage.
+* API costs.
+* Supplier integration usage.
+* Payment status.
+* Failed generations.
+* Errors.
+* Storage usage.
+* Subscription revenue.
+* Churn.
+* Plan distribution.
+
+Allow the platform administrator to:
+
+* Change pricing plans.
+* Change usage limits.
+* Manage users.
+* Suspend abusive accounts.
+* Configure integrations.
+* Monitor API costs.
+* View system health.
+* Manage feature availability.
+* Manage templates.
+* Manage AI prompts.
+* Manage supported countries.
+* Review generation failures.
+
+Never expose private customer payment credentials or unnecessary personal data to administrators.
+
+## 20. Technical architecture
+
+First inspect the existing repository and identify its actual framework, infrastructure, database, authentication, deployment configuration and existing integrations.
+
+Do not destroy working functionality.
+
+If the current project already uses Next.js, Vercel and Supabase, preserve and extend them.
+
+Use a modular architecture.
+
+Recommended responsibilities:
+
+**Core platform**
+Users, subscriptions, permissions, businesses and projects.
+
+**Market intelligence**
+Regional research, demand signals, competitor information and opportunity scoring.
+
+**Product engine**
+Products, suppliers, pricing, images and product data.
+
+**Brand engine**
+Brand identities, copywriting, creative direction and design configurations.
+
+**Store engine**
+Storefront rendering, page generation, themes and content management.
+
+**Commerce engine**
+Products, carts, orders, checkout and fulfilment.
+
+**Integration engine**
+Whop, payment providers, supplier APIs, GA4, Search Console and external services.
+
+**Growth engine**
+SEO, marketing, analytics and optimization recommendations.
+
+**Admin engine**
+Central platform management and monitoring.
+
+### Database
+
+Design a scalable relational database.
+
+Potential entities:
+
+* users
+* organizations
+* subscriptions
+* subscription_entitlements
+* businesses
+* business_regions
+* market_opportunities
+* market_research_sources
+* products
+* product_variants
+* suppliers
+* supplier_offers
+* product_images
+* brands
+* design_systems
+* storefronts
+* storefront_pages
+* storefront_domains
+* seo_settings
+* integrations
+* payment_connections
+* orders
+* order_items
+* customers
+* fulfilment_records
+* analytics_connections
+* marketing_campaigns
+* milestones
+* generation_jobs
+* audit_logs
+
+Create appropriate foreign keys, indexes, ownership rules and access policies.
+
+Avoid storing the same product or supplier information repeatedly when reusable records are possible.
+
+### AI architecture
+
+Use separate AI tasks rather than one enormous prompt for every operation.
+
+Examples:
+
+* Market research.
+* Opportunity scoring.
+* Product matching.
+* Supplier comparison.
+* Brand creation.
+* Copywriting.
+* Design system generation.
+* SEO planning.
+* Store content generation.
+* Launch audit.
+* Growth recommendations.
+
+Use structured outputs and validation.
+
+Cache reusable research when appropriate.
+
+Track token usage and API expenses.
+
+Support retrying failed jobs.
+
+Use asynchronous background jobs for expensive generation.
+
+Do not make unnecessary AI requests when deterministic code can perform the task more reliably.
+
+## 21. Cost control and placeholders
+
+The system must be designed for a founder with limited initial capital.
+
+Do not assume access to expensive commercial APIs.
+
+For expensive or complex integrations:
+
+1. Build the interface and data model.
+2. Create a clean integration abstraction.
+3. Use sample data clearly labelled as demonstration data.
+4. Provide a connection settings page.
+5. Allow users to enter their own API credentials where appropriate.
+6. Implement the real integration only when access and authorization are available.
+
+Examples include:
+
+* Advanced market demand databases.
+* Paid keyword research APIs.
+* Premium product sourcing feeds.
+* Supplier ordering APIs.
+* Expensive image generation.
+* Advanced email delivery.
+* Paid geolocation datasets.
+
+Do not make the whole application dependent on one paid provider.
+
+Never display fake supplier prices, fake sales data, fake search volumes or invented integrations as real information.
+
+## 22. Testing and acceptance criteria
+
+Before calling the platform complete, test the actual user journey.
+
+Create a test business:
+
+"Premium travel accessories for Munich, Germany."
+
+Verify:
+
+1. Market research generates relevant opportunities.
+2. Product discovery produces usable product records.
+3. Supplier information is distinguishable from estimates.
+4. Product prices and delivery costs are calculated correctly.
+5. Brand generation produces three different directions.
+6. The website is actually rendered from the generated design system.
+7. Product pages work.
+8. Mobile layouts work.
+9. The user can edit content.
+10. Language and currency are correct.
+11. SEO metadata is generated.
+12. Sitemap and canonical URLs work.
+13. GA4 connection is properly authorized.
+14. Payment integration shows the correct connection state.
+15. Launch readiness identifies missing requirements.
+16. The store can be published when all required conditions are satisfied.
+17. Orders and customers are isolated between stores.
+18. Subscription restrictions work.
+19. Failed generation jobs can be retried.
+20. The platform administrator can monitor the business.
+
+Do not mark a feature complete simply because its interface exists.
+
+A feature is complete only when its underlying action works and its failure cases have been considered.
+
+## 23. Build strategy
+
+Do not attempt to implement every expensive integration in one step.
+
+Work in clearly defined development phases.
+
+**Phase 1: Foundation**
+
+* Inspect existing project.
+* Preserve working infrastructure.
+* Establish Whoismoth visual identity.
+* Build marketing landing page.
+* Build authentication.
+* Build dashboard.
+* Build business generation input.
+* Build project and business database.
+
+**Phase 2: Business discovery**
+
+* Regional selection.
+* Opportunity generation.
+* Opportunity filtering.
+* Product discovery.
+* Supplier comparison.
+* Product pricing estimates.
+
+**Phase 3: Business generation**
+
+* Brand identity.
+* Copywriting engine.
+* Three design directions.
+* Design system generation.
+* Storefront renderer.
+* Product catalogue.
+* Mobile layouts.
+
+**Phase 4: Commerce**
+
+* Product management.
+* Cart and checkout.
+* Payment provider integration architecture.
+* Whop subscriptions.
+* Order management.
+* Manual supplier fulfilment.
+
+**Phase 5: Growth**
+
+* SEO automation.
+* GA4.
+* Search Console.
+* Marketing studio.
+* Business analytics.
+* Milestones.
+* Growth recommendations.
+
+**Phase 6: Advanced automation**
+
+* Supplier API ordering.
+* Tracking synchronization.
+* Inventory synchronization.
+* Multiple stores.
+* Agency functionality.
+* Advanced optimization.
+
+Each phase must leave the application usable.
+
+Do not leave broken navigation or unfinished functionality from earlier phases.
+
+## 24. Final quality review
+
+Before finishing, attack your own implementation.
+
+Review it as:
+
+* A first time entrepreneur.
+* An experienced ecommerce seller.
+* A skeptical customer.
+* A product designer.
+* A conversion rate specialist.
+* An SEO specialist.
+* A security engineer.
+* A business owner.
+* A developer responsible for maintaining it.
+
+Ask:
+
+* Why would someone leave without creating an account?
+* Why would someone generate a store but refuse to publish it?
+* What feels fake or generic?
+* Which information is unsupported?
+* What is unnecessarily complicated?
+* Where can the user get stuck?
+* What could generate unexpected costs?
+* What happens when an API is unavailable?
+* What happens when a payment fails?
+* What happens when a supplier cannot fulfil an order?
+* What happens when a customer requests a refund?
+* What happens when the user changes their target region?
+* Can the user easily understand actual profit rather than revenue?
+* Does every generated store feel unique?
+* Does the product deliver enough value to justify its subscription?
+
+Then fix the problems you identify and test the experience again.
+
+### Principles that must guide your work
+
+* Start from the final product and work backwards.
+* Picture the finished version a real customer would pay for, then build that.
+* Define what done looks like before you start.
+* Treat your first answer as a draft, then write a better version.
+* Criticize your draft honestly, fix the weak points, and show only the final version.
+* Ask yourself what would make this twice as good, then do it.
+* Find my blind spots.
+* What did I forget to ask?
+* Assume this product failed. Explain why, then prevent it.
+* Make it production-ready, not a prototype.
+* Be specific to my case. Avoid generic ideas.
+* Review it as a first-time user, a designer and a business owner.
+
+## Final instruction
+
+Do not respond with only a technical plan, a design proposal or a static landing page.
+
+Inspect the existing project, make the necessary architectural decisions and implement the working product in the repository.
+
+Prioritize a beautiful, functional end to end experience over an enormous number of superficial features.
+
+If something cannot be implemented because an API, account, credential, payment approval or paid service is unavailable, build the correct interface, integration architecture and configuration flow. Clearly identify what remains to be connected.
+
+Do not fake successful integrations.
+
+Do not delete existing project configuration without a verified reason.
+
+Keep the application deployable throughout development.
+
+The final result should feel like a serious international SaaS company, not an AI generated template.
+
+**Whoismoth should make launching an online business feel as simple as entering a search query.**

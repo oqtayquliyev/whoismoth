@@ -6,20 +6,17 @@ import { signupAction } from '@/app/actions/auth.ts';
 import { ActionForm, SubmitButton } from '@/components/FormKit.tsx';
 import { Turnstile } from '@/components/Turnstile.tsx';
 import { env } from '@/lib/env.ts';
-import { IntentChoice, nextForSide } from '@/components/IntentChoice.tsx';
 import { AuthCard, AuthSwitch, GoogleButton } from '@/components/AuthCard.tsx';
 
 export const metadata: Metadata = { title: 'Create your account' };
 export const dynamic = 'force-dynamic';
 
-export default async function Signup({ searchParams }: { searchParams: Promise<{ next?: string; as?: string }> }) {
+export default async function Signup({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const sp = await searchParams;
-  const as = sp.as === 'pro' || sp.as === 'client' ? sp.as : '';
-  const next = nextForSide(as, safeNext(sp.next));
+  const next = safeNext(sp.next) || '/dashboard';
   if (await currentUser()) redirect(next);
   return (
-    <AuthCard title="Create your account" sub="One account to hire a team or join one.">
-      <IntentChoice base="/signup" as={as} next={next} />
+    <AuthCard title="Create your account" sub="Save your stores, products, and orders in one place.">
       <GoogleButton next={next} label="Sign up with Google" />
       <div className="divider">or with email</div>
       <ActionForm action={signupAction}>
@@ -44,7 +41,7 @@ export default async function Signup({ searchParams }: { searchParams: Promise<{
           </SubmitButton>
         </div>
         <p className="tiny muted" style={{ marginTop: 12 }}>
-          By signing up you agree to the <Link className="link" href="/terms">Terms</Link> and <Link className="link" href="/guidelines">reviewer rules</Link>.
+          By signing up you agree to the <Link className="link" href="/terms">Terms</Link> and <Link className="link" href="/privacy">Privacy Policy</Link>.
         </p>
       </ActionForm>
       <AuthSwitch>
