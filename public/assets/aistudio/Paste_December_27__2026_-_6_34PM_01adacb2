@@ -1,0 +1,922 @@
+# WHOISMOTH MASTER PROMPT 02
+# INTERACTIVE MOTION SYSTEM, PROGRESSIVE AI GENERATION, UNIQUE STOREFRONTS AND HUMAN CREATIVE TOUCH
+
+You are working on Whoismoth, an AI powered ecommerce business creation platform.
+
+Website: https://whoismoth.com
+
+Your task is to significantly improve the visual quality, animation system, generation experience, storefront uniqueness and overall product experience.
+
+This is not simply a request to add animations.
+
+I want you to make Whoismoth feel like a premium, carefully engineered SaaS platform where every interaction has purpose, every generated business feels individually created and users can visually experience their business coming to life.
+
+Think like a senior motion designer, creative director, product designer, frontend architect and AI product engineer.
+
+Inspect the existing codebase before making changes.
+
+Preserve existing functionality, authentication, database connections, Vercel configuration, Supabase configuration, Whop integration and existing working features.
+
+Do not rebuild working features unnecessarily.
+
+# PART 1. ESTABLISH A COMPLETE MOTION DESIGN SYSTEM
+
+Introduce a consistent motion language throughout Whoismoth.
+
+Use animations wherever they improve understanding, feedback, navigation, hierarchy, perceived quality or storytelling.
+
+Do not animate everything just because animation is available.
+
+Every animation should have a clear purpose.
+
+The overall aesthetic should be:
+
+* Minimal.
+* Premium.
+* Fluid.
+* Precise.
+* Responsive.
+* Physically believable.
+* Subtle where necessary.
+* More expressive during important interactions.
+
+Use a coherent animation system with reusable durations, easing curves, spring configurations, transitions and interaction states.
+
+Avoid excessive bounce, cartoonish effects, distracting movement or animations that slow down everyday work.
+
+### Animation categories
+
+Create reusable animation primitives for:
+
+1. Page transitions.
+2. Section reveals.
+3. Navigation transitions.
+4. Button interactions.
+5. Input interactions.
+6. Form feedback.
+7. Loading states.
+8. Progress indicators.
+9. Modal transitions.
+10. Dropdown menus.
+11. Tabs.
+12. Cards.
+13. Product galleries.
+14. Dashboard metrics.
+15. Notifications.
+16. Drag and drop.
+17. Scroll interactions.
+18. AI generation.
+19. Store previews.
+20. Success and error feedback.
+
+Use a consistent animation language across the marketing website, dashboard, generation interface and generated storefronts.
+
+# PART 2. IMPLEMENT THESE MICRO INTERACTIONS
+
+Implement the following concepts where appropriate.
+
+These are references for the desired motion behaviour. Adapt them into Whoismoth's visual identity rather than copying them blindly.
+
+## Original animation concepts
+
+1. Toggle squash: The knob stretches as it slides, then lands round.
+2. Hold to confirm: A button requires the user to hold it. Releasing early drains the progress. Use for destructive actions such as permanently deleting a store.
+3. Magnetic button: The button subtly leans toward the cursor and its label follows with a slightly stronger movement.
+4. Tab pill glide: The front edge of the active indicator moves first, followed by the back edge.
+5. Skeleton handoff: A shimmer reveals actual content progressively instead of abruptly replacing a loading screen.
+6. Button to progress: A button morphs into a progress bar during an operation and returns to its original state afterward.
+7. Origin aware menu: Menus grow outward from the button that triggered them.
+8. Search expand: A search icon unfolds into an input field and moves into position.
+9. Velocity tilt: A draggable element reacts to actual dragging speed and momentum.
+10. Liquid heart: A favourite indicator fills like liquid, moves slightly and settles.
+11. Elastic input: An input expands subtly when focused and settles as the user starts typing.
+12. Cursor spotlight: A soft light follows the cursor across selected cards and reveals subtle details.
+13. Button ripple morph: A click creates a ripple that transitions into the next state.
+14. Notification stack: Notifications move and compress naturally as new ones arrive.
+15. 3D card flip: A card rotates around its edge to reveal additional content.
+16. Magnetic drag: Dragged elements attract nearby objects and snap into alignment.
+17. Liquid navigation: The active navigation indicator flows between tabs.
+18. Text scramble reveal: Text cycles through characters before resolving into its final content. Use selectively for headlines and major reveals.
+19. Scroll resistance: Scrollable content reacts subtly at its boundaries without interfering with usability.
+20. Perspective hover: Cards tilt based on cursor position while their shadows move independently.
+21. Morphing checkbox: A checkbox transforms into a tick through a continuous stroke.
+22. Drag ghost: A dragged item develops a floating shadow and visual separation.
+23. Liquid loading: A loading indicator behaves like fluid inside a container.
+24. Focus spotlight: Focused inputs receive visual emphasis while surrounding content becomes slightly subdued.
+25. Progressive blur: Background content blurs as a modal approaches the foreground.
+26. Smart tooltip: Tooltips position themselves intelligently and avoid important interface elements.
+27. Accordion compression: Nearby elements shift naturally when a section opens.
+28. Swipe resistance: Dismissible cards stretch against the direction of movement before releasing.
+29. Counter roll: Numbers transition like mechanical odometers.
+30. Gravity dropdown: Menu items enter one by one with subtle gravity and staggered timing.
+
+## Additional concepts to develop
+
+Create further original animations for:
+
+31. Product image reveal.
+32. Product card expansion.
+33. Product variant transitions.
+34. Pricing number changes.
+35. Currency switching.
+36. Country selector transitions.
+37. Language switching.
+38. Map location selection.
+39. Search suggestions.
+40. Filter selection.
+41. Product comparison.
+42. Supplier comparison.
+43. Image upload.
+44. Image processing.
+45. Logo generation.
+46. Brand colour generation.
+47. Typography previews.
+48. Storefront preview switching.
+49. Mobile and desktop preview switching.
+50. Website publishing.
+51. Domain connection.
+52. Analytics loading.
+53. Chart transitions.
+54. Progress milestone completion.
+55. Order status changes.
+56. Tracking updates.
+57. Shopping cart updates.
+58. Checkout progress.
+59. Success confirmations.
+60. Error recovery.
+61. Empty state transitions.
+62. Dashboard navigation.
+63. Side panel expansion.
+64. Command palette.
+65. AI assistant responses.
+66. Live generation activity.
+67. Page section reordering.
+68. Template switching.
+69. Design system switching.
+70. Background colour transitions.
+71. Image cropping.
+72. Text editing.
+73. Undo and redo.
+74. Save confirmation.
+75. Autosave indicator.
+76. Drag and drop uploads.
+77. Scroll triggered product storytelling.
+78. Sticky purchase bar.
+79. Loading state transitions.
+80. Store launch celebration.
+
+For each animation define:
+
+* Trigger.
+* Initial state.
+* Intermediate state.
+* Final state.
+* Duration.
+* Easing.
+* Spring behaviour if appropriate.
+* Mobile alternative.
+* Reduced motion alternative.
+* Performance considerations.
+
+Prioritize the animations that materially improve the experience.
+
+# PART 3. MAKE BUSINESS GENERATION A REAL-TIME EXPERIENCE
+
+This is one of the most important changes.
+
+Currently, the risk is that users enter an idea, wait a little and suddenly see what looks like a pre-existing ecommerce template with a few modified details.
+
+That is not acceptable.
+
+The user must genuinely experience the creation of their business.
+
+Every generation should be progressive, meaningful, visible and unique.
+
+Do not simply show a fake progress bar.
+
+Do not display fabricated activity.
+
+Each stage should correspond to a real operation, with its actual status.
+
+## The generation journey
+
+When a user enters:
+
+"Create a premium travel accessories business for Munich, Germany."
+
+Begin a visual generation experience.
+
+### Stage 01: Understanding the idea
+
+Show:
+
+* Interpreting the business concept.
+* Identifying the product category.
+* Understanding the target customer.
+* Detecting the selected region.
+* Determining business requirements.
+
+Animate the original prompt transforming into a structured business brief.
+
+### Stage 02: Regional research
+
+Show:
+
+* Selected country.
+* Selected region.
+* Local language.
+* Currency.
+* Relevant customer segments.
+* Market research findings.
+* Product opportunities.
+
+Display actual research results as they arrive.
+
+Use a map animation to highlight the selected location.
+
+### Stage 03: Product discovery
+
+Show products appearing individually.
+
+For each product display:
+
+* Product image.
+* Product name.
+* Supplier.
+* Supplier country.
+* Supplier price.
+* Estimated shipping.
+* Suggested retail price.
+* Estimated gross margin.
+* Demand evidence.
+* Competition level.
+
+Products should enter the interface one by one with a purposeful reveal.
+
+Allow users to remove, replace or edit products during the process.
+
+### Stage 04: Brand creation
+
+Show the brand identity being developed.
+
+Reveal:
+
+* Brand name.
+* Brand story.
+* Brand positioning.
+* Target audience.
+* Typography.
+* Colour palette.
+* Logo concept.
+* Tone of voice.
+
+Offer three distinct visual directions.
+
+The user should be able to compare them.
+
+### Stage 05: Design system creation
+
+Do not select one generic template and replace its text.
+
+Generate a unique design configuration based on:
+
+* Industry.
+* Product.
+* Region.
+* Audience.
+* Brand positioning.
+* Product imagery.
+* Store size.
+* Commercial goals.
+
+Show the design system being assembled:
+
+* Typography.
+* Colour tokens.
+* Buttons.
+* Navigation.
+* Product cards.
+* Layout.
+* Sections.
+* Responsive rules.
+
+Animate these elements appearing and connecting.
+
+### Stage 06: Website structure
+
+Build the actual website progressively.
+
+Reveal each page and section individually.
+
+For example:
+
+1. Homepage.
+2. Header.
+3. Hero.
+4. Product collection.
+5. Featured products.
+6. Product benefits.
+7. Brand story.
+8. Trust section.
+9. FAQ.
+10. Footer.
+11. Product detail pages.
+12. Category pages.
+
+The user should see the actual layout taking shape.
+
+Do not use a generic website screenshot as a substitute for a working preview.
+
+### Stage 07: Product content
+
+Generate each product page individually.
+
+Show:
+
+* Product title.
+* Unique description.
+* Benefits.
+* Specifications.
+* Product variations.
+* Images.
+* Suggested price.
+* SEO metadata.
+* Structured data.
+
+### Stage 08: SEO configuration
+
+Show the real SEO work being completed.
+
+For example:
+
+* Generating keyword clusters.
+* Mapping search intent.
+* Creating page titles.
+* Creating metadata.
+* Configuring canonical URLs.
+* Generating product schema.
+* Preparing sitemap.
+* Configuring internal links.
+* Preparing localized URLs.
+* Checking image alt text.
+
+Display actual results, not generic status messages.
+
+### Stage 09: Store infrastructure
+
+Prepare:
+
+* Store URL.
+* Domain configuration.
+* Currency.
+* Language.
+* Checkout configuration.
+* Shipping settings.
+* Payment integration status.
+* Legal pages.
+* Analytics configuration.
+
+Clearly distinguish completed configuration from actions requiring the user's authorization.
+
+### Stage 10: Quality assurance
+
+Run:
+
+* Mobile checks.
+* Desktop checks.
+* Navigation checks.
+* Product page checks.
+* Link checks.
+* SEO checks.
+* Accessibility checks.
+* Performance checks.
+* Missing information checks.
+
+Show detected problems and how they will be fixed.
+
+### Stage 11: Final business preview
+
+Present the actual generated storefront.
+
+Show:
+
+* Website preview.
+* Product catalogue.
+* Brand identity.
+* Market information.
+* Supplier information.
+* Pricing recommendations.
+* SEO status.
+* Analytics status.
+* Missing requirements.
+* Launch readiness.
+
+The user should be able to explore the business before subscribing or publishing.
+
+## Important generation behaviour
+
+Generation must be resumable.
+
+Users should be able to close the browser and return later.
+
+Use background jobs and persistent generation states.
+
+If one stage fails, retry that stage without rebuilding everything.
+
+Allow users to edit completed sections while later stages are still running, with proper version handling.
+
+Do not block the entire experience while one external API responds slowly.
+
+Use real task statuses:
+
+* Waiting.
+* Processing.
+* Completed.
+* Needs attention.
+* Failed.
+* Requires user input.
+
+Only show completed when the operation genuinely succeeded.
+
+# PART 4. UNIQUE STOREFRONTS, NOT GENERIC TEMPLATES
+
+Every generated business should look like it was designed specifically for that business.
+
+I want a much more advanced design generation engine.
+
+The system must understand the difference between industries.
+
+A luxury skincare store should not look like a travel accessories store.
+
+A pet accessories store should not look like a technology accessories store.
+
+A regional food brand should not look like a fashion boutique.
+
+## Generate distinct structures
+
+Each store should be able to use different:
+
+* Header structures.
+* Navigation layouts.
+* Hero compositions.
+* Product presentation.
+* Page hierarchy.
+* Category structures.
+* Typography.
+* Colour systems.
+* Image treatments.
+* Section combinations.
+* Product detail layouts.
+* Mobile navigation.
+* Footer structures.
+
+Do not generate the same homepage structure for every business.
+
+### Design directions
+
+Offer three genuinely distinct directions per generated business.
+
+For example:
+
+Premium editorial.
+
+Playful contemporary.
+
+Minimal functional.
+
+Each direction must have its own design system and page structure.
+
+Switching between directions should update the entire store coherently.
+
+Do not lose the user's products or business information when switching.
+
+## Design originality score
+
+Create an internal design diversity system.
+
+Check whether generated stores are too similar to existing templates.
+
+Measure:
+
+* Structural similarity.
+* Colour similarity.
+* Typography similarity.
+* Component composition.
+* Section ordering.
+* Image treatment.
+* Navigation patterns.
+
+If a new design is too similar to another design, explore alternative structures.
+
+Do not rely on random colours as a substitute for originality.
+
+# PART 5. PROFESSIONAL HUMAN TOUCH: PLACEHOLDERS FOR CREATIVE WORK
+
+This is an important concept.
+
+AI should handle repetitive business generation, but some elements benefit from professional human creativity.
+
+For certain parts of a generated website, I want Whoismoth to display visually attractive placeholders rather than generating generic or mediocre content.
+
+Examples:
+
+* Professional logo design.
+* Custom product photography.
+* Brand illustration.
+* Packaging design.
+* Custom iconography.
+* Art direction.
+* Advanced motion graphics.
+* Bespoke typography.
+* Premium product renders.
+* Brand identity refinement.
+
+### Visual placeholder design
+
+On the actual generated storefront, display selected areas with a distinctive dashed border.
+
+The placeholder should feel intentional and premium, not like a broken component.
+
+For example:
+
+A logo area can display:
+
+"Custom brand identity recommended"
+
+A product image area can display:
+
+"Professional product photography recommended"
+
+An illustration area can display:
+
+"Custom illustration would improve this section"
+
+### Visual treatment
+
+Use:
+
+* Fine dashed outlines.
+* Subtle blue accents.
+* Small descriptive labels.
+* Elegant hover effects.
+* Minimal icons.
+* Smooth reveal animations.
+* Clear edit actions.
+
+On hover, reveal more information:
+
+* Why this element needs professional work.
+* What could be improved.
+* What type of professional is needed.
+* Estimated creative effort.
+* Suggested deliverable.
+* Whether AI can produce an acceptable temporary alternative.
+
+### Example placeholder
+
+A dashed logo component could display:
+
+"Brand identity refinement"
+
+On hover:
+
+"Your current logo is an AI generated concept. A professional designer could create a more distinctive visual identity, custom typography and a scalable logo system."
+
+Provide actions:
+
+* Keep AI version.
+* Regenerate.
+* Upload my own.
+* Request professional design.
+
+Do not make every component look unfinished.
+
+Only use these placeholders when a human designed result would genuinely add value.
+
+The rest of the website should be complete and professionally presented.
+
+### Professional services architecture
+
+Prepare the system so that Whoismoth could eventually connect users with:
+
+* Brand designers.
+* Graphic designers.
+* Product photographers.
+* Packaging designers.
+* Copywriters.
+* SEO specialists.
+* Marketing professionals.
+* Conversion specialists.
+
+Do not invent professionals or imply a professional service is available unless the service actually exists.
+
+# PART 6. AUTOMATIC STOREFRONT URL AND DOMAIN ARCHITECTURE
+
+Every published store should receive its own subdomain.
+
+Default structure:
+
+`storename.whoismoth.com`
+
+Examples:
+
+* `nomadgear.whoismoth.com`
+* `nordicpet.whoismoth.com`
+* `urbanpantry.whoismoth.com`
+* `travelkit.whoismoth.com`
+
+Each store must have:
+
+* A unique slug.
+* A unique business identifier.
+* A unique storefront configuration.
+* Its own products.
+* Its own SEO configuration.
+* Its own analytics settings.
+* Its own payment configuration.
+* Its own domain settings.
+
+### Subdomain functionality
+
+Implement wildcard subdomain routing.
+
+The application must identify the requested subdomain and load the correct storefront configuration.
+
+Do not create a separate deployment for every store.
+
+Use one scalable storefront rendering system.
+
+Ensure proper isolation between stores.
+
+### Domain management
+
+Support:
+
+1. Free Whoismoth subdomain.
+2. Custom domain connection on eligible paid plans.
+3. Domain verification.
+4. DNS configuration instructions.
+5. SSL certificate provisioning.
+6. Domain status monitoring.
+7. Redirects.
+8. Canonical domain configuration.
+9. Sitemap generation for each store.
+10. Store-specific SEO settings.
+
+If the user changes a subdomain, implement appropriate redirects and canonical handling.
+
+### SEO implications
+
+Each storefront must have its own:
+
+* Canonical URLs.
+* XML sitemap.
+* Robots configuration.
+* Metadata.
+* Structured data.
+* Search Console verification process.
+* Hreflang configuration where needed.
+
+Avoid duplicate content between storefronts.
+
+Do not automatically index unpublished or unfinished previews.
+
+Do not assume that a subdomain guarantees SEO ranking.
+
+# PART 7. INTERACTIVE STORE PREVIEW AND LIVE EDITING
+
+Create a powerful live preview experience.
+
+Users should be able to see the website being built and make changes without navigating through complicated settings.
+
+Include:
+
+* Desktop preview.
+* Tablet preview.
+* Mobile preview.
+* Live text editing.
+* Live colour editing.
+* Product replacement.
+* Section rearrangement.
+* Typography switching.
+* Design direction switching.
+* Image replacement.
+* Page navigation.
+
+The preview must render the actual storefront components.
+
+Do not use static images as the main preview.
+
+### Live editing interactions
+
+When a user hovers over an editable section, show a subtle outline and an editing control.
+
+When selected, reveal a side panel containing relevant settings.
+
+When a user changes a colour or font, update the preview immediately.
+
+Use smooth transitions without causing layout instability.
+
+Add undo and redo.
+
+Autosave changes and show save status.
+
+# PART 8. MAKE THE DASHBOARD FEEL ALIVE
+
+Apply purposeful animation to the administration panel.
+
+Examples:
+
+* Revenue numbers roll into place.
+* Charts draw progressively.
+* New orders slide into the list.
+* Product images reveal as they load.
+* Supplier status changes animate.
+* Milestones complete with subtle feedback.
+* Navigation indicators glide between pages.
+* Filter panels expand from their triggers.
+* Notifications enter with natural movement.
+* Store preview updates smoothly after changes.
+
+Avoid animation overload.
+
+Charts should remain readable and must not animate in a way that misrepresents data.
+
+# PART 9. PERFORMANCE, ACCESSIBILITY AND MOTION QUALITY
+
+All animation must be production appropriate.
+
+Use hardware accelerated properties where possible.
+
+Prefer transforms and opacity over expensive layout changes.
+
+Avoid unnecessary continuous animation.
+
+Avoid excessive blur, large particle systems and heavy 3D effects.
+
+Respect `prefers-reduced-motion`.
+
+Provide keyboard accessible alternatives.
+
+Make all interactive states clear without relying exclusively on movement.
+
+Ensure animations work on:
+
+* Desktop.
+* Mobile.
+* Touch devices.
+* Tablets.
+* Lower powered devices.
+
+Avoid animation libraries that unnecessarily increase bundle size.
+
+Reuse animation primitives.
+
+Use lazy loading and code splitting where appropriate.
+
+Test performance using real devices or realistic throttling.
+
+# PART 10. TECHNICAL IMPLEMENTATION
+
+Inspect the current project before selecting implementation details.
+
+Preserve existing Next.js, Vercel and Supabase infrastructure if present.
+
+Use a reusable animation architecture.
+
+Potential libraries to evaluate:
+
+* Framer Motion / Motion.
+* GSAP for selected complex timelines.
+* CSS transitions and keyframes.
+* Lottie where appropriate.
+* Native browser APIs for simple interactions.
+
+Do not use all libraries just because they are available.
+
+Choose the smallest reliable toolset.
+
+Create reusable components such as:
+
+* MagneticButton.
+* ElasticInput.
+* AnimatedTabs.
+* OriginMenu.
+* SearchExpansion.
+* MorphingProgressButton.
+* LiquidLoader.
+* CounterRoll.
+* ProductReveal.
+* StoreGenerationTimeline.
+* GenerationStage.
+* AnimatedSkeleton.
+* InteractivePlaceholder.
+* StorePreview.
+* AnimatedDashboardCard.
+* MotionSection.
+* DesignDirectionSwitcher.
+* DomainStatusIndicator.
+
+Create reusable design tokens for:
+
+* Duration.
+* Easing.
+* Spring stiffness.
+* Spring damping.
+* Stagger delay.
+* Hover distance.
+* Focus transitions.
+* Reduced motion behaviour.
+
+Keep animation logic separate from business logic.
+
+Do not introduce memory leaks, event listener leaks or unnecessary rendering.
+
+# PART 11. TEST THE COMPLETE EXPERIENCE
+
+Test the following journey from beginning to end.
+
+1. User enters a business idea.
+2. The prompt is interpreted.
+3. Region is detected.
+4. Research starts.
+5. Product opportunities appear.
+6. The user chooses products.
+7. Brand directions are generated.
+8. User chooses a design direction.
+9. Design system is assembled.
+10. Homepage is generated.
+11. Product pages are generated.
+12. SEO is configured.
+13. Store infrastructure is prepared.
+14. The preview becomes available.
+15. Missing professional work is identified.
+16. Launch readiness is calculated.
+17. User subscribes.
+18. A subdomain is assigned.
+19. User publishes the store.
+20. Store is accessible at `storename.whoismoth.com`.
+21. User can manage it through their dashboard.
+
+Test animations and interaction states at every stage.
+
+Verify:
+
+* No blank screens.
+* No broken transitions.
+* No generic template substitution.
+* No incorrect progress indicators.
+* No duplicate generated content.
+* No lost edits.
+* No cross store data exposure.
+* No mobile overflow.
+* No broken subdomains.
+* No inaccessible controls.
+
+# PART 12. SELF CRITIQUE AND PRODUCT QUALITY REVIEW
+
+Treat your first implementation as a draft.
+
+Criticize it honestly.
+
+Find missing interactions, unnecessary animations, repetitive layouts, fake generation states, weak design decisions and technical limitations.
+
+Ask:
+
+* Does the generation actually feel like a business being built?
+* Does every stage have meaningful output?
+* Can users distinguish genuine work from decorative animation?
+* Do generated stores feel designed individually?
+* Are human design placeholders helpful rather than annoying?
+* Does the subdomain architecture scale?
+* Are SEO configurations correct for each independent store?
+* Does the application remain fast?
+* Are animations useful on touch screens?
+* Can the user interrupt, resume or edit generation?
+* Does the final store look like a professionally designed ecommerce business?
+
+Assume the experience failed. Explain why and fix it.
+
+Make it production ready, not a visual prototype.
+
+# FINAL INSTRUCTION
+
+Implement the improvements directly in the existing Whoismoth project.
+
+Do not only provide suggestions or screenshots.
+
+Do not replace real functionality with animations.
+
+Do not fake generation stages.
+
+Do not use generic templates disguised as AI generation.
+
+Do not create visual placeholders for everything.
+
+Use animations strategically, especially where they communicate a state change, explain a process or make the experience more intuitive.
+
+Every generated business should feel like it was researched, branded, designed and assembled specifically for its selected market and products.
+
+The user should experience the transformation from a simple idea into a complete ecommerce business.
+
+**Whoismoth should feel less like using a website builder and more like watching an entire creative and technical team build your business in front of you.**

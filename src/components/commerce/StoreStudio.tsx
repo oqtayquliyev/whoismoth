@@ -9,10 +9,13 @@ import type {
   GenerationJob,
   LocaleCode,
 } from '@/lib/commerce/types.ts';
+import { formatMoney } from '@/lib/commerce/types.ts';
 import { computeOriginalityScore } from '@/lib/commerce/originality.ts';
 import { StorefrontView } from './StorefrontView.tsx';
 import { StoreGenerationTimeline } from './StoreGenerationTimeline.tsx';
 import { AnimatedTabs, ToastStack } from '@/components/motion/MotionPrimitives.tsx';
+
+type InspectorTab = 'style' | 'copy' | 'products' | 'seo' | 'publish';
 
 export function StoreStudio({
   initialBusiness,
@@ -27,25 +30,28 @@ export function StoreStudio({
   const [products, setProducts] = useState<CommerceProduct[]>(initialProducts);
   const [job, setJob] = useState<GenerationJob | null>(initialJob);
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [panelSide, setPanelSide] = useState<'left' | 'right'>('left');
+  const [tab, setTab] = useState<InspectorTab>('style');
+  const [showBuildBar, setShowBuildBar] = useState(true);
   const [command, setCommand] = useState('');
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState('');
+  const [saveState, setSaveState] = useState<'Saved' | 'Saving…' | 'Error'>('Saved');
   const [toasts, setToasts] = useState<{ id: string; text: string }[]>([]);
-  const [showTimeline, setShowTimeline] = useState(true);
 
   const originality = useMemo(() => computeOriginalityScore(biz), [biz]);
+  const activeDir = biz.directions_json[biz.active_direction] || biz.directions_json.minimal;
+  const frameWidth = viewport === 'mobile' ? 390 : viewport === 'tablet' ? 768 : '100%';
 
   function pushToast(text: string) {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setToasts((prev) => [...prev.slice(-2), { id, text }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3200);
+    window.setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 2800);
   }
 
-  async function savePatch(patch: Record<string, unknown>, label = 'Saved changes') {
+  async function savePatch(patch: Record<string, unknown>, label = 'Saved') {
     setBusy(true);
-    setFeedback('');
+    setSaveState('Saving…');
     try {
       const res = await fetch(`/api/commerce/businesses/${biz.id}`, {
         method: 'PATCH',
@@ -55,14 +61,15 @@ export function StoreStudio({
       const data = await res.json();
       if (res.ok && data.business) {
         setBiz(data.business);
-        const text = data.summary || label;
-        setFeedback(text);
-        pushToast(text);
+        setSaveState('Saved');
+        pushToast(data.summary || label);
       } else {
-        setFeedback(data.error || 'Could not save changes.');
+        setSaveState('Error');
+        pushToast(data.error || 'Could not save changes.');
       }
     } catch {
-      setFeedback('Network error.');
+      setSaveState('Error');
+      pushToast('Network error.');
     } finally {
       setBusy(false);
     }
@@ -77,7 +84,7 @@ export function StoreStudio({
     });
     if (res.ok) {
       setProducts((prev) => prev.map((x) => (x.id === p.id ? { ...x, active: nextVal } : x)));
-      pushToast(nextVal === 1 ? `Showing "${p.title}"` : `Hidden "${p.title}"`);
+      pushToast(nextVal === 1 ? 'Product shown' : 'Product hidden');
     }
   }
 
@@ -89,7 +96,7 @@ export function StoreStudio({
     });
     if (res.ok) {
       setProducts((prev) => prev.map((x) => (x.id === productId ? { ...x, image_approved: 1 } : x)));
-      pushToast('Product photo approved');
+      pushToast('Photo approved');
     }
   }
 
@@ -101,7 +108,7 @@ export function StoreStudio({
   }
 
   async function handleUndo() {
-    await savePatch({ action: 'undo' }, 'Reverted to previous version');
+    await savePatch({ action: 'undo' }, 'Undid last change');
   }
 
   async function retryJob() {
@@ -115,248 +122,381 @@ export function StoreStudio({
       const data = await res.json();
       if (res.ok && data.job) {
         setJob(data.job);
-        setBiz((prev) => ({ ...prev, status: prev.status === 'generating' ? 'draft' : prev.status }));
-        pushToast('Resumed & completed build');
+        pushToast('Completed remaining steps');
       }
     } finally {
       setBusy(false);
     }
   }
 
-  const activeDir = biz.directions_json[biz.active_direction] || biz.directions_json.minimal;
-  const frameWidth = viewport === 'mobile' ? 390 : viewport === 'tablet' ? 780 : '100%';
+  const tabs: { key: InspectorTab; label: string }[] = [
+    { key: 'style', label: 'Style' },
+    { key: 'copy', label: 'Copy' },
+    { key: 'products', label: 'Items' },
+    { key: 'seo', label: 'SEO' },
+    { key: 'publish', label: 'Launch' },
+  ];
 
   return (
-    <div style={{ background: '#f8fafc', minHeight: 'calc(100vh - 66px)' }}>
-      {/* Top Toolbar */}
-      <div style={{ background: '#fff', borderBottom: '1px solid var(--wm-line)', padding: '12px clamp(16px, 3vw, 28px)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <Link href="/dashboard" className="wm-btn wm-btn-sm wm-btn-ghost">← Dashboard</Link>
-            <strong style={{ fontSize: '1.15rem', fontWeight: 700, letterSpacing: '-0.03em', color: 'var(--wm-obsidian)' }}>
-              {biz.brand_name}
-            </strong>
-            <span className={`wm-tag ${biz.ai_provider === 'gemini' ? 'wm-tag-ok' : 'wm-tag-warn'}`}>
-              {biz.ai_provider === 'gemini' ? 'Gemini AI' : 'Demo generator'}
-            </span>
-            <span className="wm-tag wm-tag-blue" title="Structural, palette, and typography distinction score">
-              Originality {originality.overallScore}/100
-            </span>
-            <button
-              type="button"
-              className="wm-tag"
-              style={{ cursor: 'pointer' }}
-              onClick={() => setShowTimeline((v) => !v)}
-            >
-              {showTimeline ? 'Hide 11-stage build' : 'Show 11-stage build'}
-            </button>
-          </div>
+    <div className="wm-studio-shell">
+      {/* Compact Editor Top Bar */}
+      <div className="wm-studio-topbar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
+          <Link href="/dashboard" className="wm-btn wm-btn-sm wm-btn-ghost" style={{ padding: '0 8px' }}>
+            ← Stores
+          </Link>
+          <span style={{ color: '#e5e7eb' }}>/</span>
+          <span style={{ fontSize: '0.92rem', fontWeight: 500, color: 'var(--wm-obsidian)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 180 }}>
+            {biz.brand_name}
+          </span>
+          <span className="wm-tag" style={{ color: saveState === 'Error' ? 'var(--wm-bad)' : 'var(--wm-muted)' }}>
+            {saveState}
+          </span>
+          <button
+            type="button"
+            className="wm-tag"
+            style={{ cursor: 'pointer' }}
+            onClick={() => setShowBuildBar((v) => !v)}
+          >
+            {showBuildBar ? 'Hide steps' : 'Steps'}
+          </button>
+        </div>
 
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <AnimatedTabs
-              value={viewport}
-              onChange={setViewport}
-              items={[
-                { key: 'desktop', label: 'Desktop' },
-                { key: 'tablet', label: 'Tablet' },
-                { key: 'mobile', label: 'Mobile' },
-              ]}
-            />
-            <button
-              type="button"
-              className="wm-btn wm-btn-sm"
-              disabled={busy || biz.version_history_json.length < 2}
-              onClick={handleUndo}
-            >
-              Undo
-            </button>
-            <Link href={`/s/${biz.slug}`} target="_blank" className="wm-btn wm-btn-primary wm-btn-sm">
-              <span>Open storefront</span>
-              <span className="wm-btn-arrow">→</span>
-            </Link>
-          </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <AnimatedTabs
+            value={viewport}
+            onChange={setViewport}
+            items={[
+              { key: 'desktop', label: 'Desktop' },
+              { key: 'tablet', label: 'Tablet' },
+              { key: 'mobile', label: 'Mobile' },
+            ]}
+          />
+          <button
+            type="button"
+            className="wm-btn wm-btn-sm"
+            onClick={handleUndo}
+            disabled={busy || biz.version_history_json.length < 2}
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            className="wm-btn wm-btn-sm"
+            onClick={() => setPanelSide((s) => (s === 'left' ? 'right' : 'left'))}
+            title="Move panel side"
+          >
+            {panelSide === 'left' ? 'Panel →' : '← Panel'}
+          </button>
+          <button
+            type="button"
+            className="wm-btn wm-btn-sm"
+            onClick={() => setPanelOpen((v) => !v)}
+          >
+            {panelOpen ? 'Full view' : 'Edit'}
+          </button>
+          <Link href={`/s/${biz.slug}`} target="_blank" className="wm-btn wm-btn-primary wm-btn-sm">
+            <span>Open</span>
+            <span className="wm-btn-arrow">↗</span>
+          </Link>
         </div>
       </div>
 
-      {/* Progressive 11-Stage Generation Timeline */}
-      {showTimeline && (
+      {/* Optional Compact Horizontal Steps Strip */}
+      {showBuildBar && (
         <StoreGenerationTimeline
           business={biz}
           products={products}
           job={job}
-          onToggleProduct={toggleProductActive}
           onRetry={retryJob}
           busy={busy}
         />
       )}
 
-      {/* Main Studio Workspace */}
-      <div style={{ display: 'grid', gridTemplateColumns: '320px minmax(0, 1fr)', gap: 0, minHeight: 'calc(100vh - 124px)' }}>
-        {/* Left Inspector */}
-        <aside style={{ background: '#fff', borderRight: '1px solid var(--wm-line)', padding: 20, display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {/* Plain-English AI Command Bar */}
-          <form onSubmit={runCommand}>
-            <label className="wm-label" htmlFor="ai-cmd">Edit by command</label>
-            <input
-              id="ai-cmd"
-              className="wm-input"
-              placeholder='e.g. "switch to premium" or "german"'
-              value={command}
-              onChange={(e) => setCommand(e.target.value)}
-            />
-            <button type="submit" disabled={busy} className="wm-btn wm-btn-blue wm-btn-sm" style={{ width: '100%', marginTop: 8 }}>
-              {busy ? 'Saving…' : 'Apply command'}
-            </button>
-          </form>
-
-          {feedback && (
-            <div style={{ fontSize: '0.8rem', color: 'var(--wm-blue)', background: 'var(--wm-soft)', border: '1px solid #bfdbfe', borderRadius: 10, padding: '8px 10px' }}>
-              {feedback}
-            </div>
-          )}
-
-          {/* Brand Directions */}
-          <div>
-            <div className="wm-label">Brand direction</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-              {(['premium', 'playful', 'minimal'] as BrandDirectionKey[]).map((key) => (
+      {/* Split Workspace: Persistent Full Preview + Contextual Collapsible Panel */}
+      <div
+        className="wm-studio-body"
+        data-panel-open={panelOpen}
+        data-side={panelSide}
+      >
+        {panelOpen && (
+          <aside className="wm-studio-panel" aria-label="Contextual editor">
+            {/* Compact Tab Strip */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', borderBottom: '1px solid var(--wm-line)', background: '#f8fafc', flexShrink: 0 }}>
+              {tabs.map((t) => (
                 <button
-                  key={key}
+                  key={t.key}
                   type="button"
-                  disabled={busy}
-                  onClick={() => savePatch({ active_direction: key }, `Switched to ${key}`)}
-                  className={`wm-btn wm-btn-sm ${biz.active_direction === key ? 'wm-btn-blue' : ''}`}
-                  style={{ textTransform: 'capitalize', padding: '0 6px', fontSize: '0.78rem' }}
+                  onClick={() => setTab(t.key)}
+                  style={{
+                    border: 0,
+                    borderBottom: `2px solid ${tab === t.key ? 'var(--wm-blue)' : 'transparent'}`,
+                    background: tab === t.key ? '#fff' : 'transparent',
+                    color: tab === t.key ? 'var(--wm-blue)' : 'var(--wm-muted)',
+                    padding: '10px 4px',
+                    fontSize: '0.75rem',
+                    fontWeight: tab === t.key ? 500 : 400,
+                    cursor: 'pointer',
+                  }}
                 >
-                  {key}
+                  {t.label}
                 </button>
               ))}
             </div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--wm-muted)', marginTop: 8, lineHeight: 1.45 }}>
-              {activeDir.audience}
-            </div>
-          </div>
 
-          {/* Design Originality Score Breakdown */}
-          <div style={{ border: '1px solid var(--wm-line)', borderRadius: 12, padding: 12, background: '#f8fafc' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--wm-obsidian)' }}>Originality score</span>
-              <span className="wm-mono" style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--wm-blue)' }}>
-                {originality.overallScore}%
-              </span>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, fontSize: '0.7rem', color: 'var(--wm-muted)' }}>
-              <div>Layout <strong style={{ color: 'var(--wm-obsidian)' }}>{originality.structureScore}</strong></div>
-              <div>Color <strong style={{ color: 'var(--wm-obsidian)' }}>{originality.paletteScore}</strong></div>
-              <div>Type <strong style={{ color: 'var(--wm-obsidian)' }}>{originality.typographyScore}</strong></div>
-            </div>
-            <div style={{ fontSize: '0.7rem', color: 'var(--wm-muted)', marginTop: 6, lineHeight: 1.4 }}>
-              {originality.label} · {originality.notes[0]}
-            </div>
-          </div>
+            <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {tab === 'style' && (
+                <>
+                  <div>
+                    <div className="wm-label">Direction</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                      {(['premium', 'playful', 'minimal'] as BrandDirectionKey[]).map((key) => (
+                        <button
+                          key={key}
+                          type="button"
+                          disabled={busy}
+                          onClick={() => savePatch({ active_direction: key }, `Direction: ${key}`)}
+                          className={`wm-btn wm-btn-sm ${biz.active_direction === key ? 'wm-btn-blue' : ''}`}
+                          style={{ textTransform: 'capitalize', padding: '0 4px', fontSize: '0.75rem' }}
+                        >
+                          {key}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-          {/* Language Switcher */}
-          <div>
-            <div className="wm-label">Store language (DE / EN)</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-              {(['en', 'de'] as LocaleCode[]).map((loc) => (
-                <button
-                  key={loc}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => savePatch({ active_locale: loc }, `Language: ${loc.toUpperCase()}`)}
-                  className={`wm-btn wm-btn-sm ${biz.active_locale === loc ? 'wm-btn-blue' : ''}`}
-                >
-                  {loc === 'en' ? 'English (EN)' : 'Deutsch (DE)'}
-                </button>
-              ))}
-            </div>
-          </div>
+                  <div>
+                    <div className="wm-label">Accent swatch</div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      {['#0A0F1C', '#2563EB', '#0F766E', '#334155', '#7C3AED'].map((hex) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          onClick={() =>
+                            savePatch(
+                              { config_json: { ...biz.config_json, customColors: { accent: hex, accentInk: '#FFFFFF' } } },
+                              'Accent updated',
+                            )
+                          }
+                          aria-label={`Set accent ${hex}`}
+                          style={{
+                            width: 28,
+                            height: 28,
+                            borderRadius: 999,
+                            background: hex,
+                            border: '2px solid #fff',
+                            boxShadow: '0 0 0 1px #cbd5e1',
+                            cursor: 'pointer',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
 
-          {/* Direct Brand & Hero Copy Edit */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div>
-              <label className="wm-label">Brand name</label>
-              <input
-                className="wm-input"
-                value={biz.brand_name}
-                onChange={(e) => setBiz({ ...biz, brand_name: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="wm-label">Hero headline ({biz.active_locale.toUpperCase()})</label>
-              <input
-                className="wm-input"
-                value={biz.active_locale === 'de' ? activeDir.heroTitleDe : activeDir.heroTitle}
-                onChange={(e) => {
-                  const nextDirs = structuredClone(biz.directions_json);
-                  if (biz.active_locale === 'de') nextDirs[biz.active_direction].heroTitleDe = e.target.value;
-                  else nextDirs[biz.active_direction].heroTitle = e.target.value;
-                  setBiz({ ...biz, directions_json: nextDirs });
-                }}
-              />
-            </div>
-            <div>
-              <label className="wm-label">Accent color</label>
-              <div style={{ display: 'flex', gap: 8 }}>
-                {['#0A0F1C', '#2563EB', '#0F766E', '#334155'].map((hex) => (
+                  <div>
+                    <div className="wm-label">Language</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                      {(['en', 'de'] as LocaleCode[]).map((loc) => (
+                        <button
+                          key={loc}
+                          type="button"
+                          disabled={busy}
+                          onClick={() => savePatch({ active_locale: loc }, `Language: ${loc.toUpperCase()}`)}
+                          className={`wm-btn wm-btn-sm ${biz.active_locale === loc ? 'wm-btn-blue' : ''}`}
+                        >
+                          {loc === 'en' ? 'English' : 'Deutsch'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Compact Visual Originality Breakdown */}
+                  <div style={{ border: '1px solid var(--wm-line)', borderRadius: 10, padding: 11, background: 'var(--wm-surface)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <span style={{ fontSize: '0.76rem', color: 'var(--wm-ink-2)' }}>Originality</span>
+                      <span className="wm-mono" style={{ fontSize: '0.82rem', color: 'var(--wm-blue)' }}>
+                        {originality.overallScore}/100
+                      </span>
+                    </div>
+                    {[
+                      ['Layout', originality.structureScore],
+                      ['Color', originality.paletteScore],
+                      ['Type', originality.typographyScore],
+                    ].map(([label, val]) => (
+                      <div key={String(label)} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 5 }}>
+                        <span className="wm-meta" style={{ width: 42, fontSize: '0.7rem' }}>{label}</span>
+                        <div style={{ flex: 1, height: 4, background: '#e5e7eb', borderRadius: 99, overflow: 'hidden' }}>
+                          <div style={{ width: `${val}%`, height: '100%', background: 'var(--wm-blue)', borderRadius: 99 }} />
+                        </div>
+                        <span className="wm-mono wm-meta" style={{ fontSize: '0.68rem', width: 22, textAlign: 'right' }}>{val}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {tab === 'copy' && (
+                <>
+                  <form onSubmit={runCommand} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <label className="wm-label" htmlFor="studio-cmd">Quick command</label>
+                    <input
+                      id="studio-cmd"
+                      className="wm-input"
+                      placeholder='e.g. "switch to editorial"'
+                      value={command}
+                      onChange={(e) => setCommand(e.target.value)}
+                    />
+                    <button type="submit" disabled={busy} className="wm-btn wm-btn-blue wm-btn-sm">
+                      Apply
+                    </button>
+                  </form>
+
+                  <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <label style={{ display: 'block' }}>
+                      <span className="wm-label">Brand name</span>
+                      <input
+                        className="wm-input"
+                        value={biz.brand_name}
+                        onChange={(e) => setBiz({ ...biz, brand_name: e.target.value })}
+                      />
+                    </label>
+                    <label style={{ display: 'block' }}>
+                      <span className="wm-label">Hero headline</span>
+                      <input
+                        className="wm-input"
+                        value={biz.active_locale === 'de' ? activeDir.heroTitleDe : activeDir.heroTitle}
+                        onChange={(e) => {
+                          const nextDirs = structuredClone(biz.directions_json);
+                          if (biz.active_locale === 'de') nextDirs[biz.active_direction].heroTitleDe = e.target.value;
+                          else nextDirs[biz.active_direction].heroTitle = e.target.value;
+                          setBiz({ ...biz, directions_json: nextDirs });
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="wm-btn wm-btn-sm wm-btn-blue"
+                      disabled={busy}
+                      onClick={() => savePatch({ brand_name: biz.brand_name, directions_json: biz.directions_json })}
+                    >
+                      Save text
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {tab === 'products' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div className="wm-meta">{products.length} products in store</div>
+                  {products.map((p) => (
+                    <div
+                      key={p.id}
+                      style={{
+                        display: 'flex',
+                        gap: 9,
+                        alignItems: 'center',
+                        padding: 8,
+                        borderRadius: 10,
+                        border: '1px solid var(--wm-line)',
+                        background: p.active === 1 ? '#fff' : '#f8fafc',
+                        opacity: p.active === 1 ? 1 : 0.6,
+                      }}
+                    >
+                      <img
+                        src={p.image_url}
+                        alt={p.title}
+                        referrerPolicy="no-referrer"
+                        style={{ width: 42, height: 34, objectFit: 'cover', borderRadius: 6, flexShrink: 0 }}
+                      />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: '0.78rem', fontWeight: 500, color: 'var(--wm-obsidian)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {p.title}
+                        </div>
+                        <div className="wm-mono wm-meta" style={{ fontSize: '0.7rem' }}>
+                          {formatMoney(p.retail_price_cents, 'EUR', biz.active_locale)}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="wm-btn wm-btn-sm"
+                        style={{ height: 24, fontSize: '0.68rem', padding: '0 7px' }}
+                        onClick={() => toggleProductActive(p)}
+                      >
+                        {p.active === 1 ? 'Hide' : 'Show'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {tab === 'seo' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <label style={{ display: 'block' }}>
+                    <span className="wm-label">Page title</span>
+                    <input
+                      className="wm-input"
+                      value={biz.seo_json.titleEn}
+                      onChange={(e) => setBiz({ ...biz, seo_json: { ...biz.seo_json, titleEn: e.target.value } })}
+                    />
+                  </label>
+                  <label style={{ display: 'block' }}>
+                    <span className="wm-label">Meta description</span>
+                    <textarea
+                      className="wm-textarea"
+                      rows={3}
+                      value={biz.seo_json.descriptionEn}
+                      onChange={(e) => setBiz({ ...biz, seo_json: { ...biz.seo_json, descriptionEn: e.target.value } })}
+                    />
+                  </label>
                   <button
-                    key={hex}
                     type="button"
-                    onClick={() =>
-                      savePatch(
-                        { config_json: { ...biz.config_json, customColors: { accent: hex, accentInk: '#FFFFFF' } } },
-                        `Accent color updated`,
-                      )
-                    }
-                    style={{
-                      width: 30,
-                      height: 30,
-                      borderRadius: 8,
-                      background: hex,
-                      border: '2px solid #fff',
-                      boxShadow: '0 0 0 1px #cbd5e1',
-                      cursor: 'pointer',
-                    }}
-                    aria-label={`Set accent ${hex}`}
-                  />
-                ))}
-              </div>
+                    className="wm-btn wm-btn-sm wm-btn-blue"
+                    disabled={busy}
+                    onClick={() => savePatch({ seo_json: biz.seo_json }, 'SEO saved')}
+                  >
+                    Save SEO
+                  </button>
+                  <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 10 }}>
+                    <div className="wm-meta" style={{ marginBottom: 6 }}>Store URL</div>
+                    <div className="wm-mono" style={{ fontSize: '0.76rem', color: 'var(--wm-blue)', overflowWrap: 'anywhere' }}>
+                      {biz.slug}.whoismoth.com
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {tab === 'publish' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ border: '1px solid var(--wm-line)', borderRadius: 10, padding: 11, background: 'var(--wm-surface)' }}>
+                    <div className="wm-meta">Market</div>
+                    <div style={{ fontSize: '0.88rem', color: 'var(--wm-obsidian)', marginTop: 2 }}>
+                      {biz.market_city}, {biz.market_country}
+                    </div>
+                    <div className="wm-meta" style={{ marginTop: 6 }}>Status</div>
+                    <span className={`wm-tag ${biz.status === 'published' ? 'wm-tag-ok' : 'wm-tag-warn'}`} style={{ marginTop: 3 }}>
+                      {biz.status}
+                    </span>
+                  </div>
+
+                  <div className="wm-meta" style={{ lineHeight: 1.45 }}>
+                    Address: <code>{biz.slug}.whoismoth.com</code>
+                  </div>
+
+                  <Link href="/dashboard" className="wm-btn wm-btn-blue wm-btn-sm" style={{ width: '100%' }}>
+                    Review checklist & launch
+                  </Link>
+                  <Link href={`/s/${biz.slug}`} target="_blank" className="wm-btn wm-btn-sm" style={{ width: '100%' }}>
+                    Preview live link ↗
+                  </Link>
+                </div>
+              )}
             </div>
-            <button
-              type="button"
-              className="wm-btn wm-btn-primary wm-btn-sm"
-              style={{ justifyContent: 'space-between', marginTop: 4 }}
-              disabled={busy}
-              onClick={() => savePatch({ brand_name: biz.brand_name, directions_json: biz.directions_json })}
-            >
-              <span>Save copy edits</span>
-              <span className="wm-btn-arrow">→</span>
-            </button>
-          </div>
+          </aside>
+        )}
 
-          {/* Preliminary Subdomain & Domain Note */}
-          <div style={{ fontSize: '0.74rem', color: 'var(--wm-muted)', borderTop: '1px solid var(--wm-line)', paddingTop: 14, lineHeight: 1.45 }}>
-            Subdomain preview: <code>{biz.slug}.whoismoth.com</code>
-            <br />
-            {biz.config_json.domainCheckNote}
-          </div>
-        </aside>
-
-        {/* Live Storefront Preview Frame */}
-        <div style={{ padding: 20, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', overflowX: 'auto' }}>
-          <div
-            style={{
-              width: frameWidth,
-              maxWidth: '100%',
-              borderRadius: 16,
-              overflow: 'hidden',
-              border: '1px solid #cbd5e1',
-              background: '#fff',
-              boxShadow: '0 24px 60px -32px rgba(10,15,28,0.28)',
-              transition: 'width 200ms ease',
-            }}
-          >
+        {/* Dominant Full-Page Live Storefront Preview */}
+        <div className="wm-studio-canvas">
+          <div className="wm-studio-preview-frame" style={{ width: frameWidth }}>
             <StorefrontView
               business={biz}
               products={products}

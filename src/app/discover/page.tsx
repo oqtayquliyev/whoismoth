@@ -5,8 +5,8 @@ import { DiscoverWorkspace } from '@/components/commerce/DiscoverWorkspace.tsx';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Discover Opportunities',
-  description: 'Explore ranked Germany travel accessory niches with Verified, Estimated, and AI hypothesis labels.',
+  title: 'Explore Markets',
+  description: 'Explore product and market ideas worldwide or launch a custom store for any country.',
 };
 
 export default async function DiscoverPage() {

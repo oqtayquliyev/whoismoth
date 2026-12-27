@@ -1,0 +1,1233 @@
+# WHOISMOTH: ADVANCED RESEARCH, COMPETITIVE INTELLIGENCE AND PRODUCT EXPANSION MASTER PROMPT
+
+You are acting as a principal ecommerce architect, senior SEO engineer, international market researcher, AI product strategist, design systems architect, data engineer, growth specialist and SaaS product manager.
+
+You are working on **Whoismoth**, an AI powered ecommerce business creation platform.
+
+Website: https://whoismoth.com
+
+The current concept:
+
+A user enters a product idea, business idea or geographic region. Whoismoth researches the market, recommends business opportunities and products, finds suppliers, calculates pricing, generates a brand, creates a completely customized ecommerce website, configures SEO, prepares marketing assets and provides a business administration dashboard.
+
+The objective is to make launching an online business as simple as entering a search query.
+
+I want you to significantly expand the intelligence, research capabilities, templates, integrations, databases and automation capabilities of Whoismoth.
+
+Do not just give me suggestions. Research, organize, prioritize and translate your findings into specific product improvements and implementation requirements.
+
+# PART 1. RESEARCH SHOPIFY'S SEO ADVANTAGES
+
+Conduct comprehensive research into Shopify's SEO infrastructure.
+
+Investigate:
+
+1. Shopify's default technical SEO architecture.
+2. How Shopify generates product URLs.
+3. Collection and category URL structures.
+4. Canonical URL implementation.
+5. XML sitemap generation.
+6. Robots.txt management.
+7. Structured data and schema markup.
+8. Product schema.
+9. Breadcrumb schema.
+10. Organization schema.
+11. Review schema.
+12. Internal linking.
+13. Pagination.
+14. Product variants and duplicate content.
+15. Image optimization.
+16. Image alt text.
+17. Responsive design.
+18. Mobile performance.
+19. Core Web Vitals.
+20. Server rendering and rendering performance.
+21. JavaScript handling.
+22. Metadata generation.
+23. Heading hierarchy.
+24. Multilingual SEO.
+25. Hreflang implementation.
+26. International domain structures.
+27. Localization.
+28. Product feeds.
+29. Google Merchant Center integration.
+30. Search Console integration.
+31. Blog and content infrastructure.
+32. Category page optimization.
+33. Search intent targeting.
+34. Internal search.
+35. URL redirects.
+36. Broken link handling.
+37. Page indexing controls.
+38. Store performance.
+39. SEO app ecosystem.
+40. Theme architecture and its effect on SEO.
+
+Research official Shopify documentation, Google Search Central documentation, case studies, technical SEO audits, credible industry research and independent technical analysis.
+
+Do not assume Shopify automatically ranks every store highly.
+
+Separate:
+
+* Shopify platform features.
+* Merchant implemented SEO practices.
+* Third party app capabilities.
+* General Google ranking factors.
+* Features that genuinely influence organic search.
+* Features that only improve usability or conversion.
+
+## Required output: at least 20 SEO methods for Whoismoth
+
+Identify at least 20 specific techniques that should be implemented.
+
+For every method include:
+
+* Technique name.
+* What it does.
+* Why it matters.
+* How Shopify implements or supports it.
+* How Whoismoth should implement it.
+* Technical implementation details.
+* Required data.
+* Relevant APIs or libraries.
+* Priority.
+* Expected benefit.
+* Potential risks.
+* Testing method.
+
+Do not stop at 20 if more useful techniques exist.
+
+### Advanced SEO features to investigate
+
+Explore the following in particular:
+
+* Automatic semantic keyword clustering.
+* Search intent classification.
+* Product keyword mapping.
+* Category keyword mapping.
+* Programmatic SEO.
+* Local SEO.
+* International SEO.
+* Product structured data.
+* Merchant feed optimization.
+* Internal link automation.
+* Contextual content recommendations.
+* Automated FAQ generation.
+* Buying guides.
+* Product comparison content.
+* Image search optimization.
+* Page speed optimization.
+* Crawl budget management.
+* Duplicate page detection.
+* Thin content detection.
+* Content cannibalization detection.
+* Broken link detection.
+* Indexation monitoring.
+* SEO health scoring.
+* Competitor keyword gap analysis.
+* Search result appearance previews.
+* Automatic redirects when URLs change.
+* Content freshness monitoring.
+* Search performance reporting.
+* Search Console query analysis.
+* Automated SEO recommendations.
+
+### Important SEO rule
+
+Never promise Google rankings, guaranteed indexing or guaranteed traffic.
+
+Do not generate thousands of low quality location pages.
+
+Every generated SEO page must provide genuine value to its target audience.
+
+Identify which techniques are safe, which require human approval and which could create search engine penalties if abused.
+
+# PART 2. BUILD AN ADVANCED TEMPLATE AND DESIGN SYSTEM DATABASE
+
+This is one of the most important requirements.
+
+I do not want Whoismoth to generate hundreds of stores that all look like slightly modified versions of the same AI template.
+
+Every generated business should have a genuinely different visual identity, layout, section hierarchy, typography, colour palette, product presentation and interaction style.
+
+Research successful ecommerce storefronts, Shopify themes, premium ecommerce websites, independent brands, fashion stores, editorial websites, niche retailers and conversion focused landing pages.
+
+Study different design approaches and translate the findings into an original Whoismoth design engine.
+
+## Create at least 100 distinct design methods and template characteristics
+
+The 100 methods must cover different dimensions of design.
+
+Include:
+
+### A. Structural diversity
+
+1. Editorial homepage.
+2. Full screen hero.
+3. Product first homepage.
+4. Category first homepage.
+5. Search first storefront.
+6. Collection based navigation.
+7. Magazine inspired layout.
+8. Minimal catalogue layout.
+9. Luxury brand layout.
+10. Product storytelling layout.
+11. Comparison focused layout.
+12. Grid based catalogue.
+13. Asymmetric editorial layout.
+14. Full width image layout.
+15. Split screen layout.
+16. Interactive product discovery.
+17. Guided shopping experience.
+18. Quiz based product selection.
+19. Seasonal storefront.
+20. Single product landing page.
+
+### B. Visual diversity
+
+Research and develop significantly different visual directions.
+
+Include:
+
+* Minimalist.
+* Editorial.
+* Luxury.
+* Brutalist.
+* Scandinavian.
+* Japanese minimalism.
+* Organic.
+* Playful.
+* Retro.
+* Futuristic.
+* Industrial.
+* Natural.
+* Sport oriented.
+* Technical.
+* Fashion editorial.
+* Magazine inspired.
+* Vintage.
+* Contemporary.
+* Monochromatic.
+* High contrast.
+* Warm neutral.
+* Dark premium.
+* Colourful maximalist.
+* Mediterranean.
+* Botanical.
+* Architectural.
+
+Do not simply change colours while retaining the same structure.
+
+### C. Typography
+
+Research:
+
+* Serif led typography.
+* Sans serif systems.
+* Display typefaces.
+* Editorial typography.
+* Oversized typography.
+* Condensed typography.
+* Monospaced typography.
+* Variable fonts.
+* Responsive typography.
+* Multilingual font support.
+
+Provide actual suitable font combinations and licensing considerations.
+
+### D. Colour systems
+
+Develop complete colour palettes for different industries and brand identities.
+
+Include:
+
+* Primary colour.
+* Secondary colour.
+* Accent.
+* Background.
+* Surface.
+* Text.
+* Muted text.
+* Border.
+* Success.
+* Warning.
+* Error.
+
+### E. Component diversity
+
+Develop multiple variations of:
+
+* Headers.
+* Navigation.
+* Hero sections.
+* Product cards.
+* Product galleries.
+* Product detail layouts.
+* Pricing sections.
+* Testimonials.
+* Product comparison tables.
+* Category navigation.
+* Filters.
+* Search.
+* Shopping cart.
+* Checkout.
+* Promotional banners.
+* Footer.
+* Newsletter forms.
+* Trust signals.
+* Product recommendations.
+
+### F. Interaction diversity
+
+Investigate:
+
+* Sticky navigation.
+* Scroll triggered sections.
+* Hover interactions.
+* Product quick views.
+* Image zoom.
+* Variant selection.
+* Dynamic product galleries.
+* Animated transitions.
+* Interactive comparison.
+* Product configurators.
+* Sticky purchase buttons.
+* Mobile navigation.
+* Search suggestions.
+* Guided product selection.
+
+### Required output
+
+Create at least 100 individually numbered design methods.
+
+For each method include:
+
+1. Method name.
+2. Description.
+3. Relevant industries.
+4. Suitable target audiences.
+5. Structural changes.
+6. Colour direction.
+7. Typography direction.
+8. Component variations.
+9. Mobile considerations.
+10. Conversion considerations.
+11. Accessibility considerations.
+12. Example websites or references.
+13. Implementation requirements.
+
+Then create at least 30 genuinely different complete storefront design directions.
+
+Each complete direction must define its own:
+
+* Page structure.
+* Header.
+* Navigation.
+* Homepage hierarchy.
+* Product detail page.
+* Collection page.
+* Typography.
+* Colours.
+* Buttons.
+* Product cards.
+* Image treatment.
+* Mobile layout.
+* Interaction patterns.
+
+Build a system that selects combinations based on the actual product, industry, audience, region and brand positioning.
+
+Do not randomly combine incompatible design decisions.
+
+The same design system must remain consistent across all generated pages.
+
+# PART 3. CREATE A LARGE GLOBAL PRODUCT TREND DATABASE
+
+I want Whoismoth to have a substantial background knowledge database that can be used whenever a user creates a business.
+
+The system should be able to answer:
+
+"What products are worth investigating in Munich?"
+
+"What products have growing demand in Germany?"
+
+"What niche products are underserved in London?"
+
+"What could I sell in Dubai?"
+
+"What products are popular in smaller cities in Europe?"
+
+"What products have low competition in a specific region?"
+
+"What products are suitable for worldwide ecommerce?"
+
+## Geographic coverage
+
+Support:
+
+* Worldwide.
+* Continents.
+* Countries.
+* States and provinces.
+* Regions.
+* Metropolitan areas.
+* Cities.
+* Specific local markets.
+
+The default recommendation should be based on a selected region.
+
+Users should be able to change the geographic scope at any time.
+
+## Build a trend database containing hundreds of opportunities
+
+Target at least 500 initial product and business opportunity records, with a clear strategy for expanding to thousands.
+
+Organize opportunities by:
+
+1. Geography.
+2. Product category.
+3. Industry.
+4. Target audience.
+5. Seasonality.
+6. Price range.
+7. Competition.
+8. Demand indicators.
+9. Supplier availability.
+10. Shipping complexity.
+11. Repeat purchase potential.
+12. Regulatory difficulty.
+
+Include categories such as:
+
+* Home improvement.
+* Household essentials.
+* Kitchen products.
+* Storage and organization.
+* Travel accessories.
+* Pet supplies.
+* Personal care accessories.
+* Fitness.
+* Outdoor products.
+* Automotive accessories.
+* Electronics accessories.
+* Office supplies.
+* Desk accessories.
+* Baby and family products.
+* Fashion accessories.
+* Sustainable alternatives.
+* Gardening.
+* Hobby products.
+* Professional equipment.
+* Local specialty products.
+* Food and pantry products.
+* Sports accessories.
+* Seasonal products.
+* Gift products.
+* Educational products.
+
+Do not restrict the database to these categories.
+
+## Regional trend intelligence
+
+Research what is relevant in different countries, cities and regions.
+
+Consider:
+
+* Search interest.
+* Search volume.
+* Google Trends.
+* Marketplace listings.
+* Marketplace review activity.
+* Competitor density.
+* Retail prices.
+* Local purchasing habits.
+* Income indicators.
+* Demographics using lawful aggregated information.
+* Climate.
+* Tourism.
+* Local industries.
+* Seasonal demand.
+* Cultural preferences.
+* Delivery availability.
+* Import dependency.
+* Local product shortages where verifiable.
+
+Use reliable data providers where available.
+
+Potential sources include Google Trends, Google Keyword Planner, Google Shopping, marketplace APIs, public statistical databases and regional retail research.
+
+Do not fabricate trend statistics.
+
+## Every opportunity record should include
+
+* Product name.
+* Category.
+* Target region.
+* Target city.
+* Target audience.
+* Demand indicators.
+* Search interest.
+* Competition indicators.
+* Competitor price range.
+* Estimated supplier cost.
+* Shipping estimates.
+* Suggested retail price.
+* Estimated gross margin.
+* Seasonality.
+* Repeat purchase potential.
+* Product differentiation ideas.
+* Supplier availability.
+* Regulatory concerns.
+* Source URLs.
+* Date collected.
+* Data confidence.
+
+Distinguish verified facts from estimates and hypotheses.
+
+## Trend scoring engine
+
+Create a scoring system based on:
+
+* Demand.
+* Growth signals.
+* Competition.
+* Margin potential.
+* Supplier accessibility.
+* Delivery complexity.
+* Regulatory risk.
+* Seasonality.
+* Customer retention potential.
+
+Allow users to filter and rank opportunities.
+
+Show why each opportunity is recommended.
+
+Do not describe an opportunity as profitable simply because a search trend is increasing.
+
+# PART 4. BUILD A GLOBAL SUPPLIER AND PRODUCT SOURCING DIRECTORY
+
+This should become one of Whoismoth's major assets.
+
+I want a comprehensive structured directory of hundreds of potential product sourcing websites, manufacturers, wholesalers, distributors and dropshipping providers.
+
+The goal is to find the cheapest suitable products that users can legally source and resell.
+
+Research suppliers from:
+
+* China.
+* Turkey.
+* India.
+* Vietnam.
+* Bangladesh.
+* Pakistan.
+* Uzbekistan.
+* Azerbaijan.
+* Poland.
+* Germany.
+* Italy.
+* Spain.
+* Portugal.
+* Netherlands.
+* United Kingdom.
+* United States.
+* Mexico.
+* Brazil.
+* Other relevant manufacturing regions.
+
+## Investigate at least 100 supplier platforms and sourcing sources initially
+
+Include categories such as:
+
+### Global marketplaces
+
+* Alibaba.
+* AliExpress.
+* DHgate.
+* Made in China.
+* Global Sources.
+* 1688.
+* Taobao.
+* Yiwugo.
+* HKTDC.
+* EC21.
+* TradeKey.
+
+### Dropshipping and fulfilment
+
+* CJdropshipping.
+* DSers.
+* Spocket.
+* Zendrop.
+* AutoDS.
+* Syncee.
+* Modalyst.
+* SaleHoo.
+* Inventory Source.
+* Wholesale2B.
+* BigBuy.
+* Avasam.
+* HyperSKU.
+* Wiio.
+* Eprolo.
+
+### Wholesale and regional suppliers
+
+Research relevant regional directories and wholesale platforms.
+
+Include manufacturer directories, trade associations, B2B marketplaces, local distributors, private label manufacturers and direct factory sources.
+
+These are starting points, not a verified endorsement of each platform.
+
+## Supplier directory fields
+
+For every supplier, collect:
+
+* Supplier name.
+* Website.
+* Country.
+* Supplier type.
+* Product categories.
+* Available products.
+* MOQ.
+* Sample availability.
+* Private label availability.
+* Dropshipping availability.
+* API availability.
+* Integration documentation.
+* Fulfilment locations.
+* Destination countries.
+* Shipping methods.
+* Estimated shipping costs where published.
+* Delivery estimates.
+* Tracking support.
+* Return policies.
+* Payment methods.
+* Verification information.
+* Main advantages.
+* Limitations.
+* Last verified date.
+
+Clearly identify which sources are:
+
+1. Direct manufacturers.
+2. Wholesalers.
+3. Retail marketplaces.
+4. Dropshipping platforms.
+5. Fulfilment providers.
+6. Supplier directories.
+7. Private label manufacturers.
+
+Do not confuse a supplier marketplace with a direct manufacturer.
+
+Do not claim the cheapest supplier without comparing equivalent products, shipping, MOQ, taxes and product quality.
+
+## Supplier comparison engine
+
+Build a system that compares suppliers for the same product.
+
+Calculate:
+
+Product cost + shipping + duties + taxes + fulfilment charges + payment costs.
+
+Display the total estimated landed cost.
+
+Recommend the best supplier based on total cost, delivery, reliability and product suitability.
+
+Include alternatives when the cheapest supplier is unreliable or unsuitable.
+
+## Product sourcing workflow
+
+The user should be able to:
+
+1. Discover a product.
+2. View alternative suppliers.
+3. Compare wholesale prices.
+4. Compare shipping costs.
+5. View available images.
+6. View product specifications.
+7. Check private label options.
+8. Import the product into their store.
+9. Generate a localized product listing.
+10. Configure fulfilment.
+
+Use official APIs and permitted data collection methods.
+
+Respect supplier terms, intellectual property, product image rights and marketplace restrictions.
+
+# PART 5. DISCOVER OTHER IMPORTANT TOOLS WHOISMOTH SHOULD OFFER
+
+Think beyond website generation.
+
+Research what successful ecommerce operators, agencies, independent sellers and growing online businesses actually need.
+
+Identify at least 100 potential features, tools, automations and integrations.
+
+Organize them into functional groups.
+
+Investigate these categories:
+
+### Product research
+
+* Product opportunity finder.
+* Product validation.
+* Competitor research.
+* Supplier discovery.
+* Price comparison.
+* Demand forecasting.
+* Seasonal forecasting.
+* Product gap analysis.
+* Product profitability calculator.
+* Product differentiation assistant.
+
+### Store creation
+
+* AI brand builder.
+* Logo generator.
+* Design system generator.
+* Storefront generator.
+* Landing page generator.
+* Product page generator.
+* Product image studio.
+* Product description generator.
+* Multilingual store generator.
+* Store duplication.
+* Multi store management.
+
+### Commerce
+
+* Shopping cart.
+* Checkout.
+* Payment integrations.
+* Shipping integrations.
+* Tax configuration.
+* Inventory synchronization.
+* Order management.
+* Supplier fulfilment.
+* Returns management.
+* Refund management.
+* Customer accounts.
+* Discount management.
+* Subscription products.
+* Bundles.
+* Product variants.
+
+### Marketing
+
+* Social media content generator.
+* Advertisement generator.
+* Google Ads assistant.
+* Meta Ads assistant.
+* Email marketing.
+* Newsletter generator.
+* Abandoned cart recovery.
+* Influencer discovery.
+* Affiliate management.
+* Referral programs.
+* Campaign calendar.
+* Promotional landing pages.
+* Discount campaigns.
+* Marketing analytics.
+
+### SEO and growth
+
+* Keyword research.
+* Competitor SEO analysis.
+* Technical SEO audit.
+* Search Console.
+* GA4.
+* Merchant Center.
+* Schema generation.
+* Internal linking.
+* Content planning.
+* Blog generation.
+* Local SEO.
+* International SEO.
+* Page speed analysis.
+* Conversion rate optimization.
+* A/B testing.
+* Heatmap integrations.
+* Search performance alerts.
+
+### Business intelligence
+
+* Revenue dashboard.
+* Profit calculator.
+* Customer lifetime value.
+* Customer acquisition cost.
+* Repeat purchase analysis.
+* Sales forecasting.
+* Inventory forecasting.
+* Product performance.
+* Regional demand comparison.
+* Customer segmentation.
+* Business health score.
+* Financial reporting.
+* Milestone tracking.
+* Growth recommendations.
+
+### Customer experience
+
+* AI shopping assistant.
+* Product recommendation engine.
+* Customer support chatbot.
+* FAQ generator.
+* Review management.
+* Loyalty programs.
+* Customer feedback analysis.
+* Personalization.
+* Multi currency support.
+* Multi language support.
+
+### Agency and advanced functionality
+
+* Client workspaces.
+* White label stores.
+* Team permissions.
+* Shared templates.
+* Multiple brands.
+* Centralized analytics.
+* Client billing.
+* Store cloning.
+* Bulk product imports.
+* Bulk SEO updates.
+* Custom integrations.
+* API access.
+
+For every proposed feature explain:
+
+* What it does.
+* Who needs it.
+* Why it matters.
+* Whether competitors offer it.
+* Whether it differentiates Whoismoth.
+* Development complexity.
+* API or data dependencies.
+* Ongoing cost.
+* Monetization opportunity.
+* Priority.
+
+Find additional tools I have not thought of.
+
+# PART 6. RESEARCH EXTERNAL INTEGRATIONS AND DATA PROVIDERS
+
+Find hundreds of relevant potential integration sources, but organize them by purpose rather than simply creating a huge list of company names.
+
+Research:
+
+### Market and trend data
+
+Google Trends, keyword research providers, retail data, public statistical databases, marketplace intelligence and consumer trend research.
+
+### Product and supplier data
+
+Manufacturer directories, wholesale marketplaces, supplier APIs, product feeds and dropshipping platforms.
+
+### Payments
+
+Whop for Whoismoth subscriptions, plus ecommerce payment providers that can serve the individual stores.
+
+Investigate Stripe, PayPal, Adyen, Mollie, Checkout.com, Payriff, EPOINT and other relevant providers.
+
+Verify merchant country eligibility and onboarding requirements.
+
+### Shipping and fulfilment
+
+Research Shippo, EasyPost, ShipStation, Sendcloud, DHL, UPS, FedEx, local carriers and other relevant services.
+
+### Search and analytics
+
+Google Search Console, GA4, Google Tag Manager, Google Merchant Center, Bing Webmaster Tools and relevant SEO data providers.
+
+### Marketing
+
+Email marketing providers, social platforms, advertising APIs, affiliate platforms and automation services.
+
+### Content and AI
+
+Research image generation, text generation, translation, product photography enhancement, background removal and content optimization services.
+
+For every integration specify:
+
+* Official website.
+* API documentation.
+* Availability.
+* Pricing or usage costs where published.
+* Geographic restrictions.
+* Authentication method.
+* API limitations.
+* Required permissions.
+* Whether a free tier exists.
+* Recommended Whoismoth use case.
+
+Never invent an API or assume that a platform offers a public integration.
+
+# PART 7. THE WHOISMOTH KNOWLEDGE DATABASE
+
+I want this research to become a reusable intelligence layer behind Whoismoth.
+
+Do not leave it as disconnected research documents.
+
+Design a structured database that can power future business generation.
+
+Potential data entities:
+
+* countries
+* regions
+* cities
+* languages
+* currencies
+* industries
+* product_categories
+* product_opportunities
+* product_trends
+* trend_sources
+* keyword_clusters
+* competitors
+* competitor_products
+* supplier_platforms
+* suppliers
+* supplier_products
+* supplier_prices
+* shipping_routes
+* shipping_costs
+* design_methods
+* design_templates
+* design_components
+* typography_pairs
+* colour_palettes
+* seo_methods
+* seo_rules
+* marketing_templates
+* payment_providers
+* shipping_providers
+* integrations
+* regulatory_requirements
+* seasonal_events
+* generation_prompts
+* market_research_snapshots
+
+Create relationships between these entities.
+
+For example:
+
+A product opportunity in Munich should connect to:
+
+* Relevant category.
+* Search trends.
+* Competitors.
+* Suppliers.
+* Shipping options.
+* Suggested price.
+* Language.
+* Currency.
+* Suitable design directions.
+* SEO keyword clusters.
+* Marketing opportunities.
+* Relevant regulations.
+
+When a user creates a business, the AI should retrieve the relevant information from this knowledge base rather than starting every task from scratch.
+
+### Data freshness
+
+Every record must have:
+
+* Source.
+* Collection date.
+* Last verification date.
+* Geographic relevance.
+* Confidence score.
+* Data type.
+* Expiry or refresh policy.
+
+Build a strategy for refreshing outdated information.
+
+Use caching and scheduled updates to control API costs.
+
+Distinguish live data, cached data, historical data and generated recommendations.
+
+### Database quality
+
+Prevent duplicate suppliers and products.
+
+Normalize data where appropriate.
+
+Keep historical price changes.
+
+Track source reliability.
+
+Avoid treating AI generated estimates as verified facts.
+
+# PART 8. MORE INTELLIGENT BUSINESS GENERATION
+
+The final objective is to make Whoismoth understand the complete business opportunity.
+
+When a user selects a region, Whoismoth should be able to generate hundreds of possible business ideas and recommend the strongest options.
+
+For each opportunity provide:
+
+* Business concept.
+* Products.
+* Target audience.
+* Geographic market.
+* Demand evidence.
+* Competition.
+* Supplier options.
+* Product cost.
+* Shipping.
+* Suggested retail pricing.
+* Margin estimate.
+* Branding direction.
+* Website design direction.
+* Marketing strategy.
+* SEO strategy.
+* Risks.
+* Required integrations.
+* Launch checklist.
+
+Offer three different business directions.
+
+For example:
+
+Premium travel accessories for Munich.
+
+Affordable everyday travel accessories for Munich.
+
+Specialized travel organization products for frequent European travellers.
+
+Each should have a different product selection, target audience, pricing strategy and brand identity.
+
+The user must be able to customize every recommendation.
+
+# PART 9. COMPETITOR RESEARCH
+
+Research the following types of competitors:
+
+* Shopify.
+* Wix.
+* Squarespace.
+* BigCommerce.
+* WooCommerce.
+* Framer.
+* Webflow.
+* Durable.
+* 10Web.
+* Hostinger AI Website Builder.
+* AI ecommerce builders.
+* Dropshipping automation tools.
+* Product research platforms.
+* Supplier discovery platforms.
+* Ecommerce analytics tools.
+
+Identify:
+
+1. Their strongest features.
+2. Their weaknesses.
+3. Their pricing.
+4. Their customer segments.
+5. Their onboarding experience.
+6. Their AI capabilities.
+7. Their product research features.
+8. Their SEO features.
+9. Their integrations.
+10. Their business models.
+
+Find gaps that Whoismoth can exploit.
+
+Do not simply reproduce competitor feature lists.
+
+Recommend a defensible competitive advantage.
+
+# PART 10. WHAT HAVE WE MISSED?
+
+This section is mandatory.
+
+Think independently.
+
+Assume that Whoismoth is launching internationally and will eventually serve thousands of businesses.
+
+Identify at least 100 additional requirements, opportunities, risks or capabilities that have not been explicitly mentioned.
+
+Consider:
+
+* Legal responsibilities.
+* International taxation.
+* VAT.
+* Customs.
+* Product safety.
+* Consumer protection.
+* Returns.
+* Refunds.
+* Payment fraud.
+* Chargebacks.
+* Supplier reliability.
+* Product recalls.
+* Data privacy.
+* GDPR.
+* Cookie consent.
+* Accessibility.
+* Multilingual support.
+* Currency conversion.
+* Domain management.
+* Email hosting.
+* Transactional emails.
+* Store backup.
+* Data export.
+* Store migration.
+* Platform portability.
+* Vendor lock in.
+* API cost control.
+* AI hallucinations.
+* Search engine policy changes.
+* Supplier price changes.
+* Product discontinuation.
+* Inventory issues.
+* Shipping delays.
+* Lost packages.
+* Customer support.
+* Security incidents.
+* Account recovery.
+* Role based permissions.
+* Agency workflows.
+* Store ownership transfer.
+* Business performance monitoring.
+* AI generated content quality.
+* Intellectual property.
+* Copyright.
+* Trademark availability.
+* Product image licensing.
+* Advertising restrictions.
+* Restricted products.
+* Subscription cancellations.
+* Usage limits.
+* Scalability.
+* Database backups.
+* Disaster recovery.
+* Observability.
+* Background jobs.
+* Rate limiting.
+* Abuse prevention.
+
+Do not stop at this list.
+
+Find additional blind spots that could make the business fail.
+
+For every missing requirement explain why it matters, how to solve it and when to implement it.
+
+# PART 11. PRIORITIZATION AND IMPLEMENTATION
+
+Do not try to implement every feature simultaneously.
+
+Classify everything into:
+
+**P0: Essential for launch**
+
+Features without which Whoismoth cannot deliver its central promise.
+
+**P1: Competitive advantage**
+
+Features that make Whoismoth substantially better than ordinary AI website builders.
+
+**P2: Growth**
+
+Features that improve retention, automation, revenue and customer acquisition.
+
+**P3: Advanced infrastructure**
+
+Complex features for larger customers and future scale.
+
+For each feature estimate:
+
+* Development complexity.
+* API dependencies.
+* Infrastructure cost.
+* AI usage cost.
+* Data requirements.
+* Security implications.
+* Dependencies.
+* Expected business value.
+* Implementation sequence.
+
+Identify features that can be built without expensive APIs.
+
+Identify features that require paid data or supplier partnerships.
+
+Identify features that should remain manual or require human approval.
+
+Create a realistic roadmap for a small development team with limited initial budget.
+
+# PART 12. DELIVERABLES
+
+Produce the following outputs:
+
+1. Shopify SEO research report with at least 20 actionable techniques.
+2. At least 100 design methods.
+3. At least 30 complete, structurally distinct storefront design directions.
+4. Global product opportunity database with at least 500 initial records or a documented collection plan if verified data cannot be obtained.
+5. At least 100 supplier and sourcing platform profiles.
+6. At least 100 additional Whoismoth tool and feature recommendations.
+7. External integration directory.
+8. Knowledge database architecture.
+9. Regional market intelligence model.
+10. Product opportunity scoring system.
+11. Supplier comparison system.
+12. SEO automation architecture.
+13. AI design generation architecture.
+14. Competitor comparison.
+15. Missing requirements and risk register.
+16. Prioritized product roadmap.
+17. Specific technical implementation instructions.
+18. Recommended database schema and data pipelines.
+19. Suggested API providers and their official documentation.
+20. A clear list of what should be implemented immediately.
+
+For every research result, include source links and dates.
+
+Use official documentation whenever possible.
+
+When evidence is weak, say so.
+
+Do not fabricate research results, supplier prices, API capabilities, product demand, search volumes or market statistics.
+
+If the requested number of records cannot be verified, do not fill the database with invented entries. Provide the verified records and a repeatable process to reach the target.
+
+# PART 13. REVIEW YOUR OWN WORK
+
+Treat your first answer as a draft.
+
+Criticize it honestly.
+
+Find missing information, contradictions, technical problems, unnecessary complexity and unrealistic assumptions.
+
+Then improve the complete output.
+
+Ask yourself:
+
+* What would make this twice as good?
+* What would make a customer choose Whoismoth over Shopify?
+* What would make a user return every week?
+* What would make the product difficult to copy?
+* What data becomes more valuable as more customers use the platform?
+* What can be automated reliably?
+* What should never be automated without approval?
+* What could make the product too expensive to operate?
+* What would cause users to abandon it?
+* What is the strongest feature we have not considered?
+
+Assume the product failed. Explain why, then prevent it.
+
+Make it production ready, not generic.
+
+Be specific to Whoismoth.
+
+Review it as a first time user, a designer, an ecommerce operator, a developer and a business owner.
+
+# FINAL INSTRUCTION
+
+Do not just return a long list of ideas.
+
+Build a coherent product strategy from the research.
+
+Connect every discovery to an actual Whoismoth feature, database, integration, automation or implementation task.
+
+The objective is to create a reusable intelligence platform capable of generating hundreds of region specific ecommerce business opportunities and turning selected opportunities into complete, unique, localized and launch ready online stores.
+
+**Whoismoth should not just build stores. It should understand what businesses are worth building, where to build them, what to sell, where to source products and how to grow them.**

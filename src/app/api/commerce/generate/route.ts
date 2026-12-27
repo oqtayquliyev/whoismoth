@@ -11,9 +11,9 @@ export async function POST(req: NextRequest) {
     const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
     const entryMode: EntryMode =
       body.entryMode === 'discover' || body.entryMode === 'product' ? body.entryMode : 'build';
-    const country = typeof body.country === 'string' ? body.country : 'DE';
-    const region = typeof body.region === 'string' ? body.region : 'Bavaria';
-    const city = typeof body.city === 'string' ? body.city : 'Munich';
+    const country = typeof body.country === 'string' && body.country.trim() ? body.country.trim() : 'WW';
+    const region = typeof body.region === 'string' && body.region.trim() ? body.region.trim() : 'Global';
+    const city = typeof body.city === 'string' && body.city.trim() ? body.city.trim() : 'Global';
     const opportunityId = typeof body.opportunityId === 'string' ? body.opportunityId : '';
     const preferredDirection: BrandDirectionKey =
       body.preferredDirection === 'premium' || body.preferredDirection === 'playful'
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
     const { owner, setGuestCookie } = await ensureOwnerContext();
     const result = await createAndGenerateBusiness({
       owner,
-      prompt: prompt || `Affordable premium travel accessories in ${city}`,
+      prompt: prompt || `Modern online store for ${city === 'Global' ? 'customers worldwide' : city}`,
       entryMode,
       country,
       region,

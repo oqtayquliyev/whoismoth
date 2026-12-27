@@ -3,26 +3,28 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { EntryMode } from '@/lib/commerce/types.ts';
+import { GLOBAL_MARKETS } from '@/lib/commerce/knowledge.ts';
 import { MagneticButton } from '@/components/motion/MotionPrimitives.tsx';
 
 function ArrowIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M3.5 8h9m0 0-3.5-3.5M12.5 8 9 11.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M3.5 8h9m0 0-3.5-3.5M12.5 8 9 11.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
 
 const MODE_PLACEHOLDERS: Record<EntryMode, string> = {
-  build: 'Affordable premium travel accessories in Munich',
-  discover: 'Explore travel accessories across Germany (EUR)',
-  product: 'Paste a product name or supplier link…',
+  build: 'Describe any store or product idea…',
+  discover: 'Find product ideas for any country or city…',
+  product: 'Paste a product name or link…',
 };
 
 export function HeroGenerator() {
   const router = useRouter();
   const [mode, setMode] = useState<EntryMode>('build');
   const [prompt, setPrompt] = useState('');
+  const [countryCode, setCountryCode] = useState('WW');
   const [focused, setFocused] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -33,6 +35,7 @@ export function HeroGenerator() {
       router.push('/discover');
       return;
     }
+    const market = GLOBAL_MARKETS.find((m) => m.code === countryCode) || GLOBAL_MARKETS[0];
     setLoading(true);
     setError('');
     try {
@@ -40,16 +43,16 @@ export function HeroGenerator() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          prompt: prompt.trim() || 'Affordable premium travel accessories in Munich',
+          prompt: prompt.trim() || `Modern online store for ${market.country}`,
           entryMode: mode,
-          country: 'DE',
-          region: 'Bavaria',
-          city: 'Munich',
+          country: market.code,
+          region: market.region,
+          city: market.city,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.business?.id) {
-        setError(data.error || 'Could not create preview.');
+        setError(data.error || 'Could not create your store preview.');
         setLoading(false);
         return;
       }
@@ -63,19 +66,14 @@ export function HeroGenerator() {
   return (
     <section className="wm-hero">
       <div className="wm-container">
-        <div className="wm-hero-eyebrow">
-          <span className="wm-hero-eyebrow-dot" />
-          <span>Germany v1 · Travel Accessories · Free preview</span>
-        </div>
-
         <h1>
-          One idea.
+          Build a store for
           <br />
-          One complete business.
+          any country, any idea.
         </h1>
 
         <p className="wm-hero-sub">
-          Turn a single product or market sentence into a researched, localized, launch-ready online store.
+          Describe what you want to sell. Get a complete brand, catalog, and ready-to-edit online store in minutes.
         </p>
 
         <form
@@ -83,7 +81,7 @@ export function HeroGenerator() {
           className="wm-prompt-box wm-elastic-wrap"
           data-focused={focused}
           data-typing={prompt.length > 0}
-          aria-label="Generate a business"
+          aria-label="Create a store"
         >
           <input
             className="wm-prompt-input"
@@ -93,10 +91,24 @@ export function HeroGenerator() {
             onBlur={() => setFocused(false)}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder={MODE_PLACEHOLDERS[mode]}
-            aria-label="Describe your business or product idea"
+            aria-label="Describe your store or product"
           />
+
+          <select
+            className="wm-prompt-country"
+            value={countryCode}
+            onChange={(e) => setCountryCode(e.target.value)}
+            aria-label="Target country"
+          >
+            {GLOBAL_MARKETS.map((m) => (
+              <option key={m.code} value={m.code}>
+                {m.flag} {m.country}
+              </option>
+            ))}
+          </select>
+
           <MagneticButton type="submit" className="wm-btn wm-btn-primary" disabled={loading}>
-            <span>{loading ? 'Building store…' : mode === 'discover' && !prompt.trim() ? 'Explore markets' : 'Build my store'}</span>
+            <span>{loading ? 'Creating…' : mode === 'discover' && !prompt.trim() ? 'Explore' : 'Create store'}</span>
             <span className="wm-btn-arrow">
               <ArrowIcon />
             </span>
@@ -104,53 +116,21 @@ export function HeroGenerator() {
         </form>
 
         {error && (
-          <p role="alert" style={{ color: '#fda4af', fontSize: '0.86rem', marginTop: 14 }}>
+          <p role="alert" style={{ color: '#fda4af', fontSize: '0.84rem', marginTop: 12 }}>
             {error}
           </p>
         )}
 
         <div className="wm-hero-modes" role="group" aria-label="Start mode">
-          <button
-            type="button"
-            className="wm-mode-link"
-            aria-pressed={mode === 'discover'}
-            onClick={() => setMode('discover')}
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.5" />
-              <path d="M10.5 10.5 14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            </svg>
-            Discover
+          <button type="button" className="wm-mode-link" aria-pressed={mode === 'discover'} onClick={() => setMode('discover')}>
+            Discover ideas
           </button>
-          <button
-            type="button"
-            className="wm-mode-link"
-            aria-pressed={mode === 'product'}
-            onClick={() => setMode('product')}
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <rect x="2.5" y="3" width="11" height="10" rx="2" stroke="currentColor" strokeWidth="1.5" />
-              <path d="M2.5 6.5h11" stroke="currentColor" strokeWidth="1.5" />
-            </svg>
-            Bring product
+          <button type="button" className="wm-mode-link" aria-pressed={mode === 'product'} onClick={() => setMode('product')}>
+            Bring a product
           </button>
-          <button
-            type="button"
-            className="wm-mode-link"
-            aria-pressed={mode === 'build'}
-            onClick={() => setMode('build')}
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="m8 2 1.6 4.2L14 8l-4.4 1.8L8 14l-1.6-4.2L2 8l4.4-1.8L8 2Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-            </svg>
-            Describe idea
+          <button type="button" className="wm-mode-link" aria-pressed={mode === 'build'} onClick={() => setMode('build')}>
+            Describe a store
           </button>
-          <span className="wm-mode-link" style={{ cursor: 'default' }}>
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="m3 8.5 3.2 3.2L13 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            No card needed
-          </span>
         </div>
       </div>
     </section>

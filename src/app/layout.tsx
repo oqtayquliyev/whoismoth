@@ -14,14 +14,14 @@ export const metadata: Metadata = {
     template: '%s · Whoismoth',
   },
   description:
-    'Turn one product or market idea into a launch-ready online store with brand directions, DE/EN localization, unit economics, and launch checks.',
+    'Turn any product, niche, or idea into a custom online store for any country and audience.',
   applicationName: 'Whoismoth',
   openGraph: {
     type: 'website',
     siteName: 'Whoismoth',
     title: 'Whoismoth — One idea. One complete business.',
     description:
-      'Turn one product or market idea into a launch-ready online store in minutes.',
+      'Turn any product or idea into a ready-to-launch online store anywhere in the world.',
   },
   twitter: { card: 'summary_large_image' },
   robots: { index: true, follow: true },
@@ -38,7 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
         />
       </head>
       <body>

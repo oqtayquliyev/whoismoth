@@ -255,7 +255,7 @@ export function SellerDashboard({
     { key: 'marketing', label: 'Marketing' },
     { key: 'seo', label: 'SEO & Analytics' },
     { key: 'readiness', label: `Readiness (${readiness?.scorePct ?? 0}%)` },
-    { key: 'billing', label: 'Billing (Whop)' },
+    { key: 'billing', label: 'Billing' },
     { key: 'settings', label: 'Settings & Export' },
   ];
 
@@ -266,7 +266,7 @@ export function SellerDashboard({
           No stores yet
         </h1>
         <p style={{ color: 'var(--wm-muted)', fontSize: '0.96rem', marginBottom: 24 }}>
-          Start with one sentence or pick a German travel-accessories niche to generate your first preview.
+          Start with one sentence or pick any country and product niche to generate your first store.
         </p>
         <div style={{ display: 'flex', justifyContent: 'center', gap: 10 }}>
           <Link href="/" className="wm-btn wm-btn-primary">
@@ -289,9 +289,9 @@ export function SellerDashboard({
       )}
 
       {/* Header Row */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 24 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <h1 className="wm-serif" style={{ fontSize: 'clamp(1.85rem, 3.2vw, 2.4rem)', color: 'var(--wm-navy)', margin: 0 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 20 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <h1 className="wm-page-title">
             {activeBiz.brand_name}
           </h1>
           <span className={`wm-tag ${activeBiz.status === 'published' ? 'wm-tag-ok' : 'wm-tag-warn'}`}>
@@ -307,21 +307,21 @@ export function SellerDashboard({
         </div>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Link href={`/studio/${activeBiz.id}`} className="wm-btn wm-btn-sm">Open Studio</Link>
+          <Link href={`/studio/${activeBiz.id}`} className="wm-btn wm-btn-sm">Edit store</Link>
           <Link href={`/s/${activeBiz.slug}`} target="_blank" className="wm-btn wm-btn-primary wm-btn-sm">
-            <span>View storefront</span>
+            <span>View live</span>
             <span className="wm-btn-arrow">→</span>
           </Link>
         </div>
       </div>
 
       {msg && (
-        <div style={{ background: 'var(--wm-soft)', border: '1px solid #bfdbfe', color: 'var(--wm-navy)', padding: '10px 14px', borderRadius: 10, fontSize: '0.86rem', marginBottom: 18 }}>
+        <div style={{ background: 'var(--wm-soft)', border: '1px solid #bfdbfe', color: 'var(--wm-navy)', padding: '9px 13px', borderRadius: 10, fontSize: '0.82rem', marginBottom: 16 }}>
           {msg}
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '210px minmax(0, 1fr)', gap: 24, alignItems: 'start' }}>
+      <div className="wm-dash-grid">
         {/* Sidebar */}
         <nav style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {navItems.map((item) => (
@@ -344,12 +344,18 @@ export function SellerDashboard({
               {item.label}
             </button>
           ))}
-          <div style={{ borderTop: '1px solid var(--wm-line)', margin: '12px 0', paddingTop: 12 }}>
-            <Link href="/" style={{ display: 'block', fontSize: '0.84rem', color: 'var(--wm-muted)', padding: '4px 12px' }}>
-              + New store preview
+          <div style={{ borderTop: '1px solid var(--wm-line)', margin: '10px 0', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <Link href="/" style={{ display: 'block', fontSize: '0.82rem', color: 'var(--wm-ink-2)', padding: '4px 12px', textDecoration: 'none' }}>
+              + New store
+            </Link>
+            <Link href="/profile" style={{ display: 'block', fontSize: '0.82rem', color: 'var(--wm-muted)', padding: '4px 12px', textDecoration: 'none' }}>
+              Profile
+            </Link>
+            <Link href="/settings" style={{ display: 'block', fontSize: '0.82rem', color: 'var(--wm-muted)', padding: '4px 12px', textDecoration: 'none' }}>
+              Account settings
             </Link>
             {userEmail && (
-              <div style={{ fontSize: '0.75rem', color: 'var(--wm-muted)', padding: '8px 12px 0', overflowWrap: 'anywhere' }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--wm-muted)', padding: '6px 12px 0', overflowWrap: 'anywhere' }}>
                 {userEmail}
               </div>
             )}
@@ -358,32 +364,32 @@ export function SellerDashboard({
 
         {/* Main Workspace */}
         <div style={{ minWidth: 0 }}>
-          {loading && <p style={{ fontSize: '0.84rem', color: 'var(--wm-muted)' }}>Syncing store data…</p>}
+          {loading && <p style={{ fontSize: '0.82rem', color: 'var(--wm-muted)' }}>Syncing store data…</p>}
 
           {tab === 'overview' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
                 <CursorSpotlight className="wm-card">
-                  <div style={{ fontSize: '0.76rem', color: 'var(--wm-muted)' }}>Order volume {demoOrderCount > 0 ? '(incl. Demo)' : ''}</div>
-                  <div style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--wm-obsidian)', marginTop: 4 }}>
+                  <div className="wm-meta">Order volume</div>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 400, color: 'var(--wm-obsidian)', marginTop: 4 }}>
                     <CounterRoll value={totalRevenueCents} format={(n) => formatMoney(Math.round(n))} />
                   </div>
                 </CursorSpotlight>
                 <CursorSpotlight className="wm-card">
-                  <div style={{ fontSize: '0.76rem', color: 'var(--wm-muted)' }}>Orders</div>
-                  <div style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--wm-obsidian)', marginTop: 4 }}>
+                  <div className="wm-meta">Orders</div>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 400, color: 'var(--wm-obsidian)', marginTop: 4 }}>
                     <CounterRoll value={orders.length} />
                   </div>
                 </CursorSpotlight>
                 <CursorSpotlight className="wm-card">
-                  <div style={{ fontSize: '0.76rem', color: 'var(--wm-muted)' }}>Readiness score</div>
-                  <div style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--wm-blue)', marginTop: 4 }}>
+                  <div className="wm-meta">Readiness</div>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 400, color: 'var(--wm-blue)', marginTop: 4 }}>
                     <CounterRoll value={readiness?.scorePct ?? 0} format={(n) => `${Math.round(n)}%`} />
                   </div>
                 </CursorSpotlight>
                 <CursorSpotlight className="wm-card">
-                  <div style={{ fontSize: '0.76rem', color: 'var(--wm-muted)' }}>Active products</div>
-                  <div style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--wm-obsidian)', marginTop: 4 }}>
+                  <div className="wm-meta">Products</div>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 400, color: 'var(--wm-obsidian)', marginTop: 4 }}>
                     <CounterRoll
                       value={products.filter((p) => p.active === 1).length}
                       format={(n) => `${Math.round(n)}/${MAX_PRODUCTS_V1}`}
@@ -398,8 +404,8 @@ export function SellerDashboard({
                 </h2>
                 <p style={{ fontSize: '0.9rem', color: 'var(--wm-ink-2)', margin: '0 0 14px', lineHeight: 1.55 }}>
                   {readiness && !readiness.canPublish
-                    ? readiness.items.find((i) => i.mandatory && !i.passed)?.fixHint || 'Review your DE/EU launch checklist.'
-                    : 'Your mandatory checks are ready. Connect Whop billing and run one test order from checkout to refund.'}
+                    ? readiness.items.find((i) => i.mandatory && !i.passed)?.fixHint || 'Review your launch readiness checklist.'
+                    : 'Your required checks are ready. Connect a plan and run one test order from checkout to refund.'}
                 </p>
                 <button type="button" className="wm-btn wm-btn-blue wm-btn-sm" onClick={() => setTab('readiness')}>
                   Open readiness checklist
@@ -721,12 +727,12 @@ export function SellerDashboard({
                     </h2>
                   </div>
                   <span className={`wm-tag ${billing.whopConfigured ? 'wm-tag-ok' : 'wm-tag-warn'}`}>
-                    {billing.whopConfigured ? 'Whop connected' : 'Awaiting Whop checkout links'}
+                    {billing.whopConfigured ? 'Billing active' : 'Preview mode'}
                   </span>
                 </div>
                 {!billing.whopConfigured && (
                   <p style={{ fontSize: '0.84rem', color: 'var(--wm-muted)', marginTop: 12, lineHeight: 1.5 }}>
-                    Create Starter / Growth checkout links inside your Whop dashboard, then set <code>WHOP_CHECKOUT_STARTER_URL</code>, <code>WHOP_CHECKOUT_GROWTH_URL</code>, and <code>WHOP_WEBHOOK_SECRET</code> to enable live publishing upgrades.
+                    Paid checkout links will appear here once plan upgrades are enabled for your workspace.
                   </p>
                 )}
               </div>
@@ -741,11 +747,11 @@ export function SellerDashboard({
                       <div style={{ fontSize: '0.78rem', color: 'var(--wm-muted)' }}>{p.estCostPerStoreEur}</div>
                       {url ? (
                         <a href={url} target="_blank" rel="noreferrer" className="wm-btn wm-btn-blue wm-btn-sm">
-                          Upgrade via Whop →
+                          Upgrade plan →
                         </a>
                       ) : (
                         <button type="button" disabled className="wm-btn wm-btn-sm">
-                          Awaiting Whop link
+                          Coming soon
                         </button>
                       )}
                     </div>
@@ -758,14 +764,14 @@ export function SellerDashboard({
           {tab === 'settings' && (
             <div className="wm-card" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
               <div style={{ background: 'var(--wm-soft)', border: '1px solid #bfdbfe', borderRadius: 12, padding: 14 }}>
-                <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--wm-obsidian)', marginBottom: 4 }}>
-                  Automatic wildcard subdomain
+                <div style={{ fontSize: '0.82rem', fontWeight: 500, color: 'var(--wm-obsidian)', marginBottom: 4 }}>
+                  Store address
                 </div>
                 <div className="wm-mono" style={{ fontSize: '0.86rem', color: 'var(--wm-blue)', marginBottom: 6 }}>
                   https://{activeBiz.slug}.whoismoth.com
                 </div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--wm-ink-2)', lineHeight: 1.5 }}>
-                  Middleware routes <code>*.whoismoth.com</code> (and <code>*.localhost:3000</code> in dev) directly to <code>/s/{activeBiz.slug}</code>. To activate live wildcard routing on your host, add a wildcard DNS record: <code>CNAME * → cname.vercel-dns.com</code> (or your host’s wildcard target).
+                  Your storefront is live at this address and can also be connected to a custom domain below.
                 </div>
               </div>
 
@@ -774,7 +780,7 @@ export function SellerDashboard({
                 <div style={{ display: 'flex', gap: 8 }}>
                   <input
                     className="wm-input"
-                    placeholder="e.g. shop.isarline.de"
+                    placeholder="e.g. shop.yourbrand.com"
                     value={activeBiz.custom_domain}
                     onChange={(e) =>
                       setBusinesses((prev) => prev.map((b) => (b.id === activeBiz.id ? { ...b, custom_domain: e.target.value } : b)))
