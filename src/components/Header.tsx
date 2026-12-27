@@ -18,6 +18,7 @@ export async function Header() {
         <nav className="wm-nav" aria-label="Primary">
           <Link href="/opportunities">Opportunities</Link>
           <Link href="/discover">Discover</Link>
+          <Link href="/fetcher">Source products</Link>
           <Link href="/#how">How it works</Link>
           <Link href="/pricing">Pricing</Link>
         </nav>

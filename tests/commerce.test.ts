@@ -7,6 +7,8 @@ import { calcUnitEconomics } from '../src/lib/commerce/types.ts';
 import { SEED_OPPORTUNITIES, filterOpportunities } from '../src/lib/commerce/market.ts';
 import { applyPlainEnglishCommand, generateBusinessBundle } from '../src/lib/commerce/generator.ts';
 import { evaluateReadiness } from '../src/lib/commerce/readiness.ts';
+import { BRAND_TAXONOMY, recommendBrandDirections } from '../src/lib/commerce/brandEngine.ts';
+import { calculateLandedCost, getAllSourceAdapters, validateSafeExternalUrl } from '../src/lib/commerce/sourceAdapters.ts';
 import {
   createAndGenerateBusiness,
   createPublicStoreOrder,
@@ -93,11 +95,49 @@ test('generator creates 3 distinct brand directions and safe plain-English comma
     entryMode: 'build',
     city: 'Munich',
   });
-  assert.equal(bundle.directions.premium.layoutStyle, 'editorial');
-  assert.equal(bundle.directions.playful.layoutStyle, 'bold-cards');
-  assert.equal(bundle.directions.minimal.layoutStyle, 'airy-grid');
+  const dirs = [bundle.directions.premium, bundle.directions.playful, bundle.directions.minimal];
+  const validLayouts = new Set(['editorial', 'bold-cards', 'airy-grid']);
+  for (const d of dirs) {
+    assert.ok(validLayouts.has(d.layoutStyle), `unexpected layoutStyle: ${d.layoutStyle}`);
+    assert.ok(d.brandKit?.id, 'each generated direction must carry a brandKit id');
+  }
+  assert.equal(new Set(dirs.map((d) => d.brandKit?.id)).size, 3, 'all 3 brand directions must be distinct');
+  assert.equal(new Set(dirs.map((d) => d.brandKit?.category)).size, 3, 'all 3 brand directions must span distinct categories');
   assert.notEqual(bundle.directions.premium.name, bundle.directions.playful.name);
   assert.ok(bundle.products.length >= 5 && bundle.products.length <= 10);
+});
+
+test('100-direction Brand Engine and 17-adapter Product Source Fetcher guardrails', () => {
+  assert.equal(BRAND_TAXONOMY.length, 100, 'brand taxonomy must contain exactly 100 directions');
+  assert.equal(new Set(BRAND_TAXONOMY.map((b) => b.id)).size, 100, 'all 100 brand IDs must be unique');
+
+  const recs = recommendBrandDirections({
+    prompt: 'Minimal architectural ceramics studio in Berlin',
+    industry: 'Home & Living',
+    country: 'DE',
+    count: 3,
+  });
+  assert.equal(recs.length, 3);
+  assert.equal(new Set(recs.map((r) => r.category)).size, 3);
+
+  const adapters = getAllSourceAdapters();
+  assert.equal(adapters.length, 17, 'source registry must expose all 17 marketplace & supplier adapters');
+
+  assert.equal(validateSafeExternalUrl('http://127.0.0.1/secret').ok, false);
+  assert.equal(validateSafeExternalUrl('http://localhost:3000/admin').ok, false);
+  assert.equal(validateSafeExternalUrl('http://169.254.169.254/latest/meta-data/').ok, false);
+  assert.equal(validateSafeExternalUrl('javascript:alert(1)').ok, false);
+  assert.equal(validateSafeExternalUrl('https://example-supplier.com/product/123').ok, true);
+
+  const landed = calculateLandedCost({
+    unitPriceCents: 1000,
+    shippingCents: 300,
+    supplierCountry: 'CN',
+    destinationCountry: 'DE',
+    basis: 'estimated',
+  });
+  assert.ok(landed.totalLandedCents > 1300, 'non-EU import should include estimated duties/tax/handling');
+  assert.equal(landed.basis, 'estimated');
 });
 
 test('owner isolation, resumable generation retry, orders, and fulfilment work end-to-end', async () => {

@@ -125,6 +125,46 @@ export function formatTrialRemaining(periodEnd: string | null): {
   return { active: true, daysLeft, hoursLeft, label };
 }
 
+export type BrandCategoryCode = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I';
+
+export interface BrandKitSpec {
+  id: string;
+  name: string;
+  category: BrandCategoryCode;
+  categoryLabel: string;
+  personality: string;
+  audience: string;
+  positioningAngle: string;
+  logoConcept:
+    | 'wordmark-serif'
+    | 'monogram-boxed'
+    | 'lowercase-grotesk'
+    | 'split-slash'
+    | 'stamp-seal'
+    | 'dot-prefix'
+    | 'wide-tracked'
+    | 'italic-accent'
+    | 'bracket-tech'
+    | 'underline-mark';
+  heroLayout: 'split' | 'centered' | 'editorial-asymmetric' | 'full-bleed' | 'grid-mosaic' | 'spec-column' | 'magazine';
+  navStyle: 'clean-row' | 'centered-brand' | 'minimal-split' | 'bordered-bar' | 'utility-strip';
+  gridStyle: 'airy-3col' | 'editorial-2col' | 'compact-4col' | 'featured-lead' | 'spec-list';
+  cardStyle: 'borderless' | 'hairline' | 'elevated-soft' | 'tinted-panel' | 'sharp-frame' | 'editorial-caption';
+  buttonStyle: 'solid-sharp' | 'solid-pill' | 'outline-crisp' | 'soft-tonal' | 'underline-arrow';
+  bgTreatment: 'solid' | 'warm-paper' | 'subtle-grid' | 'radial-tint' | 'grain-dark' | 'split-tone';
+  motionStyle: 'calm-fade' | 'crisp-snap' | 'editorial-glide' | 'spring-tactile' | 'minimal-static';
+  iconStyle: 'thin-line' | 'sharp-geometric' | 'rounded-soft' | 'none-typo';
+  displayWeight: number;
+  tracking: string;
+  uppercaseTitles: boolean;
+  packagingDirection: string;
+  photoDirection: string;
+  marketingTone: string;
+  socialStyle: string;
+  promoStyle: string;
+  emailStyle: string;
+}
+
 export interface BrandDirection {
   key: BrandDirectionKey;
   label: string;
@@ -154,6 +194,7 @@ export interface BrandDirection {
     radius: string;
   };
   layoutStyle: 'editorial' | 'bold-cards' | 'airy-grid';
+  brandKit?: BrandKitSpec;
 }
 
 export interface LegalDrafts {
@@ -219,6 +260,7 @@ export interface StoreConfig {
   domainCheckNote: string;
   trustHighlights: { label: string; labelDe: string }[];
   customColors?: Partial<BrandDirection['palette']>;
+  brandKit?: BrandKitSpec;
 }
 
 export interface GenerationStep {

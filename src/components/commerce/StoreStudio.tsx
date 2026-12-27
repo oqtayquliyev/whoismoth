@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type {
   BrandDirectionKey,
+  BrandKitSpec,
   CommerceBusiness,
   CommerceProduct,
   GenerationJob,
@@ -13,6 +14,7 @@ import { formatMoney } from '@/lib/commerce/types.ts';
 import { computeOriginalityScore } from '@/lib/commerce/originality.ts';
 import { StorefrontView, type StoreSectionId } from './StorefrontView.tsx';
 import { StoreGenerationTimeline } from './StoreGenerationTimeline.tsx';
+import { BrandPrototypeDrawer } from './BrandPrototypeDrawer.tsx';
 import {
   AnimatedTabs,
   ButtonRippleMorph,
@@ -23,6 +25,7 @@ import {
 } from '@/components/motion/MotionPrimitives.tsx';
 
 type EditorNode = StoreSectionId | 'seo' | 'theme';
+type BrandEditorTab = 'identity' | 'visual' | 'composition' | 'marketing';
 
 export function StoreStudio({
   initialBusiness,
@@ -40,6 +43,8 @@ export function StoreStudio({
   const [activeNode, setActiveNode] = useState<EditorNode>('hero');
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [showBuildBar, setShowBuildBar] = useState(false);
+  const [brandDrawerOpen, setBrandDrawerOpen] = useState(false);
+  const [brandTab, setBrandTab] = useState<BrandEditorTab>('identity');
   const [command, setCommand] = useState('');
   const [cmdFocused, setCmdFocused] = useState(false);
   const [previewSwitching, setPreviewSwitching] = useState(false);
@@ -49,6 +54,33 @@ export function StoreStudio({
 
   const originality = useMemo(() => computeOriginalityScore(biz), [biz]);
   const activeDir = biz.directions_json[biz.active_direction] || biz.directions_json.minimal;
+  const activeKit: BrandKitSpec = activeDir.brandKit || biz.config_json.brandKit || {
+    id: 'custom',
+    name: activeDir.label || 'Custom Brand',
+    category: 'B',
+    categoryLabel: 'Minimal & contemporary',
+    personality: 'Calm, modern, clear',
+    audience: activeDir.audience,
+    positioningAngle: activeDir.angle,
+    logoConcept: 'wordmark-serif',
+    heroLayout: activeDir.layoutStyle === 'editorial' ? 'split' : 'centered',
+    navStyle: 'clean-row',
+    gridStyle: 'airy-3col',
+    cardStyle: 'hairline',
+    buttonStyle: 'solid-pill',
+    bgTreatment: 'solid',
+    motionStyle: 'calm-fade',
+    iconStyle: 'thin-line',
+    displayWeight: 400,
+    tracking: '-0.03em',
+    uppercaseTitles: false,
+    packagingDirection: 'Minimal recyclable kraft box',
+    photoDirection: 'Clean daylight studio imagery',
+    marketingTone: 'Direct, clear, trustworthy',
+    socialStyle: 'Clean product cards with short facts',
+    promoStyle: 'Transparent bundle pricing',
+    emailStyle: 'Spacious editorial letter',
+  };
   const isDe = biz.active_locale === 'de';
   const frameWidth = viewport === 'mobile' ? 390 : viewport === 'tablet' ? 768 : '100%';
 
@@ -162,6 +194,18 @@ export function StoreStudio({
     setDirty(true);
   }
 
+  function updateBrandKitField<K extends keyof BrandKitSpec>(field: K, value: BrandKitSpec[K]) {
+    const nextKit: BrandKitSpec = { ...activeKit, [field]: value };
+    const nextDirs = structuredClone(biz.directions_json);
+    nextDirs[biz.active_direction].brandKit = nextKit;
+    setBiz({
+      ...biz,
+      directions_json: nextDirs,
+      config_json: { ...biz.config_json, brandKit: nextKit },
+    });
+    setDirty(true);
+  }
+
   const NODE_LABELS: Record<EditorNode, string> = {
     announcement: 'Announcement bar',
     header: 'Header',
@@ -170,7 +214,7 @@ export function StoreStudio({
     story: 'Story & FAQ',
     footer: 'Footer',
     seo: 'SEO & links',
-    theme: 'Theme style',
+    theme: 'Brand system',
   };
 
   return (
@@ -183,11 +227,18 @@ export function StoreStudio({
           </Link>
           <button
             type="button"
+            className="wm-cta-solid wm-cta-solid-sm"
+            onClick={() => setBrandDrawerOpen(true)}
+          >
+            Brand directions
+          </button>
+          <button
+            type="button"
             className={`wm-btn wm-btn-sm ${activeNode === 'theme' ? 'wm-btn-blue' : ''}`}
             onClick={() => selectSection('theme')}
             style={{ padding: '0 10px' }}
           >
-            Theme
+            Brand system
           </button>
           <button
             type="button"
@@ -489,7 +540,15 @@ export function StoreStudio({
 
               {activeNode === 'collection' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div className="wm-meta">{products.length} products — toggle visibility directly</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span className="wm-meta">{products.length} products</span>
+                    <Link
+                      href={`/fetcher?businessId=${biz.id}`}
+                      style={{ fontSize: '0.74rem', fontWeight: 500, color: '#15803d', textDecoration: 'none' }}
+                    >
+                      Find & import products →
+                    </Link>
+                  </div>
                   {products.map((p) => (
                     <div
                       key={p.id}
@@ -597,61 +656,315 @@ export function StoreStudio({
               )}
 
               {activeNode === 'theme' && (
-                <>
-                  <div>
-                    <div className="wm-label">Brand direction</div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-                      {(['premium', 'playful', 'minimal'] as BrandDirectionKey[]).map((key) => (
-                        <button
-                          key={key}
-                          type="button"
-                          disabled={busy}
-                          onClick={() => savePatch({ active_direction: key }, `Direction: ${key}`, true)}
-                          className={`wm-btn wm-btn-sm ${biz.active_direction === key ? 'wm-btn-blue' : ''}`}
-                          style={{ textTransform: 'capitalize', padding: '0 4px', fontSize: '0.74rem' }}
-                        >
-                          {key}
-                        </button>
-                      ))}
-                    </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <button
+                    type="button"
+                    className="wm-cta-solid wm-cta-solid-sm"
+                    onClick={() => setBrandDrawerOpen(true)}
+                    style={{ width: '100%', justifyContent: 'center' }}
+                  >
+                    Explore 100 brand directions
+                  </button>
+
+                  <div style={{ fontSize: '0.74rem', color: 'var(--wm-muted)', background: 'var(--wm-surface)', padding: '8px 10px', borderRadius: 9 }}>
+                    Active: <strong style={{ color: 'var(--wm-obsidian)', fontWeight: 500 }}>{activeKit.name}</strong> ({activeKit.categoryLabel})
                   </div>
-                  <div>
-                    <div className="wm-label">Accent color</div>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      {['#0A0F1C', '#2563EB', '#0F766E', '#334155', '#7C3AED'].map((hex) => (
-                        <button
-                          key={hex}
-                          type="button"
-                          onClick={() =>
-                            savePatch(
-                              { config_json: { ...biz.config_json, customColors: { accent: hex, accentInk: '#FFFFFF' } } },
-                              'Accent updated',
-                            )
-                          }
-                          aria-label={`Set accent ${hex}`}
-                          style={{
-                            width: 28,
-                            height: 28,
-                            borderRadius: 999,
-                            background: hex,
-                            border: '2px solid #fff',
-                            boxShadow: '0 0 0 1px #cbd5e1',
-                            cursor: 'pointer',
+
+                  {/* Quick 4-tab Brand System Editor */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4, background: '#f4f6f4', padding: 3, borderRadius: 9 }}>
+                    {(
+                      [
+                        ['identity', 'Identity'],
+                        ['visual', 'Visual'],
+                        ['composition', 'Layout'],
+                        ['marketing', 'Voice'],
+                      ] as [BrandEditorTab, string][]
+                    ).map(([tKey, tLabel]) => (
+                      <button
+                        key={tKey}
+                        type="button"
+                        onClick={() => setBrandTab(tKey)}
+                        style={{
+                          border: 0,
+                          borderRadius: 6,
+                          padding: '5px 2px',
+                          fontSize: '0.7rem',
+                          fontWeight: brandTab === tKey ? 600 : 400,
+                          background: brandTab === tKey ? '#fff' : 'transparent',
+                          color: brandTab === tKey ? '#0a120b' : '#5b695e',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {tLabel}
+                      </button>
+                    ))}
+                  </div>
+
+                  {brandTab === 'identity' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <label>
+                        <span className="wm-label">Brand name</span>
+                        <input
+                          className="wm-input"
+                          value={biz.brand_name}
+                          onChange={(e) => {
+                            setBiz({ ...biz, brand_name: e.target.value });
+                            updateDirectionField('name', e.target.value);
                           }}
                         />
-                      ))}
+                      </label>
+                      <label>
+                        <span className="wm-label">Logo mark style</span>
+                        <select
+                          className="wm-select"
+                          value={activeKit.logoConcept}
+                          onChange={(e) => updateBrandKitField('logoConcept', e.target.value as BrandKitSpec['logoConcept'])}
+                        >
+                          <option value="wordmark-serif">Serif wordmark</option>
+                          <option value="monogram-boxed">Boxed monogram</option>
+                          <option value="lowercase-grotesk">Lowercase grotesk</option>
+                          <option value="wide-tracked">Wide-tracked uppercase</option>
+                          <option value="dot-prefix">Dot signal prefix</option>
+                          <option value="split-slash">Split slash mark</option>
+                          <option value="bracket-tech">Bracket technical</option>
+                          <option value="stamp-seal">Bordered stamp seal</option>
+                          <option value="italic-accent">Editorial italic</option>
+                          <option value="underline-mark">Accent underline</option>
+                        </select>
+                      </label>
+                      <label>
+                        <span className="wm-label">Personality</span>
+                        <input
+                          className="wm-input"
+                          value={activeKit.personality}
+                          onChange={(e) => updateBrandKitField('personality', e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        <span className="wm-label">Target audience</span>
+                        <input
+                          className="wm-input"
+                          value={activeKit.audience}
+                          onChange={(e) => updateBrandKitField('audience', e.target.value)}
+                        />
+                      </label>
                     </div>
-                  </div>
+                  )}
+
+                  {brandTab === 'visual' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div>
+                        <div className="wm-label">Accent color override</div>
+                        <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+                          {['#15803D', '#0A0F1C', '#1D4ED8', '#0F766E', '#5A3825', '#C8281E', '#6D28D9', '#B8FF00'].map((hex) => (
+                            <button
+                              key={hex}
+                              type="button"
+                              onClick={() =>
+                                savePatch(
+                                  {
+                                    config_json: {
+                                      ...biz.config_json,
+                                      customColors: {
+                                        accent: hex,
+                                        accentInk: hex === '#B8FF00' ? '#071106' : '#FFFFFF',
+                                      },
+                                    },
+                                  },
+                                  'Accent updated',
+                                )
+                              }
+                              aria-label={`Set accent ${hex}`}
+                              style={{
+                                width: 24,
+                                height: 24,
+                                borderRadius: 999,
+                                background: hex,
+                                border: '2px solid #fff',
+                                boxShadow: '0 0 0 1px #cbd5e1',
+                                cursor: 'pointer',
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                      <label>
+                        <span className="wm-label">Card style</span>
+                        <select
+                          className="wm-select"
+                          value={activeKit.cardStyle}
+                          onChange={(e) => updateBrandKitField('cardStyle', e.target.value as BrandKitSpec['cardStyle'])}
+                        >
+                          <option value="hairline">Hairline border</option>
+                          <option value="borderless">Borderless clean</option>
+                          <option value="elevated-soft">Soft elevation</option>
+                          <option value="tinted-panel">Tinted surface</option>
+                          <option value="sharp-frame">Sharp brutalist frame</option>
+                          <option value="editorial-caption">Editorial caption</option>
+                        </select>
+                      </label>
+                      <label>
+                        <span className="wm-label">Button style</span>
+                        <select
+                          className="wm-select"
+                          value={activeKit.buttonStyle}
+                          onChange={(e) => updateBrandKitField('buttonStyle', e.target.value as BrandKitSpec['buttonStyle'])}
+                        >
+                          <option value="solid-pill">Solid pill</option>
+                          <option value="solid-sharp">Solid sharp</option>
+                          <option value="outline-crisp">Crisp outline</option>
+                          <option value="soft-tonal">Soft tonal</option>
+                          <option value="underline-arrow">Editorial underline</option>
+                        </select>
+                      </label>
+                      <label>
+                        <span className="wm-label">Background surface</span>
+                        <select
+                          className="wm-select"
+                          value={activeKit.bgTreatment}
+                          onChange={(e) => updateBrandKitField('bgTreatment', e.target.value as BrandKitSpec['bgTreatment'])}
+                        >
+                          <option value="solid">Clean solid</option>
+                          <option value="warm-paper">Warm paper</option>
+                          <option value="subtle-grid">Subtle technical grid</option>
+                          <option value="radial-tint">Soft radial tint</option>
+                          <option value="grain-dark">Dark atmospheric</option>
+                          <option value="split-tone">Split tone block</option>
+                        </select>
+                      </label>
+                      <label>
+                        <span className="wm-label">Image direction</span>
+                        <input
+                          className="wm-input"
+                          value={activeKit.photoDirection}
+                          onChange={(e) => updateBrandKitField('photoDirection', e.target.value)}
+                        />
+                      </label>
+                    </div>
+                  )}
+
+                  {brandTab === 'composition' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <label>
+                        <span className="wm-label">Header navigation</span>
+                        <select
+                          className="wm-select"
+                          value={activeKit.navStyle}
+                          onChange={(e) => updateBrandKitField('navStyle', e.target.value as BrandKitSpec['navStyle'])}
+                        >
+                          <option value="clean-row">Clean row</option>
+                          <option value="centered-brand">Centered brand mark</option>
+                          <option value="minimal-split">Minimal split</option>
+                          <option value="bordered-bar">Bordered bar</option>
+                          <option value="utility-strip">Compact utility strip</option>
+                        </select>
+                      </label>
+                      <label>
+                        <span className="wm-label">Hero composition</span>
+                        <select
+                          className="wm-select"
+                          value={activeKit.heroLayout}
+                          onChange={(e) => updateBrandKitField('heroLayout', e.target.value as BrandKitSpec['heroLayout'])}
+                        >
+                          <option value="split">Split copy + hero photo</option>
+                          <option value="centered">Centered minimal</option>
+                          <option value="editorial-asymmetric">Editorial asymmetric</option>
+                          <option value="full-bleed">Full-bleed overlay</option>
+                          <option value="grid-mosaic">Product mosaic</option>
+                          <option value="spec-column">Technical spec column</option>
+                          <option value="magazine">Magazine cover</option>
+                        </select>
+                      </label>
+                      <label>
+                        <span className="wm-label">Product listing layout</span>
+                        <select
+                          className="wm-select"
+                          value={activeKit.gridStyle}
+                          onChange={(e) => updateBrandKitField('gridStyle', e.target.value as BrandKitSpec['gridStyle'])}
+                        >
+                          <option value="airy-3col">Airy 3-column grid</option>
+                          <option value="editorial-2col">Editorial 2-column</option>
+                          <option value="compact-4col">Compact 4-column</option>
+                          <option value="featured-lead">Featured grid</option>
+                          <option value="spec-list">Horizontal spec list</option>
+                        </select>
+                      </label>
+                      <div>
+                        <div className="wm-label">Saved slot presets (3)</div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 5 }}>
+                          {(['premium', 'playful', 'minimal'] as BrandDirectionKey[]).map((key) => (
+                            <button
+                              key={key}
+                              type="button"
+                              disabled={busy}
+                              onClick={() => savePatch({ active_direction: key }, `Switched slot: ${key}`, true)}
+                              className={`wm-btn wm-btn-sm ${biz.active_direction === key ? 'wm-btn-blue' : ''}`}
+                              style={{ padding: '0 4px', fontSize: '0.68rem', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                            >
+                              {biz.directions_json[key]?.label || key}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {brandTab === 'marketing' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <label>
+                        <span className="wm-label">Tone of voice</span>
+                        <input
+                          className="wm-input"
+                          value={activeKit.marketingTone}
+                          onChange={(e) => updateBrandKitField('marketingTone', e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        <span className="wm-label">Social card direction</span>
+                        <input
+                          className="wm-input"
+                          value={activeKit.socialStyle}
+                          onChange={(e) => updateBrandKitField('socialStyle', e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        <span className="wm-label">Promo & offer style</span>
+                        <input
+                          className="wm-input"
+                          value={activeKit.promoStyle}
+                          onChange={(e) => updateBrandKitField('promoStyle', e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        <span className="wm-label">Email style</span>
+                        <input
+                          className="wm-input"
+                          value={activeKit.emailStyle}
+                          onChange={(e) => updateBrandKitField('emailStyle', e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        <span className="wm-label">Packaging direction</span>
+                        <textarea
+                          className="wm-textarea"
+                          rows={2}
+                          value={activeKit.packagingDirection}
+                          onChange={(e) => updateBrandKitField('packagingDirection', e.target.value)}
+                        />
+                      </label>
+                    </div>
+                  )}
+
                   <div style={{ border: '1px solid var(--wm-line)', borderRadius: 10, padding: 10, background: 'var(--wm-surface)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                      <span className="wm-meta" style={{ fontSize: '0.74rem' }}>Originality</span>
-                      <span className="wm-mono" style={{ fontSize: '0.78rem', color: 'var(--wm-blue)' }}>{originality.overallScore}/100</span>
+                      <span className="wm-meta" style={{ fontSize: '0.72rem' }}>Visual distinctiveness</span>
+                      <span className="wm-mono" style={{ fontSize: '0.76rem', color: 'var(--wm-blue)' }}>{originality.overallScore}/100</span>
                     </div>
                     <div style={{ height: 5, background: '#e5e7eb', borderRadius: 99, overflow: 'hidden' }}>
                       <div style={{ width: `${originality.overallScore}%`, height: '100%', background: 'var(--wm-blue)', borderRadius: 99 }} />
                     </div>
                   </div>
-                </>
+                </div>
               )}
 
               <ButtonToProgress
@@ -687,6 +1000,20 @@ export function StoreStudio({
           </aside>
         )}
       </div>
+
+      <BrandPrototypeDrawer
+        open={brandDrawerOpen}
+        onClose={() => setBrandDrawerOpen(false)}
+        business={biz}
+        products={products}
+        onApplied={(updated, summary) => {
+          setBiz(updated);
+          setDirty(false);
+          setPreviewSwitching(true);
+          window.setTimeout(() => setPreviewSwitching(false), 260);
+          pushToast(summary);
+        }}
+      />
 
       <ToastStack items={toasts} />
     </div>

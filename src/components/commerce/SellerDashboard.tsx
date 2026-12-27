@@ -655,9 +655,16 @@ export function SellerDashboard({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                 <SearchExpansion value={productQuery} onChange={setProductQuery} placeholder="Filter products…" />
-                <button type="button" className="wm-btn wm-btn-primary wm-btn-sm" onClick={addQuickProduct} disabled={products.length >= MAX_PRODUCTS_V1}>
-                  <span>+ Add product</span>
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {activeBiz && (
+                    <Link href={`/fetcher?businessId=${activeBiz.id}`} className="wm-btn wm-btn-ghost wm-btn-sm">
+                      <span>Find & import products →</span>
+                    </Link>
+                  )}
+                  <button type="button" className="wm-btn wm-btn-primary wm-btn-sm" onClick={addQuickProduct} disabled={products.length >= MAX_PRODUCTS_V1}>
+                    <span>+ Add product</span>
+                  </button>
+                </div>
               </div>
 
               {products.length === 0 ? (

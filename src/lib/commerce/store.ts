@@ -594,8 +594,8 @@ export async function upsertBusinessProduct(
   const slug = `${slugify(title)}-${id.slice(-4)}`;
   await db.run(
     `INSERT INTO wm_products
-     (id, business_id, slug, title, title_de, description, description_de, category, image_url, image_is_ai, image_approved, supplier_name, supplier_url, supplier_cost_cents, shipping_cost_cents, payment_fee_pct, vat_pct, return_rate_pct, ad_cost_cents, retail_price_cents, stock_qty, delivery_days_min, delivery_days_max, moq, certificates, sample_ordered, active, position, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+     (id, business_id, slug, title, title_de, description, description_de, category, image_url, image_is_ai, image_approved, supplier_name, supplier_url, supplier_cost_cents, shipping_cost_cents, payment_fee_pct, vat_pct, return_rate_pct, ad_cost_cents, retail_price_cents, stock_qty, delivery_days_min, delivery_days_max, moq, certificates, image_rights_note, sample_ordered, active, position, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
     [
       id,
       businessId,
@@ -621,6 +621,7 @@ export async function upsertBusinessProduct(
       Number(data.delivery_days_max ?? 8),
       Number(data.moq ?? 1),
       data.certificates || '',
+      data.image_rights_note || '',
       data.sample_ordered ? 1 : 0,
       Number(countRow?.c ?? 0),
       now,

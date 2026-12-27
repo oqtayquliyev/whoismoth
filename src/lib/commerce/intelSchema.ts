@@ -77,6 +77,78 @@ export async function ensureIntelTables(db: Db): Promise<void> {
     )
   `);
 
+  await db.run(`
+    CREATE TABLE IF NOT EXISTS wm_brand_kits (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL,
+      direction_id TEXT NOT NULL,
+      category_code TEXT NOT NULL,
+      brand_name TEXT NOT NULL,
+      kit_json TEXT NOT NULL,
+      applied INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )
+  `);
+
+  await db.run(`
+    CREATE TABLE IF NOT EXISTS wm_source_listings (
+      id TEXT PRIMARY KEY,
+      user_id TEXT,
+      session_key TEXT NOT NULL DEFAULT '',
+      source_id TEXT NOT NULL,
+      source_name TEXT NOT NULL,
+      external_id TEXT NOT NULL DEFAULT '',
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT 'General',
+      supplier_name TEXT NOT NULL DEFAULT '',
+      supplier_country TEXT NOT NULL DEFAULT '',
+      listing_url TEXT NOT NULL DEFAULT '',
+      image_url TEXT NOT NULL DEFAULT '',
+      image_rights_json TEXT NOT NULL DEFAULT '{}',
+      unit_price_cents INTEGER NOT NULL DEFAULT 0,
+      shipping_cents INTEGER NOT NULL DEFAULT 0,
+      duties_cents INTEGER NOT NULL DEFAULT 0,
+      tax_cents INTEGER NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'EUR',
+      moq INTEGER NOT NULL DEFAULT 1,
+      delivery_days_min INTEGER NOT NULL DEFAULT 5,
+      delivery_days_max INTEGER NOT NULL DEFAULT 14,
+      dropship_supported INTEGER NOT NULL DEFAULT 0,
+      private_label_supported INTEGER NOT NULL DEFAULT 0,
+      variants_json TEXT NOT NULL DEFAULT '[]',
+      specs_json TEXT NOT NULL DEFAULT '{}',
+      cost_basis TEXT NOT NULL DEFAULT 'estimated',
+      is_demo INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  await db.run(`
+    CREATE TABLE IF NOT EXISTS wm_import_history (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL,
+      product_id TEXT NOT NULL,
+      listing_id TEXT NOT NULL,
+      source_id TEXT NOT NULL,
+      source_name TEXT NOT NULL,
+      permission_status TEXT NOT NULL DEFAULT 'Restricted - preview only',
+      imported_by TEXT,
+      created_at TEXT NOT NULL
+    )
+  `);
+
+  await db.run(`
+    CREATE TABLE IF NOT EXISTS wm_source_cache (
+      cache_key TEXT PRIMARY KEY,
+      source_id TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `);
+
   // Non-fatal indexes for fast lookup on large catalogs
   const indexes = [
     'CREATE INDEX IF NOT EXISTS idx_wm_taxonomy_parent ON wm_taxonomy_nodes (parent_id)',
@@ -84,6 +156,9 @@ export async function ensureIntelTables(db: Db): Promise<void> {
     'CREATE INDEX IF NOT EXISTS idx_wm_catalog_cat ON wm_product_catalog (category, country)',
     'CREATE INDEX IF NOT EXISTS idx_wm_obs_subject ON wm_market_observations (subject_id, country)',
     'CREATE INDEX IF NOT EXISTS idx_wm_saved_user ON wm_saved_opportunities (user_id)',
+    'CREATE INDEX IF NOT EXISTS idx_wm_brand_kits_biz ON wm_brand_kits (business_id)',
+    'CREATE INDEX IF NOT EXISTS idx_wm_source_listings_src ON wm_source_listings (source_id, category)',
+    'CREATE INDEX IF NOT EXISTS idx_wm_import_hist_biz ON wm_import_history (business_id)',
   ];
   for (const sql of indexes) {
     try {

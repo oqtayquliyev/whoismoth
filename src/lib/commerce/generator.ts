@@ -13,6 +13,7 @@ import type {
   StoreSeo,
 } from './types.ts';
 import { slugify } from './types.ts';
+import { recommendBrandDirections } from './brandEngine.ts';
 
 export interface GeneratedProductSeed {
   slug: string;
@@ -328,6 +329,57 @@ export async function generateBusinessBundle(input: {
   const brandName = gemini?.brandName || extractBrandName(prompt, city);
   const directions = buildDirections(brandName, city);
 
+  // Assign 3 genuinely distinct, prompt-matched directions from the 100-direction Brand Engine
+  const picked = recommendBrandDirections({
+    industry: 'travel accessories',
+    category: 'travel',
+    prompt,
+    country,
+    count: 3,
+  });
+  const slots: BrandDirectionKey[] = ['premium', 'playful', 'minimal'];
+  picked.forEach((entry, idx) => {
+    const slot = slots[idx];
+    if (!slot) return;
+    directions[slot] = {
+      ...directions[slot],
+      label: entry.name,
+      audience: entry.audience,
+      angle: entry.positioningAngle,
+      heroTitle: entry.sampleHeadlineSuffix,
+      palette: { ...entry.palette },
+      typography: { ...entry.typography },
+      layoutStyle: entry.layoutStyle,
+      brandKit: {
+        id: entry.id,
+        name: entry.name,
+        category: entry.category,
+        categoryLabel: entry.categoryLabel,
+        personality: entry.personality,
+        audience: entry.audience,
+        positioningAngle: entry.positioningAngle,
+        logoConcept: entry.logoConcept,
+        heroLayout: entry.heroLayout,
+        navStyle: entry.navStyle,
+        gridStyle: entry.gridStyle,
+        cardStyle: entry.cardStyle,
+        buttonStyle: entry.buttonStyle,
+        bgTreatment: entry.bgTreatment,
+        motionStyle: entry.motionStyle,
+        iconStyle: entry.iconStyle,
+        displayWeight: entry.displayWeight,
+        tracking: entry.tracking,
+        uppercaseTitles: entry.uppercaseTitles,
+        packagingDirection: entry.packagingDirection,
+        photoDirection: entry.photoDirection,
+        marketingTone: entry.marketingTone,
+        socialStyle: entry.socialStyle,
+        promoStyle: entry.promoStyle,
+        emailStyle: entry.emailStyle,
+      },
+    };
+  });
+
   if (gemini?.heroTitle) directions.minimal.heroTitle = gemini.heroTitle;
   if (gemini?.heroSubtitle) directions.minimal.heroSubtitle = gemini.heroSubtitle;
 
@@ -347,6 +399,7 @@ export async function generateBusinessBundle(input: {
     announcementDe: 'Alle Preise inkl. 19 % MwSt. · Vorschau-Checkout im Demo-Modus',
     showAnnouncement: true,
     domainCheckNote: `Preliminary note: Check ${baseSlug}.de / ${baseSlug}.com availability and DPMA/EUIPO trademarks. This is not legal clearance.`,
+    brandKit: directions[input.preferredDirection || 'minimal'].brandKit,
     trustHighlights: [
       { label: 'Prices include 19% VAT', labelDe: 'Preise inkl. 19 % MwSt.' },
       { label: '14-day EU withdrawal draft', labelDe: '14 Tage Widerrufsrecht (Entwurf)' },
