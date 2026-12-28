@@ -478,7 +478,7 @@ export async function createAndGenerateBusiness(input: {
     await db.run(
       `INSERT INTO wm_products
        (id, business_id, slug, title, title_de, description, description_de, category, image_url, image_is_ai, image_approved, supplier_name, supplier_url, supplier_cost_cents, shipping_cost_cents, payment_fee_pct, vat_pct, return_rate_pct, ad_cost_cents, retail_price_cents, stock_qty, delivery_days_min, delivery_days_max, moq, certificates, image_rights_note, sample_ordered, active, position, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, 2.9, 19.0, 4.0, ?, ?, 25, ?, ?, ?, ?, 'AI studio placeholder — confirm rights or replace with real product photo.', 0, 1, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, 2.9, 19.0, 4.0, ?, ?, 25, ?, ?, ?, ?, 'Low-risk generated preview asset — replace with licensed real product photo before live ads.', 0, 1, ?, ?, ?)`,
       [
         pid,
         businessId,

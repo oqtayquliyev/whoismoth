@@ -8,6 +8,7 @@ import { INDUSTRY_CATALOG } from '@/lib/commerce/catalog.ts';
 import { getAllSourceAdapters } from '@/lib/commerce/sourceAdapters.ts';
 import { BRAND_TAXONOMY } from '@/lib/commerce/brandEngine.ts';
 import { getDb } from '@/lib/db.ts';
+import { getDatabaseInventoryCounts } from '@/lib/commerce/globalTaxonomy.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,15 +36,17 @@ export default async function AdminPage() {
   const adapters = getAllSourceAdapters();
   const liveAdaptersConnected = adapters.filter((a) => a.accessType !== 'manual_import' && a.connected).length;
   let fetcherStats = { savedListings: 0, cachedQueries: 0, importsTotal: 0, restrictedImages: 0, brandKits: 0 };
+  let dbInventory: Awaited<ReturnType<typeof getDatabaseInventoryCounts>> | null = null;
   try {
     const db = await getDb();
     await ensureIntelTables(db);
-    const [listings, cache, imports, restricted, kits] = await Promise.all([
+    const [listings, cache, imports, restricted, kits, inv] = await Promise.all([
       db.get<{ c: number }>('SELECT COUNT(*) AS c FROM wm_source_listings'),
       db.get<{ c: number }>('SELECT COUNT(*) AS c FROM wm_source_cache'),
       db.get<{ c: number }>('SELECT COUNT(*) AS c FROM wm_import_history'),
       db.get<{ c: number }>("SELECT COUNT(*) AS c FROM wm_import_history WHERE permission_status = 'Restricted - preview only'"),
       db.get<{ c: number }>('SELECT COUNT(*) AS c FROM wm_brand_kits'),
+      getDatabaseInventoryCounts(db),
     ]);
     fetcherStats = {
       savedListings: Number(listings?.c ?? 0),
@@ -52,6 +55,7 @@ export default async function AdminPage() {
       restrictedImages: Number(restricted?.c ?? 0),
       brandKits: Number(kits?.c ?? 0),
     };
+    dbInventory = inv;
   } catch {
     // Non-fatal fallback
   }
@@ -96,6 +100,41 @@ export default async function AdminPage() {
           </div>
         ))}
       </div>
+
+      {/* Global Database & Research Inventory (actual DB counts vs planned targets) */}
+      {dbInventory && (
+        <>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+            <h2 style={{ fontSize: '1.15rem', fontWeight: 500, color: 'var(--wm-navy)', margin: 0 }}>
+              Global database inventory (actual DB counts)
+            </h2>
+            <span className="wm-meta" style={{ fontSize: '0.72rem' }}>
+              Last updated: {dbInventory.actual.lastUpdated === 'Not yet updated' ? 'Not yet updated' : dbInventory.actual.lastUpdated.slice(0, 10)} · Target: {dbInventory.targets.productCatalogTarget}
+            </span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 22 }}>
+            {[
+              ['Countries indexed', dbInventory.actual.countriesIndexed],
+              ['Cities indexed', dbInventory.actual.citiesIndexed],
+              ['Industries', dbInventory.actual.industries],
+              ['Taxonomy nodes (DB)', dbInventory.actual.taxonomyNodes],
+              ['Catalog products (DB)', dbInventory.actual.catalogProducts],
+              ['Observations (DB)', dbInventory.actual.observations],
+              ['Saved by users', dbInventory.actual.savedByUsers],
+              ['Supplier listings', dbInventory.actual.supplierListings],
+              ['Research runs', dbInventory.actual.researchRuns],
+              ['Connected sources', sources.filter((s) => s.connected).length],
+            ].map(([lbl, num]) => (
+              <div key={String(lbl)} className="wm-step-item" style={{ padding: '14px 16px', gap: 4 }}>
+                <div style={{ fontSize: '0.72rem', color: 'var(--wm-muted)' }}>{lbl}</div>
+                <div className="wm-mono" style={{ fontSize: '1.35rem', fontWeight: 500, color: 'var(--wm-obsidian)' }}>
+                  {num}
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
 
       {/* Opportunity Marketplace Data Health */}
       <h2 style={{ fontSize: '1.15rem', fontWeight: 500, color: 'var(--wm-navy)', marginBottom: 12 }}>
@@ -241,7 +280,7 @@ export default async function AdminPage() {
                   <td style={{ textTransform: 'capitalize' }}>{String(s.active_direction)}</td>
                   <td><span className="wm-tag">{String(s.ai_provider)}</span></td>
                   <td><span className={`wm-tag ${s.status === 'published' ? 'wm-tag-ok' : 'wm-tag-warn'}`}>{String(s.status)}</span></td>
-                  <td><Link href={`/s/${String(s.slug)}`} target="_blank" style={{ color: 'var(--wm-blue)', fontWeight: 600 }}>Open ↗</Link></td>
+                  <td><Link href={`/shop/${String(s.slug)}`} target="_blank" style={{ color: 'var(--wm-blue)', fontWeight: 600 }}>Open ↗</Link></td>
                 </tr>
               ))
             )}

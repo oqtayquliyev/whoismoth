@@ -239,6 +239,35 @@ export function StoreStudio({
     setDirty(true);
   }
 
+  async function publishStore() {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/commerce/businesses/${biz.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'publish' }),
+      });
+      const data = await res.json();
+      if (res.ok && data.business) {
+        setBiz(data.business);
+        pushToast('Store published live!');
+      } else {
+        pushToast(data.error || 'Complete required checks in Dashboard before publishing.');
+      }
+    } catch {
+      pushToast('Network error.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const activeProducts = products.filter((p) => p.active === 1);
+  const mainProduct = activeProducts[0];
+  const estMarginPct =
+    mainProduct && mainProduct.retail_price_cents > 0
+      ? Math.round(((mainProduct.retail_price_cents - mainProduct.supplier_cost_cents) / mainProduct.retail_price_cents) * 100)
+      : null;
+
   const NODE_LABELS: Record<EditorNode, string> = {
     announcement: 'Announcement bar',
     header: 'Header',
@@ -252,6 +281,118 @@ export function StoreStudio({
 
   return (
     <div className="wm-editor-shell">
+      {/* Simplified Post-Generation Summary + 4 Primary Actions ONLY */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          flexWrap: 'wrap',
+          padding: '8px 16px',
+          background: '#052010',
+          color: '#e6fbee',
+          borderBottom: '1px solid rgba(74, 222, 128, 0.22)',
+          fontSize: '0.76rem',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+          <span>
+            <strong style={{ color: '#fff', fontWeight: 500 }}>{biz.brand_name}</strong>
+          </span>
+          <span style={{ color: 'rgba(255,255,255,0.68)' }}>
+            Location: <span style={{ color: '#fff' }}>{biz.market_city}, {biz.market_country}</span>
+          </span>
+          <span style={{ color: 'rgba(255,255,255,0.68)' }}>
+            Main product: <span style={{ color: '#fff' }}>{mainProduct ? mainProduct.title : 'None yet'}</span>
+          </span>
+          <span style={{ color: 'rgba(255,255,255,0.68)' }}>
+            Est. gross margin: <span style={{ color: '#b8ff00' }}>{estMarginPct !== null ? `~${estMarginPct}%` : 'N/A'}</span>
+          </span>
+          <span style={{ color: 'rgba(255,255,255,0.68)' }}>
+            Status: <span style={{ color: biz.status === 'published' ? '#b8ff00' : '#fcd34d', textTransform: 'capitalize' }}>{biz.status === 'published' ? 'Published' : 'Preview'}</span>
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setInspectorOpen(true)}
+            style={{
+              height: 28,
+              padding: '0 12px',
+              borderRadius: 7,
+              border: '1px solid rgba(255,255,255,0.28)',
+              background: 'rgba(255,255,255,0.08)',
+              color: '#fff',
+              fontSize: '0.72rem',
+              fontWeight: 500,
+              cursor: 'pointer',
+              letterSpacing: '0.03em',
+            }}
+          >
+            EDIT
+          </button>
+          <Link
+            href={`/shop/${biz.slug}`}
+            target="_blank"
+            style={{
+              height: 28,
+              padding: '0 12px',
+              borderRadius: 7,
+              border: '1px solid rgba(255,255,255,0.28)',
+              background: 'rgba(255,255,255,0.08)',
+              color: '#fff',
+              fontSize: '0.72rem',
+              fontWeight: 500,
+              display: 'inline-flex',
+              alignItems: 'center',
+              textDecoration: 'none',
+              letterSpacing: '0.03em',
+            }}
+          >
+            PREVIEW
+          </Link>
+          <Link
+            href="/dashboard"
+            style={{
+              height: 28,
+              padding: '0 12px',
+              borderRadius: 7,
+              border: '1px solid rgba(255,255,255,0.28)',
+              background: 'rgba(255,255,255,0.08)',
+              color: '#fff',
+              fontSize: '0.72rem',
+              fontWeight: 500,
+              display: 'inline-flex',
+              alignItems: 'center',
+              textDecoration: 'none',
+              letterSpacing: '0.03em',
+            }}
+          >
+            DASHBOARD
+          </Link>
+          <button
+            type="button"
+            disabled={busy || biz.status === 'published'}
+            onClick={publishStore}
+            style={{
+              height: 28,
+              padding: '0 14px',
+              borderRadius: 7,
+              border: '1px solid #d4ff5c',
+              background: biz.status === 'published' ? '#16a34a' : '#b8ff00',
+              color: biz.status === 'published' ? '#fff' : '#052010',
+              fontSize: '0.72rem',
+              fontWeight: 600,
+              cursor: biz.status === 'published' ? 'default' : 'pointer',
+              letterSpacing: '0.03em',
+            }}
+          >
+            {biz.status === 'published' ? 'PUBLISHED' : 'PUBLISH'}
+          </button>
+        </div>
+      </div>
       {/* Shopify Horizon-style Top Editor Bar */}
       <div className="wm-editor-topbar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
@@ -316,7 +457,7 @@ export function StoreStudio({
             onClick={saveCurrentChanges}
             label={dirty ? 'Save' : 'Saved'}
           />
-          <ButtonRippleMorph href={`/s/${biz.slug}`} tone="dark" className="wm-btn wm-btn-primary wm-btn-sm">
+          <ButtonRippleMorph href={`/shop/${biz.slug}`} tone="dark" className="wm-btn wm-btn-primary wm-btn-sm">
             <span>Open</span>
             <span className="wm-btn-arrow">↗</span>
           </ButtonRippleMorph>

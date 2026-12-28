@@ -259,3 +259,104 @@ test('owner isolation, resumable generation retry, orders, and fulfilment work e
     g.__wmDb = prevDb;
   }
 });
+
+test('Master Prompt 09 & 10: global taxonomy, gross vs net margin, server entitlements, and separated readiness', async () => {
+  const { getEntitlementsForUser } = await import('../src/lib/commerce/entitlements.ts');
+  const { computeMarginComparison, getGlobalTrendCatalog, getDatabaseInventoryCounts, ISO_COUNTRIES } = await import(
+    '../src/lib/commerce/globalTaxonomy.ts'
+  );
+
+  // Anonymous entitlements must gate supplier URLs, competitor report, bulk export, publishing & custom domains
+  const anon = await getEntitlementsForUser(null);
+  assert.equal(anon.tier, 'anon');
+  assert.equal(anon.canViewSupplierLinks, false);
+  assert.equal(anon.canViewCompetitorReport, false);
+  assert.equal(anon.canViewFullProfitModel, false);
+  assert.equal(anon.canBulkExport, false);
+  assert.equal(anon.canPublish, false);
+  assert.equal(anon.canCustomDomain, false);
+
+  // Gross margin must exceed net profit margin once tax/shipping/fees/ads/returns apply
+  const m = computeMarginComparison({
+    retailPrice: 50,
+    supplierCost: 12,
+    shippingCost: 6,
+    dutiesTaxPct: 19,
+    returnsPct: 4,
+    adCost: 7,
+    paymentFeePct: 2.9,
+  });
+  assert.ok(m.grossMarginPct > m.netMarginPct, 'gross margin must exceed net margin after expenses');
+  assert.ok(m.taxPortion > 0 && m.paymentFee > 0 && m.returnsReserve > 0);
+
+  // Scalable 8-level taxonomy & ISO country registry
+  const catalog = getGlobalTrendCatalog();
+  assert.ok(catalog.length >= 60, `expected broad multi-industry trend catalog, got ${catalog.length}`);
+  assert.ok(ISO_COUNTRIES.length >= 30);
+  const sample = catalog[0];
+  assert.ok(sample.eightLevelPath.level1Industry && sample.eightLevelPath.level8GeoOpportunity);
+
+  // Actual DB inventory counts seed cleanly into in-memory SQLite
+  const db = makeInMemoryDb();
+  const inv = await getDatabaseInventoryCounts(db);
+  assert.equal(inv.actual.industries, 50);
+  assert.ok(inv.actual.taxonomyNodes >= 50);
+  assert.ok(inv.actual.catalogProducts >= 60);
+
+  // Separated Publishing vs Live Checkout readiness
+  const bundle = await generateBusinessBundle({ prompt: 'Travel packing cubes in Munich', entryMode: 'build', city: 'Munich' });
+  const now = new Date().toISOString();
+  const biz = {
+    id: 'biz_rd',
+    slug: 'nordic-pack',
+    user_id: 'u1',
+    session_key: '',
+    brand_name: bundle.brandName,
+    tagline: bundle.tagline,
+    prompt: 'travel packing cubes',
+    entry_mode: 'build' as const,
+    source_opportunity_id: '',
+    category: 'Travel',
+    market_country: 'DE',
+    market_region: 'Bavaria',
+    market_city: 'Munich',
+    currency: 'EUR',
+    active_locale: 'en' as const,
+    active_direction: 'minimal' as const,
+    status: 'draft' as const,
+    ai_provider: 'demo' as const,
+    directions_json: bundle.directions,
+    config_json: bundle.config,
+    localized_json: {},
+    seo_json: bundle.seo,
+    legal_drafts_json: bundle.legalDrafts,
+    identity_json: bundle.identity,
+    payments_json: { provider: 'none' as const, connected: false, merchantOfRecord: 'Seller', testMode: true },
+    version_history_json: [],
+    custom_domain: '',
+    published_at: null,
+    created_at: now,
+    updated_at: now,
+  };
+  const products = bundle.products.map((p, i) => ({
+    ...p,
+    id: `p_${i}`,
+    business_id: 'biz_rd',
+    image_is_ai: 1,
+    image_approved: 1,
+    payment_fee_pct: 2.9,
+    vat_pct: 19,
+    return_rate_pct: 4,
+    stock_qty: 10,
+    image_rights_note: 'preview',
+    sample_ordered: 0,
+    active: 1,
+    position: i,
+    created_at: now,
+    updated_at: now,
+  }));
+  const report = evaluateReadiness(biz, products, { canPublishPlan: true });
+  assert.equal(report.publishing.ready, true, 'preview-ready store with SEO & approved assets should pass publishing checks');
+  assert.equal(report.checkout.ready, false, 'live checkout must stay blocked until payments/legal/shipping are confirmed');
+  assert.equal(report.canAcceptLivePayments, false);
+});

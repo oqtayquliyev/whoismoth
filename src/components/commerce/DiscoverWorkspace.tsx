@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -15,11 +15,13 @@ import {
   Layers,
   LayoutGrid,
   List,
+  Lock,
   MapPin,
   Package,
   Radio,
   Search,
   Sparkles,
+  TrendingDown,
   TrendingUp,
 } from 'lucide-react';
 import type { MarketOpportunity } from '@/lib/commerce/types.ts';
@@ -32,6 +34,7 @@ import {
 } from '@/lib/commerce/catalog.ts';
 import { matchProductMedia } from '@/lib/commerce/mediaMatch.ts';
 import { LocationPicker } from '@/components/commerce/LocationPicker.tsx';
+import { CountryFlagCircle } from '@/components/commerce/CountryFlagCircle.tsx';
 import {
   CityComparisonMatrix,
   GeographicDemandMap,
@@ -53,7 +56,56 @@ import {
 } from '@/components/motion/MotionPrimitives.tsx';
 
 type DiscoverTab = 'discover' | 'industries' | 'products' | 'trends' | 'suppliers' | 'saved';
-type DetailTab = 'overview' | 'score' | 'cities' | 'profit' | 'suppliers';
+type DetailTab = 'overview' | 'demand' | 'cities' | 'pricing' | 'suppliers' | 'profit';
+
+interface PublicEntitlements {
+  tier: string;
+  isSignedIn: boolean;
+  isTrialing: boolean;
+  trialDaysLeft: number;
+  maxDiscoverResults: number;
+  maxTrendResults: number;
+  canViewSupplierLinks: boolean;
+  canViewCompetitorReport: boolean;
+  canViewFullProfitModel: boolean;
+  canBulkExport: boolean;
+  canSaveOpportunities: boolean;
+  canPublish: boolean;
+  canCustomDomain: boolean;
+  upgradePrompt: string;
+}
+
+interface OppDetailResponse {
+  id: string;
+  classification: string;
+  confidence: string;
+  sourceName: string;
+  updatedAt: string;
+  tabs: {
+    demand: { unit: string; range: string; source: string; updatedAt: string; classification: string; series: number[] };
+    pricing: {
+      low: number;
+      median: number;
+      high: number;
+      supplierCost: number;
+      competitorSummary: { locked: boolean; note: string; channels: { channel: string; shareLabel: string; avgPrice: string }[] };
+    };
+    suppliers: { platform: string; region: string; model: string; moq: string; delivery: string; privateLabel: string; locked: boolean; url: string | null }[];
+    profit: {
+      locked: boolean;
+      retailPrice: number;
+      supplierCost: number;
+      shippingCost: number;
+      adCost: number | null;
+      grossMarginPct: number;
+      netProfitAmount: number | null;
+      netMarginPct: number | null;
+      taxPortion: number | null;
+      paymentFee: number | null;
+      returnsReserve: number | null;
+    };
+  };
+}
 
 interface IntelSourceRow {
   id: string;
@@ -105,28 +157,38 @@ function OpportunityThumb({ title, category }: { title: string; category: string
 export function DiscoverWorkspace({
   initialOpportunities,
   initialQuery = '',
+  isSignedIn = false,
+  entitlements,
+  autoCreateId = '',
+  initialCountry = 'WW',
 }: {
   initialOpportunities: MarketOpportunity[];
   regions?: { country: string; region: string; city: string }[];
   initialQuery?: string;
+  isSignedIn?: boolean;
+  entitlements?: PublicEntitlements;
+  autoCreateId?: string;
+  initialCountry?: string;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<DiscoverTab>('discover');
   const [query, setQuery] = useState(initialQuery);
-  const [countryCode, setCountryCode] = useState('WW');
+  const [countryCode, setCountryCode] = useState(initialCountry || 'WW');
   const [sort, setSort] = useState<'score' | 'margin' | 'competition'>('score');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [showMap, setShowMap] = useState(false);
   const [expandedSector, setExpandedSector] = useState<string>(INDUSTRY_CATALOG[0].id);
   const [sectorGroup, setSectorGroup] = useState<string>('All');
   const [sectorQuery, setSectorQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string>(initialOpportunities[0]?.id || '');
+  const [selectedId, setSelectedId] = useState<string>(autoCreateId || initialOpportunities[0]?.id || '');
   const [buildingId, setBuildingId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>('overview');
+  const [detailData, setDetailData] = useState<OppDetailResponse | null>(null);
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [savedPersisted, setSavedPersisted] = useState(false);
   const [intelSources, setIntelSources] = useState<IntelSourceRow[]>([]);
   const [intelCheckedAt, setIntelCheckedAt] = useState<string>('');
+  const autoCreatedRef = useRef(false);
 
   // Load saved bookmarks from localStorage immediately, then reconcile with DB if signed in
   useEffect(() => {
@@ -225,9 +287,39 @@ export function DiscoverWorkspace({
     });
   }, [sectorGroup, sectorQuery]);
 
+  // Auto-generate exact selected opportunity after returning from signup/login
+  useEffect(() => {
+    if (!autoCreateId || !isSignedIn || autoCreatedRef.current) return;
+    const match = initialOpportunities.find((o) => o.id === autoCreateId);
+    if (!match) return;
+    autoCreatedRef.current = true;
+    void buildFromOpportunity(match, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoCreateId, isSignedIn]);
+
+  // Fetch server-gated 6-tab detail payload for selected opportunity
+  useEffect(() => {
+    if (!selected?.id) return;
+    let cancelled = false;
+    fetch(`/api/commerce/opportunities/${encodeURIComponent(selected.id)}/detail`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: OppDetailResponse | null) => {
+        if (!cancelled && json) setDetailData(json);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [selected?.id]);
+
   async function buildFromPrompt(promptText: string, key: string, countryOverride?: string) {
     const code = countryOverride || countryCode;
     const market = GLOBAL_MARKETS.find((m) => m.code === code) || GLOBAL_MARKETS[0];
+    if (!isSignedIn) {
+      const next = `/discover?q=${encodeURIComponent(promptText)}&country=${encodeURIComponent(market.code)}`;
+      router.push(`/signup?next=${encodeURIComponent(next)}`);
+      return;
+    }
     setBuildingId(key);
     try {
       const res = await fetch('/api/commerce/generate', {
@@ -249,7 +341,12 @@ export function DiscoverWorkspace({
     }
   }
 
-  async function buildFromOpportunity(opp: MarketOpportunity) {
+  async function buildFromOpportunity(opp: MarketOpportunity, skipAuthRedirect = false) {
+    if (!isSignedIn && !skipAuthRedirect) {
+      const next = `/discover?autocreate=${encodeURIComponent(opp.id)}&country=${encodeURIComponent(opp.country)}&city=${encodeURIComponent(opp.city)}`;
+      router.push(`/signup?next=${encodeURIComponent(next)}`);
+      return;
+    }
     setBuildingId(opp.id);
     try {
       const res = await fetch('/api/commerce/generate', {
@@ -353,6 +450,10 @@ export function DiscoverWorkspace({
             <span>{label}</span>
           </button>
         ))}
+        <Link href="/trends" className="wm-discover-tab">
+          <TrendingUp size={14} strokeWidth={1.75} />
+          <span>Full Trends</span>
+        </Link>
         <Link href="/dashboard" className="wm-discover-tab" style={{ marginLeft: 'auto' }}>
           <Briefcase size={14} strokeWidth={1.75} />
           <span>My Businesses</span>
@@ -795,6 +896,9 @@ export function DiscoverWorkspace({
                 {filteredOpps.map((opp) => {
                   const isSel = selected?.id === opp.id;
                   const media = matchProductMedia(`${opp.title} ${opp.category}`);
+                  const estRetail = Math.round((opp.price_min_cents + opp.price_max_cents) / 200);
+                  const estCost = Math.max(4, Math.round(opp.price_min_cents / 320));
+                  const rising = opp.metrics_json.scores.demand >= 58;
                   return (
                     <div
                       key={opp.id}
@@ -802,12 +906,12 @@ export function DiscoverWorkspace({
                       className="wm-opp-card"
                       data-selected={isSel}
                     >
-                      {/* Top row: Thumbnail + Title + Location + LiquidHeart */}
+                      {/* Top row: Thumbnail + Title + Circular Flag + Location + LiquidHeart */}
                       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 11 }}>
                         <OpportunityThumb title={opp.title} category={opp.category} />
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.68rem', color: 'var(--wm-muted)', marginBottom: 2 }}>
-                            <MapPin size={11} strokeWidth={1.75} />
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.68rem', color: 'var(--wm-muted)', marginBottom: 3 }}>
+                            <CountryFlagCircle code={opp.country} size={15} title={opp.country} />
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                               {opp.city} · {opp.category}
                             </span>
@@ -830,53 +934,78 @@ export function DiscoverWorkspace({
                         />
                       </div>
 
-                      {/* Compact 3-Metric Row with Honest Status */}
+                      {/* What / Where / How Much: Est. Retail, Est. Cost, Gross Margin */}
                       <div className="wm-opp-metrics-grid">
                         <div className="wm-opp-metric">
-                          <span style={{ fontSize: '0.64rem', color: 'var(--wm-muted)' }}>Score</span>
-                          <span className="wm-mono" style={{ fontSize: '0.94rem', color: '#15803d', fontWeight: 500 }}>
-                            {opp.overall_score}
+                          <span style={{ fontSize: '0.62rem', color: 'var(--wm-muted)' }}>Est. retail</span>
+                          <span className="wm-mono" style={{ fontSize: '0.9rem', color: 'var(--wm-obsidian)', fontWeight: 500 }}>
+                            ${estRetail}
                           </span>
-                          <span style={{ fontSize: '0.58rem', color: 'var(--wm-muted)' }}>0–100 model</span>
+                          <span style={{ fontSize: '0.58rem', color: 'var(--wm-muted)' }}>Cost ~${estCost}</span>
                         </div>
                         <div className="wm-opp-metric">
-                          <span style={{ fontSize: '0.64rem', color: 'var(--wm-muted)' }}>Demand</span>
-                          <span className="wm-mono" style={{ fontSize: '0.94rem', color: '#16a34a', fontWeight: 500 }}>
+                          <span style={{ fontSize: '0.62rem', color: 'var(--wm-muted)' }}>Gross margin</span>
+                          <span className="wm-mono" style={{ fontSize: '0.9rem', color: '#15803d', fontWeight: 500 }}>
+                            ~{opp.est_margin_pct}%
+                          </span>
+                          <span style={{ fontSize: '0.58rem', color: 'var(--wm-muted)' }}>Estimate</span>
+                        </div>
+                        <div className="wm-opp-metric">
+                          <span style={{ fontSize: '0.62rem', color: 'var(--wm-muted)' }}>Trend</span>
+                          <span
+                            className="wm-mono"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 2,
+                              fontSize: '0.82rem',
+                              color: rising ? '#15803d' : '#dc2626',
+                              fontWeight: 500,
+                            }}
+                          >
+                            {rising ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
                             {opp.metrics_json.scores.demand}
                           </span>
                           <span style={{ fontSize: '0.58rem', color: 'var(--wm-muted)' }}>
                             {honestTrendLabel(opp.metrics_json.scores.demand, opp.data_status)}
                           </span>
                         </div>
-                        <div className="wm-opp-metric">
-                          <span style={{ fontSize: '0.64rem', color: 'var(--wm-muted)' }}>Margin</span>
-                          <span className="wm-mono" style={{ fontSize: '0.94rem', color: '#3f6212', fontWeight: 500 }}>
-                            ~{opp.est_margin_pct}%
-                          </span>
-                          <span style={{ fontSize: '0.58rem', color: 'var(--wm-muted)' }}>Estimate</span>
-                        </div>
                       </div>
 
-                      {/* Bottom row: Price + Confidence + Luminous Asymmetric Green "Create" Button */}
+                      {/* Bottom row: Confidence + Comp + Actions */}
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 }}>
-                          <span className={basisTagClass(opp.data_status)} style={{ fontSize: '0.64rem' }}>
+                        <div style={{ display: 'flex', gap: 5, alignItems: 'center', minWidth: 0 }}>
+                          <span className={basisTagClass(opp.data_status)} style={{ fontSize: '0.62rem' }}>
                             {opp.data_status}
                           </span>
-                          <span className="wm-mono wm-meta" style={{ fontSize: '0.72rem' }}>
-                            {formatMoney(opp.price_min_cents)}–{formatMoney(opp.price_max_cents)}
+                          <span className="wm-tag" style={{ fontSize: '0.62rem' }}>
+                            {opp.competition_label}
                           </span>
                         </div>
-                        <ButtonToProgress
-                          loading={buildingId === opp.id}
-                          loadingLabel="Building…"
-                          className="wm-btn-luminous wm-btn-luminous-sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            buildFromOpportunity(opp);
-                          }}
-                          label="Create"
-                        />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="wm-btn wm-btn-sm wm-btn-ghost"
+                            style={{ height: 26, padding: '0 8px', fontSize: '0.68rem' }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedId(opp.id);
+                              setDetailTab('overview');
+                            }}
+                          >
+                            Details
+                          </button>
+                          <ButtonToProgress
+                            loading={buildingId === opp.id}
+                            loadingLabel="Building…"
+                            className="wm-btn-luminous wm-btn-luminous-sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              buildFromOpportunity(opp);
+                            }}
+                            label="Create store"
+                          />
+                        </div>
                       </div>
                     </div>
                   );
@@ -884,18 +1013,19 @@ export function DiscoverWorkspace({
               </div>
             )}
 
-            {/* Market Intelligence Detail Panel */}
+            {/* 6-Tab Market Intelligence Detail Panel */}
             {selected && (
               <aside className="wm-card" style={{ position: 'sticky', top: 74, padding: 18 }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 12 }}>
                   <OpportunityThumb title={selected.title} category={selected.category} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="wm-meta" style={{ fontSize: '0.7rem' }}>
-                      {selected.city}, {selected.country} · {selected.confidence} confidence
+                    <div className="wm-meta" style={{ fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: 5 }}>
+                      <CountryFlagCircle code={selected.country} size={14} title={selected.country} />
+                      <span>{selected.city}, {selected.country} · {selected.confidence} confidence</span>
                     </div>
                     <h3 className="wm-sec-title" style={{ marginTop: 2 }}>{selected.title}</h3>
                     <div className="wm-meta" style={{ fontSize: '0.66rem', marginTop: 2 }}>
-                      {selectedMedia ? `Preview: ${selectedMedia.source}` : 'Concept visual — add approved photo before launch'}
+                      {selected.data_status} · {selected.source_name}
                     </div>
                   </div>
                   <div className="wm-mono" style={{ fontSize: '1.3rem', color: 'var(--wm-green)', fontWeight: 500 }}>
@@ -903,18 +1033,19 @@ export function DiscoverWorkspace({
                   </div>
                 </div>
 
-                {/* Panel Sub-tabs */}
+                {/* 6 Panel Sub-tabs: Overview, Demand, Cities, Pricing, Suppliers, Profit */}
                 <div style={{ marginBottom: 14, overflowX: 'auto' }}>
                   <AnimatedTabs
                     stretch
                     value={detailTab}
                     onChange={setDetailTab}
                     items={[
-                      { key: 'overview', label: 'Charts' },
-                      { key: 'score', label: 'Score' },
+                      { key: 'overview', label: 'Overview' },
+                      { key: 'demand', label: 'Demand' },
                       { key: 'cities', label: 'Cities' },
+                      { key: 'pricing', label: 'Pricing' },
+                      { key: 'suppliers', label: 'Suppliers' },
                       { key: 'profit', label: 'Profit' },
-                      { key: 'suppliers', label: 'Supply' },
                     ]}
                   />
                 </div>
@@ -926,7 +1057,7 @@ export function DiscoverWorkspace({
                       label="Opportunity score"
                       value={String(selected.overall_score)}
                       subtitle={`${selected.city} · ${selected.data_status}`}
-                      updatedLabel={`${selected.confidence} confidence`}
+                      updatedLabel={`Updated ${selected.source_date}`}
                       showArrow={false}
                       series={{
                         Weekly: { points: [28, 34, 42, 58, selected.overall_score, 54, 38, 32, 36], peakIndex: 4 },
@@ -934,33 +1065,39 @@ export function DiscoverWorkspace({
                         Yearly: { points: [26, 36, 48, 56, 68, Math.min(96, selected.overall_score + 6), 62, 50, 58], peakIndex: 5 },
                       }}
                     />
-
                     <OpportunityRadar scores={radarScores} />
-
-                    <div>
-                      <div style={{ fontSize: '0.78rem', fontWeight: 500, marginBottom: 6 }}>Price distribution</div>
-                      <PriceDistributionChart
-                        low={Math.round(selected.price_min_cents / 100)}
-                        median={Math.round((selected.price_min_cents + selected.price_max_cents) / 200)}
-                        high={Math.round(selected.price_max_cents / 100)}
-                        suggested={Math.round((selected.price_min_cents + selected.price_max_cents) / 195)}
-                        supplierCost={Math.max(4, Math.round(selected.price_min_cents / 320))}
-                      />
-                    </div>
-
-                    <div>
-                      <div style={{ fontSize: '0.78rem', fontWeight: 500, marginBottom: 6 }}>Seasonal cadence</div>
-                      <SeasonalCalendar weights={[42, 46, 58, 68, 76, 86, 88, 82, 66, 58, 64, 72]} />
-                    </div>
+                    <ScoreBreakdownPanel
+                      dimensions={scoreDimensions}
+                      confidence={selected.confidence}
+                      overallScore={selected.overall_score}
+                    />
                   </div>
                 )}
 
-                {detailTab === 'score' && (
-                  <ScoreBreakdownPanel
-                    dimensions={scoreDimensions}
-                    confidence={selected.confidence}
-                    overallScore={selected.overall_score}
-                  />
+                {detailTab === 'demand' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <MultiLineTrendChart
+                      title="Demand interest index (12m)"
+                      subtitle={`${detailData?.tabs.demand.unit || 'Relative index (0–100)'} · ${detailData?.tabs.demand.classification || selected.data_status}`}
+                      series={[
+                        {
+                          name: selected.city,
+                          color: '#22c55e',
+                          values: detailData?.tabs.demand.series.slice(-7) || [42, 48, 54, 62, 68, 72, 76],
+                        },
+                      ]}
+                      labels={['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7']}
+                      tone="dark"
+                      sourceNote={`${detailData?.sourceName || selected.source_name} · ${selected.confidence} confidence · Updated ${selected.source_date}`}
+                    />
+                    <div>
+                      <div style={{ fontSize: '0.78rem', fontWeight: 500, marginBottom: 6 }}>Seasonal cadence</div>
+                      <SeasonalCalendar
+                        weights={[42, 46, 58, 68, 76, 86, 88, 82, 66, 58, 64, 72]}
+                        note="Estimated seasonality index — verify local holidays."
+                      />
+                    </div>
+                  </div>
                 )}
 
                 {detailTab === 'cities' && (
@@ -972,33 +1109,94 @@ export function DiscoverWorkspace({
                   />
                 )}
 
-                {detailTab === 'profit' && (
-                  <ProfitSimulator
-                    defaultRetail={Math.max(24, Math.round((selected.price_min_cents + selected.price_max_cents) / 200))}
-                    defaultSupplier={Math.max(5, Math.round(selected.price_min_cents / 320))}
-                    defaultShipping={6}
-                  />
+                {detailTab === 'pricing' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <PriceDistributionChart
+                      low={Math.round(selected.price_min_cents / 100)}
+                      median={Math.round((selected.price_min_cents + selected.price_max_cents) / 200)}
+                      high={Math.round(selected.price_max_cents / 100)}
+                      suggested={Math.round((selected.price_min_cents + selected.price_max_cents) / 195)}
+                      supplierCost={Math.max(4, Math.round(selected.price_min_cents / 320))}
+                    />
+                    {detailData?.tabs.pricing.competitorSummary.locked ? (
+                      <div style={{ padding: 12, borderRadius: 12, background: '#f4fcf6', border: '1px solid #bbf7d0', fontSize: '0.76rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 500, color: '#14532d', marginBottom: 4 }}>
+                          <Lock size={13} />
+                          <span>Competitor report locked</span>
+                        </div>
+                        <div className="wm-meta" style={{ fontSize: '0.72rem', marginBottom: 8 }}>
+                          {detailData.tabs.pricing.competitorSummary.note}
+                        </div>
+                        <Link href={isSignedIn ? '/pricing' : '/signup?next=/discover'} className="wm-btn wm-btn-sm wm-btn-blue">
+                          Unlock with a plan
+                        </Link>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div className="wm-meta" style={{ fontSize: '0.7rem' }}>
+                          {detailData?.tabs.pricing.competitorSummary.note}
+                        </div>
+                        {(detailData?.tabs.pricing.competitorSummary.channels || []).map((ch) => (
+                          <div key={ch.channel} style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 10px', borderRadius: 8, border: '1px solid var(--wm-line)', fontSize: '0.76rem' }}>
+                            <span>{ch.channel}</span>
+                            <span className="wm-mono">{ch.avgPrice}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 {detailTab === 'suppliers' && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <div className="wm-meta" style={{ fontSize: '0.7rem', marginBottom: 2 }}>
-                      Landed cost = unit cost + shipping + duties/tax + payment fee + return buffer.
+                      Gross margin omits shipping, duties, payment fees, returns, and ads.
                     </div>
-                    {SUPPLIER_COMPARISON.slice(0, 4).map((s) => (
+                    {(detailData?.tabs.suppliers || SUPPLIER_COMPARISON.slice(0, 4).map((s) => ({ ...s, locked: !entitlements?.canViewSupplierLinks, url: null }))).map((s) => (
                       <div key={s.platform} style={{ padding: '9px 10px', borderRadius: 10, border: '1px solid var(--wm-line)', fontSize: '0.78rem' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 500 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 500 }}>
                           <span>{s.platform}</span>
                           <span className="wm-meta" style={{ fontSize: '0.7rem' }}>{s.moq}</span>
                         </div>
                         <div className="wm-meta" style={{ fontSize: '0.72rem', marginTop: 2 }}>
                           {s.region} · {s.delivery}
                         </div>
+                        {s.locked && (
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.68rem', color: '#15803d', marginTop: 4 }}>
+                            <Lock size={11} /> Supplier links unlock on free trial
+                          </div>
+                        )}
                       </div>
                     ))}
-                    <div className="wm-tag wm-tag-warn" style={{ alignSelf: 'flex-start', fontSize: '0.66rem', marginTop: 2 }}>
-                      Always order a physical sample first
-                    </div>
+                    {!entitlements?.canViewSupplierLinks && (
+                      <Link href={isSignedIn ? '/pricing' : '/signup?next=/discover'} className="wm-btn wm-btn-sm wm-btn-blue" style={{ alignSelf: 'flex-start', marginTop: 2 }}>
+                        Unlock supplier details
+                      </Link>
+                    )}
+                  </div>
+                )}
+
+                {detailTab === 'profit' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {detailData?.tabs.profit.locked ? (
+                      <div style={{ padding: 14, borderRadius: 12, background: '#f4fcf6', border: '1px solid #bbf7d0' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 500, fontSize: '0.84rem', color: '#14532d', marginBottom: 4 }}>
+                          <Lock size={14} /> Full net-profit model locked
+                        </div>
+                        <div className="wm-meta" style={{ fontSize: '0.74rem', marginBottom: 10 }}>
+                          Est. gross margin is ~{selected.est_margin_pct}%. Sign up free to model duties, returns, ad spend, and payment fees.
+                        </div>
+                        <Link href={isSignedIn ? '/pricing' : '/signup?next=/discover'} className="wm-btn wm-btn-sm wm-btn-blue">
+                          Unlock profit calculator
+                        </Link>
+                      </div>
+                    ) : (
+                      <ProfitSimulator
+                        defaultRetail={Math.max(24, Math.round((selected.price_min_cents + selected.price_max_cents) / 200))}
+                        defaultSupplier={Math.max(5, Math.round(selected.price_min_cents / 320))}
+                        defaultShipping={6}
+                      />
+                    )}
                   </div>
                 )}
 

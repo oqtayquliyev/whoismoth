@@ -58,9 +58,8 @@ export default function HomePage() {
       <section className="wm-section" id="how">
         <div className="wm-container">
           <MotionSection>
-            <div className="wm-section-head" style={{ textAlign: 'left', margin: '0 0 28px', maxWidth: 560 }}>
-              <h2>From market signal to open store.</h2>
-              <p>Three steps. Clear split between what is automated and what needs your approval.</p>
+            <div className="wm-section-head" style={{ textAlign: 'left', margin: '0 0 28px', maxWidth: 520 }}>
+              <h2>Find. Build. Launch.</h2>
             </div>
 
             <div className="wm-steps-strip">
@@ -111,22 +110,35 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Clean Single-Action Final CTA Banner */}
+      {/* Clean Final CTA Banner */}
       <section style={{ padding: '8px 0 44px' }}>
         <div className="wm-container">
-          <div className="wm-cta-banner" style={{ border: 0 }}>
+          <div className="wm-cta-banner">
             <div>
               <h2>One opportunity. One click. One complete business.</h2>
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <Link
-                href="/opportunities"
+                href="/discover"
                 className="wm-cta-solid"
-                style={{ background: 'rgba(255,255,255,0.1)', color: '#fff', boxShadow: 'none' }}
+                style={{
+                  background: 'rgba(5, 22, 11, 0.62)',
+                  color: '#ffffff',
+                  border: '1px solid rgba(255, 255, 255, 0.45)',
+                  boxShadow: 'none',
+                }}
               >
                 Explore opportunities
               </Link>
-              <Link href="/signup" className="wm-cta-solid wm-cta-lime">
+              <Link
+                href="/signup"
+                className="wm-cta-solid wm-cta-lime"
+                style={{
+                  background: '#b8ff00',
+                  color: '#052010',
+                  border: '1px solid #d4ff5c',
+                }}
+              >
                 <span>Start 3-day trial</span>
                 <ArrowRight size={14} strokeWidth={2} />
               </Link>
