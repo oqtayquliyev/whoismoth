@@ -32,6 +32,8 @@ import {
 import { SEED_OPPORTUNITIES, filterOpportunities } from './market.ts';
 import { generateBusinessBundle } from './generator.ts';
 import { evaluateReadiness } from './readiness.ts';
+import { assembleUniqueStoreDesign } from './designAssembler.ts';
+import { runStoreResearchWorkflow } from './researchEngine.ts';
 
 export interface OwnerContext {
   userId: string | null;
@@ -370,6 +372,36 @@ export async function createAndGenerateBusiness(input: {
     steps[i].status = 'done';
     steps[i].detail = i === 0 ? `Market: ${city}, ${country}` : i === 4 ? 'Premium · Playful · Minimal' : i === 5 ? `${bundle.products.length} travel accessory drafts` : 'Saved';
     currentStep = steps[i].index;
+  }
+
+  // Assemble a unique, coordinated design recipe from the hidden 400-component registry
+  // and execute the relevance-filtered automated research workflow (strictly on generation).
+  if (!failed) {
+    try {
+      const assembledDesign = await assembleUniqueStoreDesign(db, {
+        businessId,
+        prompt: input.prompt,
+        category: 'Travel accessories',
+        brandKit: bundle.config.brandKit,
+        seed: `${businessId}:${country}`,
+      });
+      bundle.config.assembledDesign = assembledDesign;
+    } catch {
+      // Non-fatal fallback keeps store generation resilient
+    }
+    try {
+      await runStoreResearchWorkflow(db, {
+        businessId,
+        owner: input.owner,
+        triggerType: 'generation',
+        prompt: input.prompt,
+        category: 'Travel accessories',
+        targetCountry: country,
+        productsImportedCount: bundle.products.length,
+      });
+    } catch {
+      // Non-fatal fallback keeps store generation resilient
+    }
   }
 
   const initialHistory: VersionEntry[] = [

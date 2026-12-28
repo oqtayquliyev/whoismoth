@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { BrandKitSpec, CommerceBusiness, CommerceOrder, CommerceProduct } from '@/lib/commerce/types.ts';
 import { formatMoney } from '@/lib/commerce/types.ts';
+import { buildButtonTokenStyle } from '@/lib/commerce/buttonStyles.ts';
 import { InteractivePlaceholder } from '@/components/motion/MotionPrimitives.tsx';
 
 interface CartLine {
@@ -167,7 +168,17 @@ export function StorefrontView({
     ...(business.config_json.customColors || {}),
   };
 
-  const heroLayout = kit?.heroLayout || (dir.layoutStyle === 'editorial' ? 'split' : 'centered');
+  const assembled = business.config_json.assembledDesign;
+  const heroLayout = (() => {
+    const h = assembled?.heroComposition;
+    if (h === 'split' || h === 'centered' || h === 'editorial-asymmetric' || h === 'full-bleed' || h === 'grid-mosaic' || h === 'spec-column' || h === 'magazine') {
+      return h;
+    }
+    if (h === 'dark-cinematic') return 'full-bleed';
+    if (h === 'collage') return 'grid-mosaic';
+    if (h === 'floating-product') return 'centered';
+    return kit?.heroLayout || (dir.layoutStyle === 'editorial' ? 'split' : 'centered');
+  })();
   const navStyle = kit?.navStyle || 'clean-row';
   const gridStyle = kit?.gridStyle || 'airy-3col';
   const cardStyle = kit?.cardStyle || 'hairline';
@@ -205,7 +216,9 @@ export function StorefrontView({
                 }
               : { backgroundColor: palette.bg };
 
-  const primaryBtnStyle: React.CSSProperties = (() => {
+  const primaryBtnStyle: React.CSSProperties = assembled?.buttonEffect
+    ? buildButtonTokenStyle(palette, assembled.buttonShape, assembled.buttonEffect)
+    : (() => {
     const base: React.CSSProperties = {
       display: 'inline-flex',
       alignItems: 'center',

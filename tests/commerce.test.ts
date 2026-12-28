@@ -9,6 +9,9 @@ import { applyPlainEnglishCommand, generateBusinessBundle } from '../src/lib/com
 import { evaluateReadiness } from '../src/lib/commerce/readiness.ts';
 import { BRAND_TAXONOMY, recommendBrandDirections } from '../src/lib/commerce/brandEngine.ts';
 import { calculateLandedCost, getAllSourceAdapters, validateSafeExternalUrl } from '../src/lib/commerce/sourceAdapters.ts';
+import { PRODUCT_DISCOVERY_FETCHERS, MARKET_RESEARCH_FETCHERS, listResearchSourceStates, selectRelevantSources } from '../src/lib/commerce/researchEngine.ts';
+import { COMPONENT_FAMILY_COUNTS, HIDDEN_COMPONENT_LIBRARY } from '../src/lib/commerce/componentLibrary.ts';
+import { assembleUniqueStoreDesign } from '../src/lib/commerce/designAssembler.ts';
 import {
   createAndGenerateBusiness,
   createPublicStoreOrder,
@@ -138,6 +141,45 @@ test('100-direction Brand Engine and 17-adapter Product Source Fetcher guardrail
   });
   assert.ok(landed.totalLandedCents > 1300, 'non-EU import should include estimated duties/tax/handling');
   assert.equal(landed.basis, 'estimated');
+});
+
+test('Master Prompt 08: 20+16 research fetchers, 400 hidden components, deterministic assembly & relevance filtering', async () => {
+  assert.equal(PRODUCT_DISCOVERY_FETCHERS.length, 20, 'expected 20 product discovery fetchers');
+  assert.equal(MARKET_RESEARCH_FETCHERS.length, 16, 'expected 16 market research fetchers');
+  assert.equal(HIDDEN_COMPONENT_LIBRARY.length, 400, 'expected 400 hidden components (50 x 8 families)');
+  assert.equal(new Set(HIDDEN_COMPONENT_LIBRARY.map((c) => c.id)).size, 400, 'all 400 component IDs must be unique');
+  for (const [family, count] of Object.entries(COMPONENT_FAMILY_COUNTS)) {
+    assert.equal(count, 50, `family ${family} must have exactly 50 variations`);
+  }
+
+  const db = makeInMemoryDb();
+  const sources = await listResearchSourceStates(db);
+  const petSources = selectRelevantSources(sources, 'Ergonomic dog travel bowl and leash', 'Pet accessories');
+  assert.ok(!petSources.some((s) => s.id === 'pf_indiamart'), 'pet store should skip unrelated textile/industrial B2B source');
+
+  const r1 = await assembleUniqueStoreDesign(db, {
+    businessId: 'biz_test_1',
+    prompt: 'Minimal leather travel accessories',
+    category: 'Travel',
+    seed: 'fixed-seed-abc',
+  });
+  const r2 = await assembleUniqueStoreDesign(db, {
+    businessId: 'biz_test_1',
+    prompt: 'Minimal leather travel accessories',
+    category: 'Travel',
+    seed: 'fixed-seed-abc',
+  });
+  assert.equal(r1.heroComposition, r2.heroComposition, 'same seed must assemble consistently');
+  assert.equal(r1.navLayout, r2.navLayout);
+  const r3 = await assembleUniqueStoreDesign(db, {
+    businessId: 'biz_test_1',
+    prompt: 'Minimal leather travel accessories',
+    category: 'Travel',
+    seed: 'fixed-seed-def',
+    previousRecipe: r1,
+    regenerateSection: 'button',
+  });
+  assert.equal(r3.heroComposition, r1.heroComposition, 'single-section regen must preserve untouched hero');
 });
 
 test('owner isolation, resumable generation retry, orders, and fulfilment work end-to-end', async () => {

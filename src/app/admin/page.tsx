@@ -59,11 +59,24 @@ export default async function AdminPage() {
 
   return (
     <div className="wm-container" style={{ padding: '44px clamp(18px, 4vw, 36px) 84px' }}>
-      <div style={{ marginBottom: 28 }}>
-        <div className="wm-eyebrow">Super-Admin</div>
-        <h1 className="wm-serif" style={{ fontSize: '2.4rem', color: 'var(--wm-navy)', margin: 0 }}>
-          Platform overview
-        </h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 16, marginBottom: 24 }}>
+        <div>
+          <div className="wm-eyebrow">Super-Admin</div>
+          <h1 className="wm-serif" style={{ fontSize: '2.4rem', color: 'var(--wm-navy)', margin: 0 }}>
+            Platform overview
+          </h1>
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <Link href="/admin/research" className="wm-btn wm-btn-luminous wm-btn-sm">
+            <span>Research Engine (36)</span>
+          </Link>
+          <Link href="/admin/components" className="wm-btn wm-btn-primary wm-btn-sm">
+            <span>Design Component Engine (400)</span>
+          </Link>
+          <Link href="/fetcher" className="wm-btn wm-btn-ghost wm-btn-sm">
+            <span>Manual Source Tool</span>
+          </Link>
+        </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, marginBottom: 28 }}>

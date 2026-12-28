@@ -158,6 +158,39 @@ export function StoreStudio({
     }
   }
 
+  async function regenerateSectionLook(section: 'hero' | 'header' | 'collection' | 'story' | 'footer' | 'button' | 'all') {
+    setBusy(true);
+    setPreviewSwitching(true);
+    try {
+      const res = await fetch('/api/commerce/design/regenerate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ businessId: biz.id, section }),
+      });
+      const data = await res.json();
+      if (res.ok && data.design) {
+        setBiz((prev) => ({
+          ...prev,
+          config_json: {
+            ...prev.config_json,
+            assembledDesign: {
+              ...(prev.config_json.assembledDesign || {}),
+              ...data.design,
+            },
+          },
+        }));
+        pushToast(`Refreshed ${section === 'all' ? 'store' : section} layout`);
+      } else {
+        pushToast(data.error || 'Could not refresh layout.');
+      }
+    } catch {
+      pushToast('Network error.');
+    } finally {
+      setBusy(false);
+      window.setTimeout(() => setPreviewSwitching(false), 260);
+    }
+  }
+
   async function runCommand(e: React.FormEvent) {
     e.preventDefault();
     if (!command.trim()) return;
@@ -535,6 +568,24 @@ export function StoreStudio({
                       onChange={(e) => updateDirectionField(isDe ? 'ctaLabelDe' : 'ctaLabel', e.target.value)}
                     />
                   </label>
+                  <button
+                    type="button"
+                    className="wm-btn wm-btn-ghost wm-btn-sm"
+                    disabled={busy}
+                    onClick={() => void regenerateSectionLook('hero')}
+                    style={{ width: '100%', justifyContent: 'center', marginTop: 4 }}
+                  >
+                    Refresh hero layout
+                  </button>
+                  <button
+                    type="button"
+                    className="wm-btn wm-btn-ghost wm-btn-sm"
+                    disabled={busy}
+                    onClick={() => void regenerateSectionLook('button')}
+                    style={{ width: '100%', justifyContent: 'center' }}
+                  >
+                    Refresh button style
+                  </button>
                 </>
               )}
 
@@ -542,12 +593,14 @@ export function StoreStudio({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                     <span className="wm-meta">{products.length} products</span>
-                    <Link
-                      href={`/fetcher?businessId=${biz.id}`}
-                      style={{ fontSize: '0.74rem', fontWeight: 500, color: '#15803d', textDecoration: 'none' }}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void regenerateSectionLook('collection')}
+                      style={{ border: 0, background: 'none', padding: 0, fontSize: '0.74rem', fontWeight: 500, color: '#15803d', cursor: 'pointer' }}
                     >
-                      Find & import products →
-                    </Link>
+                      Refresh layout
+                    </button>
                   </div>
                   {products.map((p) => (
                     <div

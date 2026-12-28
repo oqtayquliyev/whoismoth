@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { matchProductMedia } from '@/lib/commerce/mediaMatch.ts';
 import { GlowingMetricCard, MultiLineTrendChart } from '@/components/charts/DataViz.tsx';
+import { MarketExplorerShowcase } from '@/components/charts/MarketExplorerShowcase.tsx';
 import { CounterRoll } from '@/components/motion/MotionPrimitives.tsx';
 
 type SectorKey = 'home' | 'pets' | 'desk' | 'travel' | 'garden' | 'wellness';
@@ -440,6 +441,8 @@ export function LandingDataShowcase() {
             })}
           </div>
         </div>
+
+        <MarketExplorerShowcase />
       </div>
     </section>
   );

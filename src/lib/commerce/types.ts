@@ -248,6 +248,37 @@ export interface StoreFaqItem {
   aDe: string;
 }
 
+export interface AssembledDesignRecipe {
+  seed: string;
+  version: number;
+  buttonStyleKey: string;
+  buttonShape: 'pill' | 'rounded' | 'sharp' | 'organic' | 'capsule' | 'split';
+  buttonEffect:
+    | 'glass'
+    | 'frosted'
+    | 'gradient-capsule'
+    | 'neon-border'
+    | 'liquid'
+    | 'metallic'
+    | 'chrome'
+    | 'soft-shadow'
+    | 'soft-3d'
+    | 'outline-glow'
+    | 'sweep'
+    | 'underline'
+    | 'split-color'
+    | 'floating-arrow'
+    | 'solid-clean';
+  navLayout: 'clean-row' | 'floating-pill' | 'centered-brand' | 'minimal-split' | 'bordered-bar' | 'glass-overlay' | 'dark-bar' | 'utility-strip';
+  heroComposition: 'split' | 'centered' | 'editorial-asymmetric' | 'full-bleed' | 'grid-mosaic' | 'spec-column' | 'magazine' | 'dark-cinematic' | 'collage' | 'floating-product';
+  cardVariant: 'borderless' | 'hairline' | 'elevated-soft' | 'tinted-panel' | 'sharp-frame' | 'editorial-caption' | 'glass-card' | 'overlay-card' | 'horizontal-spec' | 'luxury-framed';
+  galleryStyle: 'grid' | 'masonry' | 'asymmetric' | 'slider' | 'sticky-lead';
+  footerStyle: 'columns' | 'minimal-row' | 'dark-editorial' | 'centered-brand';
+  motionProfile: 'calm' | 'crisp' | 'glide' | 'spring' | 'static';
+  sectionOrder: Array<'hero' | 'trust' | 'collection' | 'story' | 'specs' | 'faq' | 'footer'>;
+  assembledAt: string;
+}
+
 export interface StoreConfig {
   aboutEn: string;
   aboutDe: string;
@@ -261,6 +292,7 @@ export interface StoreConfig {
   trustHighlights: { label: string; labelDe: string }[];
   customColors?: Partial<BrandDirection['palette']>;
   brandKit?: BrandKitSpec;
+  assembledDesign?: AssembledDesignRecipe;
 }
 
 export interface GenerationStep {

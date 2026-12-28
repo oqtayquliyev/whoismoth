@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { currentUser, isAdmin } from '@/lib/session.ts';
 import { getDb } from '@/lib/db.ts';
 import { getOwnerContext } from '@/lib/commerce/auth.ts';
 import { listOwnerBusinesses } from '@/lib/commerce/store.ts';
@@ -11,6 +13,23 @@ export default async function FetcherPage({
 }: {
   searchParams: Promise<{ businessId?: string; q?: string }>;
 }) {
+  const user = await currentUser().catch(() => null);
+  if (!(await isAdmin(user))) {
+    return (
+      <div className="wm-container" style={{ padding: '72px 24px', textAlign: 'center', maxWidth: 480 }}>
+        <h1 className="wm-serif" style={{ fontSize: '2rem', color: 'var(--wm-navy)', marginBottom: 10 }}>
+          Admin access required
+        </h1>
+        <p style={{ fontSize: '0.9rem', color: 'var(--wm-muted)', marginBottom: 20 }}>
+          Internal sourcing tools are hidden from public users and available only inside the admin workspace.
+        </p>
+        <Link href="/opportunities" className="wm-btn wm-btn-primary">
+          <span>Browse opportunities</span>
+        </Link>
+      </div>
+    );
+  }
+
   const sp = await searchParams;
   const owner = await getOwnerContext();
   const businesses = await listOwnerBusinesses(owner);

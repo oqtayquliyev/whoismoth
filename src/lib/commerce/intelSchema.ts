@@ -149,6 +149,63 @@ export async function ensureIntelTables(db: Db): Promise<void> {
     )
   `);
 
+  await db.run(`
+    CREATE TABLE IF NOT EXISTS wm_source_configs (
+      source_id TEXT PRIMARY KEY,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      priority INTEGER NOT NULL DEFAULT 50,
+      rate_limit_per_min INTEGER NOT NULL DEFAULT 30,
+      updated_by TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  await db.run(`
+    CREATE TABLE IF NOT EXISTS wm_research_runs (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL DEFAULT '',
+      user_id TEXT,
+      trigger_type TEXT NOT NULL DEFAULT 'generation',
+      prompt TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT '',
+      target_country TEXT NOT NULL DEFAULT 'WW',
+      status TEXT NOT NULL DEFAULT 'queued',
+      activated_sources_json TEXT NOT NULL DEFAULT '[]',
+      tasks_json TEXT NOT NULL DEFAULT '[]',
+      products_found INTEGER NOT NULL DEFAULT 0,
+      images_retrieved INTEGER NOT NULL DEFAULT 0,
+      products_imported INTEGER NOT NULL DEFAULT 0,
+      failed_requests INTEGER NOT NULL DEFAULT 0,
+      duration_ms INTEGER NOT NULL DEFAULT 0,
+      est_api_cost_cents INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  await db.run(`
+    CREATE TABLE IF NOT EXISTS wm_component_overrides (
+      component_id TEXT PRIMARY KEY,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      weight INTEGER NOT NULL DEFAULT 50,
+      tags_json TEXT NOT NULL DEFAULT '[]',
+      custom_name TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  await db.run(`
+    CREATE TABLE IF NOT EXISTS wm_assembled_designs (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL,
+      seed TEXT NOT NULL,
+      signature_hash TEXT NOT NULL,
+      recipe_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `);
+
   // Non-fatal indexes for fast lookup on large catalogs
   const indexes = [
     'CREATE INDEX IF NOT EXISTS idx_wm_taxonomy_parent ON wm_taxonomy_nodes (parent_id)',
@@ -159,6 +216,9 @@ export async function ensureIntelTables(db: Db): Promise<void> {
     'CREATE INDEX IF NOT EXISTS idx_wm_brand_kits_biz ON wm_brand_kits (business_id)',
     'CREATE INDEX IF NOT EXISTS idx_wm_source_listings_src ON wm_source_listings (source_id, category)',
     'CREATE INDEX IF NOT EXISTS idx_wm_import_hist_biz ON wm_import_history (business_id)',
+    'CREATE INDEX IF NOT EXISTS idx_wm_research_runs_biz ON wm_research_runs (business_id, created_at)',
+    'CREATE INDEX IF NOT EXISTS idx_wm_assembled_biz ON wm_assembled_designs (business_id)',
+    'CREATE INDEX IF NOT EXISTS idx_wm_assembled_sig ON wm_assembled_designs (signature_hash)',
   ];
   for (const sql of indexes) {
     try {
